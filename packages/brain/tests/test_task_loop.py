@@ -30,7 +30,7 @@ from gemma_bot.brain import actions, chains, params as prm
 from gemma_bot.brain.common.arm import RESET_SAFE_Z_M, PlanError
 from gemma_bot.brain.common.gemma import Answer
 from gemma_bot.brain.common.planner import Step, check_plan, objects_in, parse_plan
-from gemma_bot.brain.common.robot import OperatorTookOver, RobotError
+from gemma_bot.brain.common.robot import OperatorTookOverError, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.primitives import Result
 from gemma_bot.brain.task_loop import SUPPORTED, PlanBrain
@@ -343,7 +343,7 @@ def test_leaving_auto_mode_stops_without_replanning(world, monkeypatch):
 
     monkeypatch.setattr(chains, "pick", dropped)
     planner = FakePlanner('pick "red block"\ndone')
-    with pytest.raises(OperatorTookOver, match="gamepad disconnecting"):
+    with pytest.raises(OperatorTookOverError, match="gamepad disconnecting"):
         brain(planner, FakeSkills()).run("pick red")
     assert planner.replans == []
 

@@ -40,7 +40,7 @@ from gemma_bot.lekiwi.auto_control import (
     IK_ARM_JOINTS,
     MAX_GRIPPER_SQUEEZE,
     AutoController,
-    CommandRefused,
+    CommandRefusedError,
 )
 from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.models.joint_angles import JointAngles, shifted_calibration
@@ -135,7 +135,7 @@ class Sim:
 def refused(sim, cmd, *words):
     try:
         sim.submit(cmd)
-    except CommandRefused as e:
+    except CommandRefusedError as e:
         assert all(w in str(e) for w in words), str(e)
         return str(e)
     raise AssertionError(f"expected a refusal for {cmd}")
@@ -295,7 +295,7 @@ def test_heartbeat_required_to_start():
     sim.t += 5.0  # no heartbeat for 5 s
     try:
         sim.auto.submit({"cmd": "gripper", "pos": 10, "units": "deg"})
-    except CommandRefused as e:
+    except CommandRefusedError as e:
         assert "heartbeat" in str(e)
     else:
         raise AssertionError("expected a refusal")
@@ -388,7 +388,7 @@ def test_joint_commands_must_be_in_degrees():
     ):
         try:
             sim.auto.submit(cmd)
-        except CommandRefused as e:
+        except CommandRefusedError as e:
             assert "degrees" in str(e), e
         else:
             raise AssertionError(f"accepted {cmd} without units")
@@ -571,9 +571,9 @@ def test_a_probe_losing_the_heartbeat_aborts_and_restores_the_torque():
 def test_bad_probes_are_refused():
     sim = Sim()
     for bad in ({"joint": "arm_nose"}, {"direction": 0}, {"torque": 0.9}, {"torque": 0.0}, {"speed": 50.0}):
-        with pytest.raises(CommandRefused):
+        with pytest.raises(CommandRefusedError):
             _probe(sim, **{"joint": "arm_elbow_flex", "direction": 1, **bad})
-    with pytest.raises(CommandRefused):  # degrees only, like every joint command
+    with pytest.raises(CommandRefusedError):  # degrees only, like every joint command
         sim.auto.submit({"cmd": "probe", "joint": "arm_elbow_flex", "direction": 1, "torque": 0.3})
 
 
@@ -632,7 +632,7 @@ def test_a_close_holds_with_its_own_squeeze_capped():
     sim = holding_sim(squeeze=3.0)
     assert hold(sim)["squeeze"] == 3.0 and sim.targets[GRIPPER] == pytest.approx(hold(sim)["pos"] - 3.0)
     assert holding_sim(squeeze=50.0).auto.status({})["gripper_hold"]["squeeze"] == MAX_GRIPPER_SQUEEZE
-    with pytest.raises(CommandRefused):
+    with pytest.raises(CommandRefusedError):
         Sim().submit({"cmd": "gripper", "pos": 0, "squeeze": "tight", "units": "deg"})
 
 

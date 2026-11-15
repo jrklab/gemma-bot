@@ -180,7 +180,7 @@ PROBE_MIN_TORQUE, PROBE_MAX_TORQUE = 0.05, 0.6  # Torque_Limit fractions a probe
 TORQUE_LIMIT_FULL = 1000  # the register's scale: 1000 = the motor's full torque
 
 
-class CommandRefused(ValueError):
+class CommandRefusedError(ValueError):
     """The command was rejected before anything moved; the message says why."""
 
 
@@ -225,19 +225,19 @@ class AutoController:
             self._last_heartbeat = self._clock()
 
     def submit(self, cmd: dict) -> int:
-        """Validates cmd and queues it to run. Raises CommandRefused (nothing moves) if it
+        """Validates cmd and queues it to run. Raises CommandRefusedError (nothing moves) if it
         isn't safe. Returns the command id."""
         kind = cmd.get("cmd")
         if kind in ("trajectory", "joints", "gripper", "probe") and cmd.get("units") != JOINT_UNITS:
-            raise CommandRefused(f"{kind}: joint positions must be in degrees (\"units\": \"deg\"); "
+            raise CommandRefusedError(f"{kind}: joint positions must be in degrees (\"units\": \"deg\"); "
                                  "is the planner on the version before Oct 29?")
         with self._lock:
             if self._clock() - self._last_heartbeat > HEARTBEAT_TIMEOUT_S:
-                raise CommandRefused("no recent heartbeat from the planner")
+                raise CommandRefusedError("no recent heartbeat from the planner")
             self._refuse_if_busy_locked()
             start = dict(self._targets)
         if not start:
-            raise CommandRefused("no joint state yet")
+            raise CommandRefusedError("no joint state yet")
 
         if kind == "trajectory":
             run = self._check_trajectory(start, cmd)
@@ -250,7 +250,7 @@ class AutoController:
         elif kind == "probe":
             run = self._plan_probe(start, cmd)
         else:
-            raise CommandRefused(f"unknown cmd {kind!r} (trajectory, joints, gripper, base, probe)")
+            raise CommandRefusedError(f"unknown cmd {kind!r} (trajectory, joints, gripper, base, probe)")
 
         with self._lock:
             self._refuse_if_busy_locked()
@@ -393,7 +393,7 @@ class AutoController:
 
     def _refuse_if_busy_locked(self) -> None:
         if self._cmd is not None:
-            raise CommandRefused(f"busy: command {self._cmd['id']} ({self._cmd['kind']}) is still running")
+            raise CommandRefusedError(f"busy: command {self._cmd['id']} ({self._cmd['kind']}) is still running")
 
     def _check_trajectory(self, start: dict[str, float], cmd: dict) -> dict:
         """waypoints: [{joint: position}, ...] (each may name any subset of ARM_JOINTS; joints
@@ -401,9 +401,9 @@ class AutoController:
         segment starting from the arm's current targets."""
         wps, durs = cmd.get("waypoints"), cmd.get("durations")
         if not isinstance(wps, list) or not isinstance(durs, list) or not wps or len(wps) != len(durs):
-            raise CommandRefused("trajectory: 'waypoints' and 'durations' must be equal-length non-empty lists")
+            raise CommandRefusedError("trajectory: 'waypoints' and 'durations' must be equal-length non-empty lists")
         if len(wps) > MAX_WAYPOINTS:
-            raise CommandRefused(f"trajectory: at most {MAX_WAYPOINTS} waypoints")
+            raise CommandRefusedError(f"trajectory: at most {MAX_WAYPOINTS} waypoints")
         z_min = float(cmd["z_min"]) if cmd.get("z_min") is not None else DEFAULT_Z_MIN_M
         angles = self._angles()
         prev = {j: start[j] for j in ARM_JOINTS}
@@ -413,21 +413,21 @@ class AutoController:
                 d = float(d)
                 wp = {j: float(v) for j, v in wp.items()}
             except (AttributeError, TypeError, ValueError):
-                raise CommandRefused(f"trajectory: waypoint {i} must be {{joint: number}}, duration a number") from None
+                raise CommandRefusedError(f"trajectory: waypoint {i} must be {{joint: number}}, duration a number") from None
             if not d > 0:
-                raise CommandRefused(f"trajectory: duration {i} must be > 0")
+                raise CommandRefusedError(f"trajectory: duration {i} must be > 0")
             cur = dict(prev)
             for j, v in wp.items():
                 if j not in ARM_JOINTS:
-                    raise CommandRefused(f"trajectory: unknown joint {j!r}")
+                    raise CommandRefusedError(f"trajectory: unknown joint {j!r}")
                 lo, hi = angles.limits(j)
                 if not lo <= v <= hi:
-                    raise CommandRefused(f"trajectory: waypoint {i}: {j} = {v:.1f} deg is outside {lo:.1f}..{hi:.1f}")
+                    raise CommandRefusedError(f"trajectory: waypoint {i}: {j} = {v:.1f} deg is outside {lo:.1f}..{hi:.1f}")
                 cur[j] = v
             speed = max(abs(cur[j] - prev[j]) for j in ARM_JOINTS) / d
             if speed > MAX_JOINT_SPEED * 1.001:
                 hint = " -- does the first waypoint start near the current pose?" if i == 0 else ""
-                raise CommandRefused(
+                raise CommandRefusedError(
                     f"trajectory: segment {i} needs {speed:.0f} deg/s (max {MAX_JOINT_SPEED:.0f}){hint}"
                 )
             span = max(abs(cur[j] - prev[j]) for j in IK_ARM_JOINTS)
@@ -437,7 +437,7 @@ class AutoController:
                 z = self._lowest_z({j: prev[j] + (cur[j] - prev[j]) * a for j in IK_ARM_JOINTS})
                 if z < z_min:
                     where = f"waypoint {i}" if k == n else f"{100 * a:.0f}% of the way to waypoint {i}"
-                    raise CommandRefused(f"trajectory: the gripper reaches z {z:.3f} m at {where}, below z_min {z_min:.3f} m")
+                    raise CommandRefusedError(f"trajectory: the gripper reaches z {z:.3f} m at {where}, below z_min {z_min:.3f} m")
             full.append(cur)
             prev = cur
         durations = [float(d) for d in durs]
@@ -458,12 +458,12 @@ class AutoController:
         joint that moves farthest. Validated like a one-segment trajectory."""
         goal = cmd.get("targets")
         if not isinstance(goal, dict) or not goal:
-            raise CommandRefused("joints: 'targets' must be a non-empty {joint: position} dict")
+            raise CommandRefusedError("joints: 'targets' must be a non-empty {joint: position} dict")
         speed = _clamp(float(cmd.get("speed") or DEFAULT_JOINT_SPEED), 1.0, MAX_JOINT_SPEED / 1.5)
         try:
             span = max([abs(float(v) - start[j]) for j, v in goal.items() if j in start] or [0.0])
         except (TypeError, ValueError):
-            raise CommandRefused("joints: positions must be numbers") from None
+            raise CommandRefusedError("joints: positions must be numbers") from None
         # Smoothstep's peak speed is 1.5x its average; the check below uses the average, so
         # the cap on `speed` above keeps the peak within MAX_JOINT_SPEED.
         dur = max(span / speed, 0.2)
@@ -476,13 +476,13 @@ class AutoController:
         try:
             goal = _clamp(float(cmd["pos"]), lo, hi)
         except (KeyError, TypeError, ValueError):
-            raise CommandRefused(f"gripper: 'pos' must be a number, degrees open, 0 (closed) .. {hi:.0f}") from None
+            raise CommandRefusedError(f"gripper: 'pos' must be a number, degrees open, 0 (closed) .. {hi:.0f}") from None
         speed = _clamp(float(cmd.get("speed") or DEFAULT_GRIPPER_SPEED), MIN_GRIPPER_SPEED, MAX_GRIPPER_SPEED)
         try:
             squeeze = _clamp(float(cmd.get("squeeze") if cmd.get("squeeze") is not None else GRIPPER_SQUEEZE),
                              0.0, MAX_GRIPPER_SQUEEZE)
         except (TypeError, ValueError):
-            raise CommandRefused("gripper: 'squeeze' must be a number of degrees") from None
+            raise CommandRefusedError("gripper: 'squeeze' must be a number of degrees") from None
         return {"gripper_start": start[GRIPPER], "gripper_goal": goal, "gripper_speed": speed, "stall_ticks": 0,
                 "gripper_squeeze": squeeze}
 
@@ -491,20 +491,20 @@ class AutoController:
         (a fraction of full torque), "max_travel" (deg)}."""
         joint = cmd.get("joint")
         if joint not in start:
-            raise CommandRefused(f"probe: unknown joint {joint!r}")
+            raise CommandRefusedError(f"probe: unknown joint {joint!r}")
         try:
             direction = float(cmd["direction"])
             speed = float(cmd.get("speed") or PROBE_MAX_SPEED / 2)
             torque = float(cmd["torque"])
             max_travel = float(cmd.get("max_travel") or PROBE_MAX_TRAVEL_DEG)
         except (KeyError, TypeError, ValueError):
-            raise CommandRefused("probe: 'direction' (+1/-1) and 'torque' (fraction) are required numbers") from None
+            raise CommandRefusedError("probe: 'direction' (+1/-1) and 'torque' (fraction) are required numbers") from None
         if direction not in (1.0, -1.0):
-            raise CommandRefused("probe: 'direction' must be +1 or -1")
+            raise CommandRefusedError("probe: 'direction' must be +1 or -1")
         if not (PROBE_MIN_TORQUE <= torque <= PROBE_MAX_TORQUE):
-            raise CommandRefused(f"probe: 'torque' must be {PROBE_MIN_TORQUE}..{PROBE_MAX_TORQUE} of full torque")
+            raise CommandRefusedError(f"probe: 'torque' must be {PROBE_MIN_TORQUE}..{PROBE_MAX_TORQUE} of full torque")
         if not (0.0 < speed <= PROBE_MAX_SPEED) or not (0.0 < max_travel <= PROBE_MAX_TRAVEL_DEG):
-            raise CommandRefused(f"probe: speed up to {PROBE_MAX_SPEED} deg/s, max_travel up to {PROBE_MAX_TRAVEL_DEG} deg")
+            raise CommandRefusedError(f"probe: speed up to {PROBE_MAX_SPEED} deg/s, max_travel up to {PROBE_MAX_TRAVEL_DEG} deg")
         return {"probe_joint": joint, "probe_dir": direction, "probe_speed": speed, "probe_torque": torque,
                 "probe_max": max_travel, "probe_start": start[joint], "probe_hist": [], "probe_confirm": 0,
                 "probe_phase": "drive", "probe_meas": None}
@@ -516,9 +516,9 @@ class AutoController:
             vxy = float(cmd.get("speed") or DEFAULT_BASE_XY_SPEED)
             vth = float(cmd.get("theta_speed") or DEFAULT_BASE_THETA_SPEED)
         except (TypeError, ValueError):
-            raise CommandRefused("base: dx, dy (m), dtheta_deg and speeds must be numbers") from None
+            raise CommandRefusedError("base: dx, dy (m), dtheta_deg and speeds must be numbers") from None
         if abs(dx) > MAX_BASE_MOVE_M or abs(dy) > MAX_BASE_MOVE_M or abs(dth) > MAX_BASE_TURN_DEG:
-            raise CommandRefused(
+            raise CommandRefusedError(
                 f"base: one move is limited to {MAX_BASE_MOVE_M:g} m per axis and {MAX_BASE_TURN_DEG:g} deg"
             )
         vxy = _clamp(vxy, MIN_BASE_XY_SPEED, MAX_BASE_XY_SPEED)

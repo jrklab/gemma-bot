@@ -41,7 +41,7 @@ import time
 from gemma_bot.brain import actions, body, chains, params as prm
 from gemma_bot.brain.common.arm import JAW_TIP_OFFSET_M, RESET_SAFE_Z_M, PlanError
 from gemma_bot.brain.common.planner import Planner, Step, check_plan, objects_in
-from gemma_bot.brain.common.robot import OperatorTookOver, RobotError
+from gemma_bot.brain.common.robot import OperatorTookOverError, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.primitives import Result, Skills
 
@@ -189,7 +189,7 @@ class PlanBrain:
                             return f"can't lift straight up from here ({e})"
             arm.reset()
         except (RobotError, PlanError) as e:
-            if isinstance(e, OperatorTookOver):
+            if isinstance(e, OperatorTookOverError):
                 raise
             self.log.ev("fold", ok=False, reason=str(e))
             return str(e)
@@ -297,12 +297,12 @@ class PlanBrain:
             try:
                 r = self.run_step(s)
             except (RobotError, PlanError) as e:
-                if isinstance(e, OperatorTookOver):
+                if isinstance(e, OperatorTookOverError):
                     raise
                 if "not in auto mode" in str(e):
                     # The Pi ends auto mode on gamepad input, the e-stop, or the gamepad
                     # disconnecting (it powers off when idle: Oct 26). Nothing can move now.
-                    raise OperatorTookOver("robot left auto mode (gamepad input, e-stop, or the gamepad "
+                    raise OperatorTookOverError("robot left auto mode (gamepad input, e-stop, or the gamepad "
                                            "disconnecting, e.g. asleep after idling)") from e
                 r = Result(False, f"robot error: {e}")
             self.holding = self.sk.holding

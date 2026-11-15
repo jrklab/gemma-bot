@@ -117,7 +117,7 @@ def tool_pitch_roll(r: np.ndarray, x: float, y: float) -> tuple[float, float]:
 def forward_kinematics(joint_rad: np.ndarray) -> np.ndarray:
     """4x4 pose of the TCP (gripper_frame_link) in the arm's base frame."""
     t = np.eye(4)
-    for origin_t, q in zip(_ORIGIN_TRANSFORMS, joint_rad):
+    for origin_t, q in zip(_ORIGIN_TRANSFORMS, joint_rad, strict=False):
         rz = np.eye(4)
         rz[:3, :3] = _rotz(q)
         t = t @ origin_t @ rz

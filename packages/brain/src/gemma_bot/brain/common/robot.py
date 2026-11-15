@@ -23,6 +23,7 @@ stops the robot on its own within its heartbeat_timeout_s (in its description).
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import json
 import logging
@@ -69,11 +70,11 @@ class RobotError(RuntimeError):
         self.result = result or {}
 
 
-class BaseLocked(RobotError):
+class BaseLockedError(RobotError):
     """A base move was asked for while the base is locked (Robot(base_enabled=False))."""
 
 
-class OperatorTookOver(RobotError):
+class OperatorTookOverError(RobotError):
     """Auto mode was left on the robot side (gamepad, e-stop, web UI): never resume on our own."""
 
 
@@ -184,10 +185,8 @@ class Robot:
         return self
 
     def __exit__(self, *exc) -> None:
-        try:
+        with contextlib.suppress(RobotError, OSError):
             self.stop()
-        except (RobotError, OSError):
-            pass
         self.disable()
 
     # --- state ---
@@ -235,7 +234,7 @@ class Robot:
             if trace is not None:
                 trace.append({"t": st.get("time"), "joints": st.get("joints"), "targets": st.get("targets")})
             if st["mode"] != "auto":
-                raise OperatorTookOver(f"robot left auto mode (now {st['mode']}): operator took over", c)
+                raise OperatorTookOverError(f"robot left auto mode (now {st['mode']}): operator took over", c)
             if c.get("id") == cmd_id and c["state"] != "running":
                 if c["state"] != "done":
                     raise RobotError(f"{cmd['cmd']} {c['state']}: {c['reason']}", c)
@@ -283,7 +282,7 @@ class Robot:
              theta_speed: float | None = None) -> dict:
         """speed: m/s for driving, theta_speed: deg/s for turning (None: the Pi's defaults)."""
         if not self.base_enabled:
-            raise BaseLocked(f"base move refused (base locked): dx={dx} dy={dy} dtheta={dtheta_deg}")
+            raise BaseLockedError(f"base move refused (base locked): dx={dx} dy={dy} dtheta={dtheta_deg}")
         try:
             return self._base(dx, dy, dtheta_deg, speed, theta_speed)
         except RobotError as e:

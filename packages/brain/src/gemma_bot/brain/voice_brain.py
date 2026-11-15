@@ -53,7 +53,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.planner import Step
-from gemma_bot.brain.common.robot import OperatorTookOver, Robot, RobotError
+from gemma_bot.brain.common.robot import OperatorTookOverError, Robot, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.plan_brain import FAST_URL, PLANNER_URL
@@ -303,7 +303,7 @@ def run_task(robot: Robot, args, voice: Voice, mic: Mic, goal: str) -> None:
             ok, summary = pb.run(goal, steps=steps)
         except KeyboardInterrupt:
             summary = "stopped"
-        except OperatorTookOver as e:
+        except OperatorTookOverError as e:
             summary = f"stopped: {e}"
         except OSError as e:
             summary = f"robot unreachable ({e})"

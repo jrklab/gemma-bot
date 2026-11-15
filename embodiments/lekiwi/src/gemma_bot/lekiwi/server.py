@@ -52,7 +52,7 @@ from gemma_bot.lekiwi.auto_control import (
     MAX_BASE_THETA_SPEED,
     MAX_BASE_TURN_DEG,
     MAX_BASE_XY_SPEED,
-    CommandRefused,
+    CommandRefusedError,
 )
 from gemma_bot.lekiwi.camera_controls import CameraControls
 from gemma_bot.lekiwi.episode_recorder import EpisodeRecorder
@@ -239,7 +239,7 @@ def auto_cmd(cmd: dict = Body(...)):
     bridge.auto.heartbeat()
     try:
         cmd_id = bridge.auto.submit(cmd)
-    except CommandRefused as e:
+    except CommandRefusedError as e:
         logger.warning("auto: refused %s: %s", cmd.get("cmd"), e)
         return JSONResponse({"ok": False, "reason": str(e)}, status_code=409)
     return {"ok": True, "id": cmd_id}

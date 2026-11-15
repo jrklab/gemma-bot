@@ -47,9 +47,9 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
     h, w = img.shape[:2]
     x0, y0, x1, y1 = box
     bw, bh = x1 - x0, y1 - y0
-    X0, Y0 = int(max(0, (x0 - pad * bw) * w)), int(max(0, (y0 - pad * bh) * h))
-    X1, Y1 = int(min(w, (x1 + pad * bw) * w)), int(min(h, (y1 + pad * bh) * h))
-    crop = img[Y0:Y1, X0:X1]
+    win_x0, win_y0 = int(max(0, (x0 - pad * bw) * w)), int(max(0, (y0 - pad * bh) * h))
+    win_x1, win_y1 = int(min(w, (x1 + pad * bw) * w)), int(min(h, (y1 + pad * bh) * h))
+    crop = img[win_y0:win_y1, win_x0:win_x1]
     if crop.size == 0 or min(crop.shape[:2]) < 8:
         return None
     mask = None
@@ -78,17 +78,17 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
     t = math.radians(long_angle)
     half = min(rw, rh) / 2
     nx, ny = math.cos(t) * half, math.sin(t) * half  # normal to the long axis (image vertical + angle)
-    across = [[round((X0 + cx - nx) / w, 4), round((Y0 + cy - ny) / h, 4)],
-              [round((X0 + cx + nx) / w, 4), round((Y0 + cy + ny) / h, 4)]]
+    across = [[round((win_x0 + cx - nx) / w, 4), round((win_y0 + cy - ny) / h, 4)],
+              [round((win_x0 + cx + nx) / w, 4), round((win_y0 + cy + ny) / h, 4)]]
     # ...and of its short sides: its length along the long axis.
     lx, ly = -math.sin(t) * max(rw, rh) / 2, math.cos(t) * max(rw, rh) / 2
-    along = [[round((X0 + cx - lx) / w, 4), round((Y0 + cy - ly) / h, 4)],
-             [round((X0 + cx + lx) / w, 4), round((Y0 + cy + ly) / h, 4)]]
+    along = [[round((win_x0 + cx - lx) / w, 4), round((win_y0 + cy - ly) / h, 4)],
+             [round((win_x0 + cx + lx) / w, 4), round((win_y0 + cy + ly) / h, 4)]]
     # Its extent along the image's horizontal through the centre: what the jaws (closing
     # left-right in the wrist image) have to clear, a residual angle included.
     us = cv2.boxPoints(((cx, cy), (rw, rh), a))[:, 0]
-    extent_u = [[round((X0 + float(us.min())) / w, 4), round((Y0 + cy) / h, 4)],
-                [round((X0 + float(us.max())) / w, 4), round((Y0 + cy) / h, 4)]]
+    extent_u = [[round((win_x0 + float(us.min())) / w, 4), round((win_y0 + cy) / h, 4)],
+                [round((win_x0 + float(us.max())) / w, 4), round((win_y0 + cy) / h, 4)]]
     return {
         "angle_deg": round(float(long_angle), 1),
         "across": across,
@@ -96,7 +96,7 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
         "extent_u": extent_u,
         "aspect": round(float(max(rw, rh) / max(1.0, min(rw, rh))), 2),
         "fill": round(float(cv2.contourArea(c) / max(1.0, box_area)), 2),
-        "center": [round((X0 + cx) / w, 4), round((Y0 + cy) / h, 4)],
+        "center": [round((win_x0 + cx) / w, 4), round((win_y0 + cy) / h, 4)],
     }
 
 
@@ -254,9 +254,9 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     h, w = img.shape[:2]
     x0, y0, x1, y1 = box
     bw, bh = x1 - x0, y1 - y0
-    X0, Y0 = int(max(0, (x0 - bw) * w)), int(max(0, (y0 - bh) * h))
-    X1, Y1 = int(min(w, (x1 + bw) * w)), int(min(h, (y1 + bh) * h))
-    crop = img[Y0:Y1, X0:X1]
+    win_x0, win_y0 = int(max(0, (x0 - bw) * w)), int(max(0, (y0 - bh) * h))
+    win_x1, win_y1 = int(min(w, (x1 + bw) * w)), int(min(h, (y1 + bh) * h))
+    crop = img[win_y0:win_y1, win_x0:win_x1]
     if crop.size == 0 or min(crop.shape[:2]) < 8:
         return list(box), "empty window"
     lab = cv2.cvtColor(cv2.GaussianBlur(crop, (5, 5), 0), cv2.COLOR_BGR2LAB).astype(float)
@@ -274,7 +274,7 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     n, labels, stats, cents = cv2.connectedComponentsWithStats(mask)
     if n <= 1:
         return list(box), "no coloured blob"
-    bx0, by0, bx1, by1 = x0 * w - X0, y0 * h - Y0, x1 * w - X0, y1 * h - Y0
+    bx0, by0, bx1, by1 = x0 * w - win_x0, y0 * h - win_y0, x1 * w - win_x0, y1 * h - win_y0
     best, best_key = None, None
     for i in range(1, n):
         sx, sy, sw, sh, area = stats[i]
@@ -297,7 +297,7 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     ratio = sw * sh / max(1.0, bw * w * bh * h)
     if not 0.3 <= ratio <= 3.0:
         return list(box), f"blob {ratio:.1f}x the box"
-    return [(X0 + sx) / w, (Y0 + sy) / h, (X0 + sx + sw) / w, (Y0 + sy + sh) / h], "snapped"
+    return [(win_x0 + sx) / w, (win_y0 + sy) / h, (win_x0 + sx + sw) / w, (win_y0 + sy + sh) / h], "snapped"
 
 
 @dataclass
@@ -329,11 +329,11 @@ def _box_and_ring(img: np.ndarray, box, pad: float = 0.25):
     x0, y0, x1, y1 = box
     bw, bh = (x1 - x0) * w, (y1 - y0) * h
     px, py = max(3, int(pad * bw)), max(3, int(pad * bh))
-    X0, Y0 = max(0, int(x0 * w) - px), max(0, int(y0 * h) - py)
-    X1, Y1 = min(w, int(x1 * w) + px), min(h, int(y1 * h) + py)
-    lab = cv2.cvtColor(cv2.GaussianBlur(img[Y0:Y1, X0:X1], (3, 3), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
+    win_x0, win_y0 = max(0, int(x0 * w) - px), max(0, int(y0 * h) - py)
+    win_x1, win_y1 = min(w, int(x1 * w) + px), min(h, int(y1 * h) + py)
+    lab = cv2.cvtColor(cv2.GaussianBlur(img[win_y0:win_y1, win_x0:win_x1], (3, 3), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
     inside = np.zeros(lab.shape[:2], bool)
-    inside[int(y0 * h) - Y0 : int(y1 * h) - Y0, int(x0 * w) - X0 : int(x1 * w) - X0] = True
+    inside[int(y0 * h) - win_y0 : int(y1 * h) - win_y0, int(x0 * w) - win_x0 : int(x1 * w) - win_x0] = True
     ring = lab[~inside][:, 1:] if (~inside).any() else lab.reshape(-1, 3)[:, 1:]
     return lab, inside, np.median(ring, axis=0), ring
 

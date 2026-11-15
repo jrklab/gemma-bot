@@ -44,7 +44,7 @@ def find_gamepads() -> list[evdev.InputDevice]:
             continue
         caps = dev.capabilities()
         abs_codes = {c for c, _ in caps.get(ecodes.EV_ABS, [])}
-        key_codes = {c for c in caps.get(ecodes.EV_KEY, [])}
+        key_codes = set(caps.get(ecodes.EV_KEY, []))
         has_sticks  = ecodes.ABS_X in abs_codes and ecodes.ABS_Y in abs_codes
         has_buttons = ecodes.BTN_SOUTH in key_codes or ecodes.BTN_GAMEPAD in key_codes
         if has_sticks and has_buttons:

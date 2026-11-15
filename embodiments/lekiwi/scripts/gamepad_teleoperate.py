@@ -87,6 +87,7 @@ Usage
   python embodiments/lekiwi/scripts/probe_gamepad.py
 """
 
+import contextlib
 import select
 import threading
 import time
@@ -244,7 +245,7 @@ class GamepadReader:
                 continue
             caps = dev.capabilities()
             abs_codes  = {c for c, _ in caps.get(ecodes.EV_ABS, [])}
-            key_codes  = {c for c in caps.get(ecodes.EV_KEY, [])}
+            key_codes  = set(caps.get(ecodes.EV_KEY, []))
             # Require at least two sticks + one gamepad face button
             has_sticks  = ecodes.ABS_X in abs_codes and ecodes.ABS_Y in abs_codes
             has_buttons = ecodes.BTN_SOUTH in key_codes or ecodes.BTN_GAMEPAD in key_codes
@@ -378,9 +379,9 @@ def main():
 
     # Select unit system based on robot config
     use_degrees = robot_config.use_degrees
-    JOINT_LIMITS  = JOINT_LIMITS_DEG  if use_degrees else JOINT_LIMITS_NORM
-    ARM_NEUTRAL_POS = ARM_NEUTRAL_POS_DEG if use_degrees else ARM_NEUTRAL_POS_NORM
-    SPEED_LEVELS  = SPEED_LEVELS_DEG  if use_degrees else SPEED_LEVELS_NORM
+    joint_limits  = JOINT_LIMITS_DEG  if use_degrees else JOINT_LIMITS_NORM
+    arm_neutral_pos = ARM_NEUTRAL_POS_DEG if use_degrees else ARM_NEUTRAL_POS_NORM
+    speed_levels  = SPEED_LEVELS_DEG  if use_degrees else SPEED_LEVELS_NORM
     unit_label = "deg" if use_degrees else "norm[-100,100]"
     print(f"[CONFIG] use_degrees={use_degrees} — joint units: {unit_label}")
 
@@ -401,7 +402,7 @@ def main():
 
     # Shadow of current arm joint positions (degrees).
     # Seeded from neutral; overwritten from first robot observation.
-    joint_pos: dict[str, float] = dict(ARM_NEUTRAL_POS)
+    joint_pos: dict[str, float] = dict(arm_neutral_pos)
 
     print("\n" + "=" * 60)
     print("LeKiwi Gamepad Teleop — controls (SHANWAN Android Gamepad):")
@@ -437,7 +438,7 @@ def main():
 
         # Sync shadow from real observation on first frame.
         if first_obs:
-            for joint in JOINT_LIMITS:
+            for joint in joint_limits:
                 obs_key = f"{joint}.pos"
                 if obs_key in obs:
                     joint_pos[joint] = float(obs[obs_key])
@@ -445,7 +446,7 @@ def main():
 
         # ── Emergency stop ───────────────────────────────────────────────────
         if buttons.get("BTN_SELECT", False):
-            stop_action = {k: 0.0 for k in robot._state_order}
+            stop_action = dict.fromkeys(robot._state_order, 0.0)
             robot.send_action(stop_action)
             print("[STOP] SELECT pressed — all velocities zeroed.")
             precise_sleep(max(1.0 / FPS - (time.perf_counter() - t0), 0.0))
@@ -454,17 +455,17 @@ def main():
         # ── Speed cycling ────────────────────────────────────────────────────
         start_pressed = buttons.get("BTN_START", False)
         if start_pressed and not prev_start_btn:
-            speed_index = (speed_index + 1) % len(SPEED_LEVELS)
+            speed_index = (speed_index + 1) % len(speed_levels)
             names = ["slow", "medium", "fast", "ultra fast"]
             print(f"[SPEED] {names[speed_index]}")
         prev_start_btn = start_pressed
 
-        speed = SPEED_LEVELS[speed_index]
+        speed = speed_levels[speed_index]
 
         # ── B: go to neutral pose ────────────────────────────────────────────
         b_pressed = buttons.get("BTN_SOUTH", False)
         if b_pressed and not prev_b_btn:
-            joint_pos = dict(ARM_NEUTRAL_POS)
+            joint_pos = dict(arm_neutral_pos)
             print("[NEUTRAL] Moving to neutral pose.")
         prev_b_btn = b_pressed
 
@@ -501,7 +502,7 @@ def main():
         }
 
         for joint, delta in deltas.items():
-            joint_pos[joint] = clamp_joint(joint, joint_pos[joint] + delta, JOINT_LIMITS)
+            joint_pos[joint] = clamp_joint(joint, joint_pos[joint] + delta, joint_limits)
 
         arm_action: dict[str, float] = {
             f"{joint}.pos": pos for joint, pos in joint_pos.items()
@@ -526,10 +527,8 @@ def main():
         robot.send_action(action)
 
         # ── Visualise ────────────────────────────────────────────────────────
-        try:
+        with contextlib.suppress(Exception):
             log_rerun_data(observation=obs, action=action)
-        except Exception:
-            pass
 
         precise_sleep(max(1.0 / FPS - (time.perf_counter() - t0), 0.0))
 

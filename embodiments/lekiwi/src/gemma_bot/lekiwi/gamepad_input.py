@@ -58,6 +58,7 @@ but they're dead on this controller.
 Arm-mode-only (both sub-modes): LT/RT (gripper), Y/X (wrist_roll).
 """
 
+import contextlib
 import logging
 import os
 import select
@@ -226,10 +227,8 @@ class GamepadInput:
 
     def _handle_disconnect(self) -> None:
         self._release_all()
-        try:
+        with contextlib.suppress(Exception):
             self._device.close()
-        except Exception:
-            pass
         self._device = None
 
     def _handle_event(self, event) -> None:

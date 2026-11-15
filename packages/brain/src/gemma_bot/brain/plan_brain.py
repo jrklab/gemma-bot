@@ -39,7 +39,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.planner import Planner
-from gemma_bot.brain.common.robot import CANDIDATE_URLS, OperatorTookOver, Robot, RobotError
+from gemma_bot.brain.common.robot import CANDIDATE_URLS, OperatorTookOverError, Robot, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
@@ -93,7 +93,7 @@ def main() -> int:
         pb = PlanBrain(sk, planner, log, robot, args.holding)
         try:
             ok, summary = pb.run(args.goal)
-        except OperatorTookOver as e:
+        except OperatorTookOverError as e:
             summary = f"stopped: {e}"
         except OSError as e:
             summary = f"robot unreachable ({e}): the Pi may have rebooted or the link dropped"

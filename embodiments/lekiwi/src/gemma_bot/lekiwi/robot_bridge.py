@@ -640,7 +640,7 @@ class RobotBridge:
         solved_rad = kin.inverse_kinematics(
             current_rad, target_pose, orientation_weight=CARTESIAN_JOG_ORIENTATION_WEIGHT
         )
-        for joint, rad in zip(IK_ARM_JOINTS, solved_rad):
+        for joint, rad in zip(IK_ARM_JOINTS, solved_rad, strict=False):
             norm = self._joint_rad_to_norm(joint, rad)
             lo, hi = JOINT_RANGE[joint]
             self._joint_targets[joint] = max(lo, min(hi, norm))

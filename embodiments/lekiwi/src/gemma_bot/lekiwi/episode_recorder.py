@@ -344,7 +344,7 @@ class EpisodeRecorder:
             self._abort_video_writers()
 
     def _abort_video_writers(self) -> None:
-        for cam_key, q in self._frame_queues.items():
+        for q in self._frame_queues.values():
             with contextlib.suppress(Exception):
                 q.put_nowait(None)
         for thread in self._encoder_threads.values():
@@ -708,7 +708,7 @@ class EpisodeRecorder:
             names = info["features"]["action"]["names"]
             data_path = self.root / "data" / "chunk-000" / f"file-{episode_index:03d}.parquet"
             df = pd.read_parquet(data_path, columns=["action"])
-            return [{name: float(v) for name, v in zip(names, row)} for row in df["action"]]
+            return [{name: float(v) for name, v in zip(names, row, strict=False)} for row in df["action"]]
         except Exception:
             logger.exception("Failed to load episode %d for playback", episode_index)
             return None
