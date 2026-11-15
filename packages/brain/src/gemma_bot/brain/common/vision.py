@@ -443,4 +443,3 @@ def measured_angle_of(jpeg: bytes, box, look: Look | None = None) -> tuple[float
     if m is not None and 0.4 <= m["fill"] <= 1.15 and m["aspect"] >= ELONGATED_ASPECT:
         return m["angle_deg"], "fit"
     return None, "unmeasured"
-

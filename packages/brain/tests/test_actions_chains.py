@@ -447,7 +447,7 @@ def test_a_far_sighting_drives_only_when_a_second_look_puts_it_in_the_same_place
     assert actions.confirmed_look(s, "cup") is not None
 
 
-def test_the_approachs_first_drive_uses_the_main_models_look():
+def test_the_approach_first_drive_uses_the_main_models_look():
     # Oct 29: the look-around's main-model box put the brick 0.47 m away, the next (fast-model)
     # look 0.56 m; the drive went by the second and lost the brick.
     from gemma_bot.brain.primitives import Result

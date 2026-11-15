@@ -19,6 +19,7 @@ Robots: LeKiwi (SO-101 arm on an omni base, Raspberry Pi executor). Next: a fixe
 ```bash
 uv sync --all-packages --all-extras   # one environment with everything (Python 3.12)
 uv run pytest                          # the brain's and LeKiwi's tests, no robot needed
+uv run pre-commit install              # once: ruff, typos, gitleaks and file checks before each commit
 uv run plan-brain --robot http://10.42.0.1:8000 "pick the tennis ball and put it in the box"
 ```
 

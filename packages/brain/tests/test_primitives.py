@@ -442,7 +442,7 @@ def test_a_task_object_not_seen_yet_is_spotted_in_the_front_frames_the_task_take
     assert "the blue box on the floor" in sk.main.asked and "blue box" in sk.memory
 
 
-def test_an_approachs_target_doesnt_jump_to_another_thing(monkeypatch):
+def test_an_approach_target_doesnt_jump_to_another_thing(monkeypatch):
     # Nov 11 (run 20261111T182658): mid-approach, a second white thing 0.5-1 m past the cup was boxed
     # as the cup five times; the base turned to it and lost both. Now a sighting further from the
     # tracked one than the object's own width stands in at the tracked place.

@@ -1,7 +1,7 @@
 # Project: LeKiwi Educational Robotics Platform
 
 ## 1. Project Overview & Objectives
-The goal of this project is to adapt the open-source LeKiwi robot (a 3-wheel omnidirectional mobile base paired with a lightweight manipulator arm) into an affordable, rugged, and reliable educational toy for middle school students. 
+The goal of this project is to adapt the open-source LeKiwi robot (a 3-wheel omnidirectional mobile base paired with a lightweight manipulator arm) into an affordable, rugged, and reliable educational toy for middle school students.
 
 The system must be "plug-and-play" with a headless setup. Students should be able to connect to the robot, drive it, record teleoperation data, and replay autonomous actions to learn the basics of robotics and imitation learning.
 
