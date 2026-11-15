@@ -166,7 +166,6 @@ FOLD_CLEAR_M = Param(_robot("arm.fold_clear_m"), "ROBOT", "fold: jaw tips above 
 BASE_SPEED_MPS = Param(_robot("base.speed_mps"), "ROBOT", "base drive speed (the Pi's default 0.08, its limit auto_control.MAX_BASE_XY_SPEED 0.15): base moves were 43 s of a 191 s two-object task (Nov 11)")
 BASE_TURN_DPS = Param(_robot("base.turn_dps"), "ROBOT", "base turn speed, deg/s (the Pi's default 25, its limit MAX_BASE_THETA_SPEED 45)")
 FREE_SPEED_MPS = Param(_robot("arm.free_speed_mps"), "ROBOT", "straight-line speed in free air: the arm planner's top speed (arm.MAX_EE_SPEED); 0.04 until Nov 11, when arm moves were 64 s of a 191 s two-object task")
-HIGH_LAND_SPEED_MPS = Param(0.04, "RULE", "a landing that closes high on the object (a ball) goes down at this, not FREE_SPEED_MPS: at 8 cm/s (since Nov 11 19:19) the Pi's contact watch called 14 of 27 tennis-ball landings \"held up\" at 5-6 cm, the jaws measured 78-79 mm open around the 66 mm ball and on none of it (Nov 15, run 20261115T133348); at 4 cm/s 0 of 13 (Nov 6-11). Likely the arm's lag at full speed outgrowing the sag the Pi learns while it speeds up (LeKiwi open issue 16)")
 NEAR_SPEED_MPS = Param(_robot("arm.near_speed_mps"), "ROBOT", "speed for the last centimetres to the floor: 0.01 until Nov 11 (a 3.7 cm descent to a grasp took 4.4 s); a slow descent also let the Pi's contact watch read the arm's drifting droop as a touch (Nov 11)")
 
 

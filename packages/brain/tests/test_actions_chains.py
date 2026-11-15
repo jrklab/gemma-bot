@@ -740,9 +740,9 @@ def test_a_high_close_lands_there_and_refuses_any_contact_on_the_way(monkeypatch
     sk.move = lambda part, **k: (moves.append(k.get("height")), speeds.append(k.get("speed")),
                                  Result(True, data={"contact": contact["v"], "contact_z": -0.06, "floor": -0.10}))[2]
     assert actions.land(sk, "thing").ok and moves == [0.087, 0.027]
-    # At 4 cm/s: slower (Nov 6) the Pi's contact watch read the arm's drifting droop as a touch,
-    # at 8 cm/s (Nov 15) its lag at full speed (LeKiwi open issue 16)
-    assert speeds[-1] == prm.HIGH_LAND_SPEED_MPS.value == 0.04
+    # At the free speed (Nov 6: slow, the Pi's contact watch read its drifting droop as a touch;
+    # Nov 15: at 8 cm/s it fired until it learnt the arm's lag at full speed, open issue 16)
+    assert speeds[-1] == prm.FREE_SPEED_MPS.value
     contact["v"] = True
     r = actions.land(sk, "thing")
     assert not r.ok and "over the planned close" in r.reason
