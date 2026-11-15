@@ -128,6 +128,13 @@ CONTACT_CONFIRM_TICKS = 2
 CONTACT_FOLLOW_S = 0.3
 CONTACT_FOLLOW_FRACTION = 0.4
 CONTACT_FOLLOW_MIN_M = 0.002
+# The free gap is learnt at the trajectory's top speed, from the first segment within this share
+# of it (the planner's segment ends don't fall exactly where its speed ramp ends: 7.98 of 8 cm/s):
+# the measured TCP trails the command by more the faster it goes, and learnt in the first
+# segment, at a third of the speed, the gap at full speed passed the free gap by the 1.5 mm
+# threshold with nothing under the gripper (LeKiwi open issue 16: 14 of 27 tennis-ball landings
+# at 8 cm/s "held up" at 5-6 cm, Nov 11-15).
+CONTACT_TOP_SPEED_SHARE = 0.99
 
 # Gripper: closed is 0. When it stalls on an object, hold this far past the measured
 # position, so it keeps a firm grip without driving the servo at full torque. The close command
@@ -446,7 +453,17 @@ class AutoController:
             run["contact_stop"] = True
             run["contact_gap_m"] = _clamp(float(cmd.get("contact_gap_mm") or 1.5), 0.8, 5.0) / 1000.0
             run["watch"] = []
+            run["top_speed_t"] = self._top_speed_t(full, durations)
         return run
+
+    def _top_speed_t(self, waypoints: list[dict], durations: list[float]) -> float:
+        """When the TCP's commanded vertical speed first reaches the trajectory's top (s from the
+        start): the start of the first segment within CONTACT_TOP_SPEED_SHARE of the fastest."""
+        zs = [self._tcp_z(w) for w in waypoints]
+        speeds = [abs(zs[i + 1] - zs[i]) / d if d > 0 else 0.0 for i, d in enumerate(durations)]
+        top = max(speeds, default=0.0)
+        first = next((i for i, v in enumerate(speeds) if v >= CONTACT_TOP_SPEED_SHARE * top), 0)
+        return float(sum(durations[:first]))
 
     def _lowest_z(self, joints: dict[str, float]) -> float:
         """Lower of the TCP and the jaw tips."""
@@ -554,10 +571,13 @@ class AutoController:
         t -= cmd["moving_since"]  # the tests below run from when the TCP started following
         hist = cmd["watch"]
         hist.append((t, zc, zm))
-        if t < CONTACT_WARMUP_S + CONTACT_BASELINE_S:
+        # The free gap is learnt once the TCP has followed for CONTACT_WARMUP_S and the command
+        # is at its top speed (CONTACT_TOP_SPEED_SHARE), over CONTACT_BASELINE_S.
+        learn_from = max(CONTACT_WARMUP_S, cmd.get("top_speed_t", 0.0) - cmd["moving_since"])
+        if t < learn_from + CONTACT_BASELINE_S:
             return ""
         if "free_gap" not in cmd:
-            gaps = [m - c for tt, c, m in hist if tt >= CONTACT_WARMUP_S]
+            gaps = [m - c for tt, c, m in hist if tt >= learn_from]
             cmd["free_gap"] = float(np.median(gaps)) if gaps else 0.0
         gap = zm - zc
         cmd["contact_last"] = (zc, zm, gap)

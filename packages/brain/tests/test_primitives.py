@@ -535,3 +535,28 @@ def test_an_approach_starts_from_memory_when_the_remembered_object_is_missed(mon
     sk.untrack("bowl")
     sk.memory_width.clear()
     assert sk.start_from_memory("bowl") is None  # its width not known: no tracking from memory
+
+
+
+@pytest.mark.parametrize("speed", [0.08, 0.04])
+@pytest.mark.parametrize("lag", [0.5, 0.25])
+def test_a_contact_stop_descent_in_free_air_isnt_held_up(lag, speed):
+    # LeKiwi open issue 16: the servo trails the command by more the faster it goes; the Pi
+    # learnt its free gap in the first segment, at a third of 8 cm/s, and called "held up" at
+    # full speed with nothing under the gripper (14 of 27 ball landings). It learns it at the
+    # trajectory's top speed now.
+    sim, sk = skills_over(-0.12, -0.12)
+    sim.lag = lag  # the share of the distance to its target a joint closes per tick
+    assert sk.move("arm", height=0.10).ok
+    r = sk.move("arm", height=0.03, until_contact=True, speed=speed)
+    assert r.ok and not r.data["contact"], r.data.get("detector")
+
+
+@pytest.mark.parametrize("speed", [0.08, 0.04, 0.02])
+@pytest.mark.parametrize("lag", [None, 0.25])
+def test_a_contact_stop_descent_still_stops_on_the_floor(lag, speed):
+    sim, sk = skills_over(-0.10, -0.12)  # the real floor 2 cm above the predicted one
+    sim.lag = lag
+    assert sk.move("arm", height=0.10).ok
+    r = sk.move("arm", height=0.004, until_contact=True, speed=speed)
+    assert r.data["contact"] and abs(sim._tcp_z(sim.pos) + 0.10) < 0.002
