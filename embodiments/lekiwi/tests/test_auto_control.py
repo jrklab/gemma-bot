@@ -71,6 +71,10 @@ class Sim:
         self.pos = dict(start or {**READY, GRIPPER: 50.0})
         self.targets = dict(self.pos)
         self.walls = {}  # joint -> (lo, hi): the joint can't move outside this (contact)
+        # None: each joint reaches its target within a tick (up to the speed cap). A fraction:
+        # it closes that share of the distance per tick, so it trails a moving target by more
+        # the faster it moves, as a position-controlled servo does (LeKiwi open issue 16).
+        self.lag = None
         self.extra = {}  # joint -> extra joint_state readings, e.g. the gripper's temperature
         self.base_cmd = {"x.vel": 0.0, "y.vel": 0.0, "theta.vel": 0.0}
         self.t = 0.0
@@ -102,7 +106,8 @@ class Sim:
             self.base_cmd = self.auto.step(self.t, self.targets, self.joint_state(), self.base_cmd)
             new = dict(self.pos)
             for j, target in self.targets.items():
-                step = max(-4.0, min(4.0, target - self.pos[j]))  # a 120 units/s servo
+                gap = (target - self.pos[j]) * (self.lag if self.lag else 1.0)
+                step = max(-4.0, min(4.0, gap))  # a 120 units/s servo
                 lo, hi = self.walls.get(j, (-1e9, 1e9))
                 new[j] = max(lo, min(hi, self.pos[j] + step))
             if self.floor_z is not None and self._tcp_z(new) < self.floor_z:

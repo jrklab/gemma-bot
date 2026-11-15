@@ -18,6 +18,7 @@ web_server simulation), measured moves, the settle, grip and the base."""
 from pathlib import Path
 
 import numpy as np
+import pytest
 from helpers import (
     FakeModel,
     SimRobot,
@@ -446,7 +447,6 @@ def test_an_approach_target_doesnt_jump_to_another_thing(monkeypatch):
     # Nov 11 (run 20261111T182658): mid-approach, a second white thing 0.5-1 m past the cup was boxed
     # as the cup five times; the base turned to it and lost both. Now a sighting further from the
     # tracked one than the object's own width stands in at the tracked place.
-    import pytest
 
     import gemma_bot.brain.primitives as primitives
     from gemma_bot.brain.common.gemma import Answer
@@ -511,7 +511,6 @@ def test_a_servo_isnt_done_on_a_stand_in_only_on_a_sighting():
 def test_an_approach_starts_from_memory_when_the_remembered_object_is_missed(monkeypatch):
     # Nov 11 (run 20261111T192651): turned to the remembered bowl, a sharp frame with it 30 cm ahead,
     # missed by name; a full look round found it where it was remembered.
-    import pytest
 
     import gemma_bot.brain.primitives as primitives
     from gemma_bot.brain.common.gemma import Answer

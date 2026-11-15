@@ -337,6 +337,8 @@ class Skills:
             # The Pi's own numbers, for judging a contact afterwards (LeKiwi open issue 16): the
             # sag it learnt at the start, the commanded height when it fired, how far in.
             data.update(free_gap_mm=res.get("free_gap_mm"), contact_z_cmd=res.get("z_cmd"), contact_t=res.get("t"))
+        if res.get("gap_trace") is not None:  # the Pi's watch record of a contact-stop move (open issue 16)
+            data.update(moving_since=res.get("moving_since"), free_gap_mm=res.get("free_gap_mm"), gap_trace=res["gap_trace"])
         self.ev("move", part="arm", **data)
         return Result(True, data=data)
 

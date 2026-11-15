@@ -575,6 +575,17 @@ class AutoController:
                 return f"not following: moved {1000 * measured:.1f} of {1000 * commanded:.1f} mm commanded"
         return ""
 
+    @staticmethod
+    def _gap_trace(cmd: dict) -> dict:
+        """The watch's record, for judging a contact afterwards: from when the TCP started
+        following (moving_since, s into the trajectory), each tick's time since then and how far
+        the measured TCP was above the commanded one (mm), and the free gap learnt."""
+        return {
+            "moving_since": None if "moving_since" not in cmd else round(cmd["moving_since"], 3),
+            "free_gap_mm": None if "free_gap" not in cmd else round(1000 * cmd["free_gap"], 2),
+            "gap_trace": [[round(tt, 3), round(1000 * (m - c), 2)] for tt, c, m in cmd.get("watch", [])],
+        }
+
     def _finish_contact(self, cmd: dict, how: str, targets: dict, joint_state: dict, t: float) -> None:
         zc, zm, gap = cmd.get("contact_last", (None, None, None))
         self._hold_measured(targets, joint_state)
@@ -585,6 +596,7 @@ class AutoController:
             "z_cmd": None if zc is None else round(zc, 4),
             "free_gap_mm": round(1000 * cmd.get("free_gap", 0.0), 1),
             "t": round(t, 2),
+            **self._gap_trace(cmd),
         }
         with self._lock:
             self._finish_locked("done", f"contact ({how})")
@@ -603,7 +615,7 @@ class AutoController:
                 # "done" either way, but say how close it got: a stretched-out arm sags short
                 # of its target and only settles by the timeout.
                 cmd["result"] = {
-                    **({"contact": False} if cmd.get("contact_stop") else {}),
+                    **({"contact": False, **self._gap_trace(cmd)} if cmd.get("contact_stop") else {}),
                     "settled": err < SETTLED_DEG,
                     "max_error": round(err, 1),
                     "errors": {j: round(targets[j] - joint_state[j]["pos"], 1) for j in IK_ARM_JOINTS if j in joint_state},
