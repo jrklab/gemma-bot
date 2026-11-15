@@ -310,7 +310,12 @@ class PlanBrain:
             self.log.ev("step_result", step=str(s), ok=r.ok, reason=r.reason, holding=self.holding)
             print(f"<<< {'OK' if r.ok else 'FAILED'}: {r.reason or 'done'}")
             checked_wrong = r.data.get("failed") == "check"  # released, and a look found it misplaced
-            if not r.ok and s.verb == "place" and held_before == s.obj and self.holding is None and not checked_wrong:
+            # A chain says which of its steps finished: without "release" nothing was let go (Nov 15:
+            # the brick had dropped out before the place began, whose holding check failed, and it
+            # was counted as placed). A robot error carries no list: held before, nothing after.
+            not_released = "done" in r.data and "release" not in r.data["done"]
+            if (not r.ok and s.verb == "place" and held_before == s.obj and self.holding is None
+                    and not checked_wrong and not not_released):
                 # The gripper opened over the target, then something after it failed (Oct 26:
                 # the retreat from the cup). Placed, not verified: replanning would pick it again.
                 self.log.ev("place_unverified", step=str(s), reason=r.reason)

@@ -476,3 +476,14 @@ def test_a_robot_without_a_wrist_camera_plans_and_moves_nothing(world):
     ok, why = brain(planner, sk).run("pick the red block")
     assert not ok and "no wrist camera" in why
     assert world.calls == [] and sk.arm.moves == [] and planner.plans  # the planner never asked
+
+
+def test_a_place_that_never_released_isnt_counted_as_placed(world):
+    # Nov 15: told the brick was held, but it had dropped out; the place's holding check failed
+    # first, and the run said "SUCCESS ... (unverified)". Nothing was let go: not a place.
+    sk = FakeSkills()
+    world.fail = {"place red block in cup": 99}
+    world.fail_data = {"done": [], "failed": "holding"}
+    planner = FakePlanner('place "red block" in "cup"\ndone')
+    ok, why = brain(planner, sk, holding="red block").run("put the red block in the cup")
+    assert not ok and "unverified" not in why, why
