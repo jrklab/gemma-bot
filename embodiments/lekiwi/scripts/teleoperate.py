@@ -29,7 +29,7 @@ FPS = 30
 def main():
     # Create the robot and teleoperator configurations
     robot_config = LeKiwiClientConfig(remote_ip="raspberrypi.local", id="my_lekiwi")
-    teleop_arm_config = SO101LeaderConfig(port="/dev/ttyUSB0", id="leader_arm_1")
+    teleop_arm_config = SO101LeaderConfig(port="/dev/ttyUSB0", id="leader_arm_1", use_degrees=False)  # LeKiwi's units
     keyboard_config = KeyboardTeleopConfig(id="my_laptop_keyboard")
 
     # Initialize the robot and teleoperator

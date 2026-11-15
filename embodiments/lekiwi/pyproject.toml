@@ -13,8 +13,17 @@ license = { text = "Apache-2.0" }
 dependencies = [
     "gemma-bot-protocol",
     "gemma-bot-models",
-    "lerobot[lekiwi_web]",
-    "evdev; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)
+    "lerobot[lekiwi]",
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.34.0,<1.0.0",
+    "websockets>=13.0,<17.0",  # leader_keyboard_client.py: the web server's control socket
+    "lerobot[pynput-dep]",  # leader_keyboard_client.py: the keyboard
+    # episode_recorder.py writes LeRobotDataset v3.0 files itself, without lerobot.datasets, which
+    # imports torch (its wheel dies with SIGILL on the Pi): av, pandas and pyarrow are torch-free.
+    "lerobot[av-dep]",
+    "pandas>=2.0.0,<3.0.0",
+    "pyarrow>=21.0.0,<30.0.0",
+    "evdev>=1.9.3; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)
 ]
 
 [project.scripts]

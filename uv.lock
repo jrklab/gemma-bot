@@ -543,17 +543,29 @@ version = "0.1.0"
 source = { editable = "embodiments/lekiwi" }
 dependencies = [
     { name = "evdev", marker = "sys_platform == 'linux'" },
+    { name = "fastapi" },
     { name = "gemma-bot-models" },
     { name = "gemma-bot-protocol" },
-    { name = "lerobot", extra = ["lekiwi-web"] },
+    { name = "lerobot", extra = ["av-dep", "lekiwi", "pynput-dep"] },
+    { name = "pandas" },
+    { name = "pyarrow" },
+    { name = "uvicorn", extra = ["standard"] },
+    { name = "websockets" },
 ]
 
 [package.metadata]
 requires-dist = [
-    { name = "evdev", marker = "sys_platform == 'linux'" },
+    { name = "evdev", marker = "sys_platform == 'linux'", specifier = ">=1.9.3" },
+    { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
     { name = "gemma-bot-models", editable = "packages/models" },
     { name = "gemma-bot-protocol", editable = "packages/protocol" },
-    { name = "lerobot", extras = ["lekiwi-web"], git = "https://github.com/jrklab/lerobot?rev=67a2df144ac00638d9fbd0e59fd7d9a8f274bcbb" },
+    { name = "lerobot", extras = ["av-dep"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
+    { name = "lerobot", extras = ["lekiwi"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
+    { name = "lerobot", extras = ["pynput-dep"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
+    { name = "pandas", specifier = ">=2.0.0,<3.0.0" },
+    { name = "pyarrow", specifier = ">=21.0.0,<30.0.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0,<1.0.0" },
+    { name = "websockets", specifier = ">=13.0,<17.0" },
 ]
 
 [[package]]
@@ -782,15 +794,6 @@ wheels = [
 ]
 
 [[package]]
-name = "inputs"
-version = "0.5"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/d1/cd/5f434220920f76eb73d19bb7aab8d857445f40aa642718e6e51e850cd663/inputs-0.5.tar.gz", hash = "sha256:a31d5b96a3525f1232f326be9e7ce8ccaf873c6b1fb84d9f3c9bc3d79b23eae4", size = 33393, upload-time = "2018-10-05T22:38:14.206Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/d0/94/040a0d9c81f018c39bd887b7b825013b024deb0a6c795f9524797e2cd41b/inputs-0.5-py2.py3-none-any.whl", hash = "sha256:13f894564e52134cf1e3862b1811da034875eb1f2b62e6021e3776e9669a96ec", size = 33630, upload-time = "2018-10-05T22:38:28.28Z" },
-]
-
-[[package]]
 name = "jinja2"
 version = "3.1.6"
 source = { registry = "https://pypi.org/simple" }
@@ -805,15 +808,13 @@ wheels = [
 [[package]]
 name = "lerobot"
 version = "0.5.2"
-source = { git = "https://github.com/jrklab/lerobot?rev=67a2df144ac00638d9fbd0e59fd7d9a8f274bcbb#67a2df144ac00638d9fbd0e59fd7d9a8f274bcbb" }
+source = { git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6#548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" }
 dependencies = [
     { name = "cmake" },
     { name = "draccus" },
     { name = "einops" },
-    { name = "evdev", marker = "sys_platform == 'linux'" },
     { name = "gymnasium" },
     { name = "huggingface-hub" },
-    { name = "inputs" },
     { name = "numpy" },
     { name = "opencv-python-headless" },
     { name = "packaging" },
@@ -828,18 +829,17 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-lekiwi-web = [
+av-dep = [
     { name = "av" },
+]
+lekiwi = [
     { name = "deepdiff" },
-    { name = "fastapi" },
     { name = "feetech-servo-sdk" },
-    { name = "pandas" },
-    { name = "pyarrow" },
-    { name = "pynput" },
     { name = "pyserial" },
     { name = "pyzmq" },
-    { name = "uvicorn", extra = ["standard"] },
-    { name = "websockets" },
+]
+pynput-dep = [
+    { name = "pynput" },
 ]
 
 [[package]]

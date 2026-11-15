@@ -265,7 +265,7 @@ async def _control_loop(ws, leader: SO101Leader, keyboard: KeyboardTeleop, state
 
 
 async def main_async(args: argparse.Namespace) -> None:
-    leader = SO101Leader(SO101LeaderConfig(port=args.leader_port, id=args.leader_id))
+    leader = SO101Leader(SO101LeaderConfig(port=args.leader_port, id=args.leader_id, use_degrees=False))  # LeKiwi's units
     keyboard = KeyboardTeleop(KeyboardTeleopConfig(id="leader_keyboard_client"))
     leader.connect()
     keyboard.connect()

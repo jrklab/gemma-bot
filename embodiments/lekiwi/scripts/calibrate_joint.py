@@ -93,7 +93,7 @@ def main():
     args = parser.parse_args()
 
     config_cls, robot_cls = ROBOT_CLASSES[args.robot_type]
-    robot = robot_cls(config_cls(port=args.port, id=args.robot_id))
+    robot = robot_cls(config_cls(port=args.port, id=args.robot_id, use_degrees=False))  # normalized units, as LeKiwi
 
     # LeKiwi exposes .arm_motors/.base_motors; a standalone follower arm has neither
     # attribute (there's no base) -- every one of its motors counts as an "arm motor".
