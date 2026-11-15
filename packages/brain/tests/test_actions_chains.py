@@ -747,6 +747,34 @@ def test_a_high_close_lands_there_and_refuses_any_contact_on_the_way(monkeypatch
     assert not r.ok and "over the planned close" in r.reason
 
 
+def test_a_high_landing_records_the_jaws_and_what_they_met(monkeypatch):
+    # LeKiwi open issue 16: the jaws' measured opening before the descent, a wrist frame at the
+    # contact and the Pi's numbers for it, to tell a real touch from the detector's droop.
+    sk = _height_sk({"thing": 0.067})
+    sk.grasp_plan = {"obj": "thing", "round": True, "close_m": 0.027, "outline_m": 0.043}
+    sk.height = lambda: 0.087
+    sk.final_look_height = lambda obj: 0.087
+    events, frames = [], []
+    sk.ev = lambda name, **kw: events.append((name, kw))
+    sk.frame = lambda cam, tag="look": frames.append((cam, tag)) or b"jpeg"
+
+    class R:
+        def status(self):
+            return {"joints": {"arm_gripper": 60.0}}
+
+    class G:  # the gripper's degrees-to-mm curve (geometry.gripper_mm): any will do here
+        def gripper_mm(self, deg):
+            return 0.6 * deg
+
+    sk.robot, sk.geom = R(), G()
+    sk.move = lambda part, **k: Result(True, data={"contact": True, "contact_z": -0.044, "floor": -0.10,
+                                                   "detector": "held up: 1.7 mm above its free-air sag"})
+    assert not actions.land(sk, "thing").ok
+    start = dict(events)["land_start"]
+    assert start["gripper_deg"] == 60.0 and start["gripper_mm"] == 36.0
+    assert ("wrist", "contact") in frames and "land_contact" in dict(events)
+
+
 def test_a_soft_round_object_squashed_in_the_jaws_is_not_a_miss(monkeypatch):
     # Nov 5: the 62.4 mm tennis ball (width from the side) closed at 56.5 mm, held.
     sk, _ = _width_sk(monkeypatch, 0.0624, 0.0624)

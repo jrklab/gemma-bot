@@ -133,6 +133,13 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         if not r.ok:
             return r
     p = _plan(sk, obj)
+    # The jaws as they are, not as commanded, before going down (LeKiwi open issue 16: a ball
+    # landing stopping at 5-6 cm, its top quarter, which jaws 81 mm apart shouldn't touch).
+    robot = getattr(sk, "robot", None)
+    deg = robot.status()["joints"].get("arm_gripper") if hasattr(robot, "status") else None
+    sk.ev("land_start", height_m=round(sk.height(), 4), close_m=None if p is None else round(p["close_m"], 4),
+          gripper_deg=None if deg is None else round(deg, 1),
+          gripper_mm=None if deg is None else round(sk.geom.gripper_mm(deg), 1))
     if p is not None and p["close_m"] - prm.GRASP_LIFT_M.value > prm.LAND_SEARCH_M.value:
         # Closing high on the object (a ball's middle): the floor is out of reach of the search,
         # so any contact on the way down is the object itself, under the jaws: refused. At the
@@ -142,6 +149,7 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         r = sk.move("arm", height=p["close_m"], until_contact=True, speed=prm.FREE_SPEED_MPS.value)
         if r.ok and r.data.get("contact"):
             above = r.data["contact_z"] - r.data["floor"]
+            sk.frame("wrist", "contact")  # where the jaws are on the object, if they're on it
             sk.ev("land_contact", above_floor_m=round(above, 4), detector=r.data.get("detector"))
             return Result(False, f"met something {above:.3f} m above the floor, over the planned close", r.data)
         return r

@@ -334,6 +334,9 @@ class Skills:
         data = {"goal": goal.round(4).tolist(), "floor": round(floor, 4), "contact": False}
         if res.get("contact"):
             data.update(contact=True, contact_z=float(res["z_meas"]), detector=res.get("how"))
+            # The Pi's own numbers, for judging a contact afterwards (LeKiwi open issue 16): the
+            # sag it learnt at the start, the commanded height when it fired, how far in.
+            data.update(free_gap_mm=res.get("free_gap_mm"), contact_z_cmd=res.get("z_cmd"), contact_t=res.get("t"))
         self.ev("move", part="arm", **data)
         return Result(True, data=data)
 
