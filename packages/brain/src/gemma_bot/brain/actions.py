@@ -145,8 +145,10 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         # so any contact on the way down is the object itself, under the jaws: refused. At the
         # free speed: a close under the free-move clearance made it a slow move, and over its 6 s
         # the Pi's contact watch read the arm's drifting droop as "held up" 1.6-1.8 mm, 3 of 4
-        # times, 2.6-6.1 cm up (Nov 6, run 20261106T215537; 2 s at the free speed before).
-        r = sk.move("arm", height=p["close_m"], until_contact=True, speed=prm.FREE_SPEED_MPS.value)
+        # times, 2.6-6.1 cm up (Nov 6, run 20261106T215537; 2 s at the free speed before). Not
+        # faster than HIGH_LAND_SPEED_MPS either: at 8 cm/s the same watch fired at 5-6 cm on a
+        # ball the jaws were nowhere near (Nov 15, LeKiwi open issue 16).
+        r = sk.move("arm", height=p["close_m"], until_contact=True, speed=prm.HIGH_LAND_SPEED_MPS.value)
         if r.ok and r.data.get("contact"):
             above = r.data["contact_z"] - r.data["floor"]
             sk.frame("wrist", "contact")  # where the jaws are on the object, if they're on it
@@ -780,10 +782,14 @@ def check_beside(sk: Skills, obj: str, ref: str) -> Result:
 
 
 def put_down(sk: Skills) -> Result:
-    """Set the held object back on the floor over the reach point: hover there, land, release,
-    back up to the hover height."""
-    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M), lambda: land(sk), lambda: release(sk),
-                 lambda: hover_at(sk, prm.HOVER_HEIGHT_M)):
+    """Set the held object back on the floor over the reach point: hover there, down until its
+    bottom is PLACE_CLEARANCE_M above the floor (hang: how far it reaches below the jaw tips),
+    release, back up to the hover height. Not land(): that is for empty jaws, and a ball held
+    2.6 cm below the tips met the floor first and was refused as "something" (Nov 15, run
+    20261115T135116). A contact on the way is the held object on the floor: it lets go there."""
+    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M),
+                 lambda: sk.move("arm", height=hang(sk) + prm.PLACE_CLEARANCE_M.value, until_contact=True),
+                 lambda: release(sk), lambda: hover_at(sk, prm.HOVER_HEIGHT_M)):
         r = step()
         if not r.ok:
             return r

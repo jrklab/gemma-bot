@@ -740,8 +740,9 @@ def test_a_high_close_lands_there_and_refuses_any_contact_on_the_way(monkeypatch
     sk.move = lambda part, **k: (moves.append(k.get("height")), speeds.append(k.get("speed")),
                                  Result(True, data={"contact": contact["v"], "contact_z": -0.06, "floor": -0.10}))[2]
     assert actions.land(sk, "thing").ok and moves == [0.087, 0.027]
-    # At the free speed (Nov 6: slow, the Pi's contact watch read its drifting droop as a touch)
-    assert speeds[-1] == prm.FREE_SPEED_MPS.value
+    # At 4 cm/s: slower (Nov 6) the Pi's contact watch read the arm's drifting droop as a touch,
+    # at 8 cm/s (Nov 15) its lag at full speed (LeKiwi open issue 16)
+    assert speeds[-1] == prm.HIGH_LAND_SPEED_MPS.value == 0.04
     contact["v"] = True
     r = actions.land(sk, "thing")
     assert not r.ok and "over the planned close" in r.reason
@@ -1024,3 +1025,18 @@ def test_a_place_in_a_marked_box_falls_back_to_the_box_models_only_without_its_m
     assert not chains.place_in(sk, "tennis ball", "shoe box").ok and calls == ["marker"]
     calls.clear()
     assert chains.place_in(sk, "tennis ball", "paper cup").ok and calls == ["models"]
+
+
+def test_a_put_down_lowers_the_held_object_to_just_above_the_floor(monkeypatch):
+    # Nov 15: a ball held 2.6 cm below the jaw tips met the floor first, and land() (for empty
+    # jaws) refused it; the put-down goes to its bottom PLACE_CLEARANCE_M above the floor instead.
+    from gemma_bot.brain.primitives import Result
+
+    sk = _height_sk({"tennis ball": 0.064})
+    sk.held_below = 0.026
+    moves, opened = [], []
+    monkeypatch.setattr(actions, "hover_at", lambda sk, h: Result(True))
+    monkeypatch.setattr(actions, "release", lambda sk: opened.append(True) or Result(True))
+    sk.move = lambda part, **k: moves.append(k) or Result(True, data={"contact": True})
+    assert actions.put_down(sk).ok and opened
+    assert moves[0]["height"] == pytest.approx(0.026 + prm.PLACE_CLEARANCE_M.value) and moves[0]["until_contact"]
