@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+# Run logs and frames, raw teleop recordings: local only
+/runs/
+/demos/
+# The executor's TLS key and certificate (made on the robot, for the VR page)
+embodiments/lekiwi/src/gemma_bot/lekiwi/certs/
+tools/scene_cam/latest.jpg
+.DS_Store

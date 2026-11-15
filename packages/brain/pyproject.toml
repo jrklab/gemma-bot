@@ -1,0 +1,33 @@
+# The brain: Gemma plans and sees, the skills pick and place, through any executor's /v1 protocol.
+# No LeRobot, no torch: it talks to robots only over the network.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-brain"
+version = "0.1.0"
+description = "The gemma-bot brain: planner, task loop, skills, perception, voice, calibration"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "gemma-bot-protocol",
+    "gemma-bot-models",
+    "numpy",
+    "opencv-python",
+]
+
+[project.optional-dependencies]
+voice = ["sounddevice"]  # voice-brain and tools/record_voice.py: the microphone
+demos = ["pandas", "pyarrow"]  # calibration/demo_extract.py: a recorded demo's parquet files
+targets = ["pillow"]  # calibration/targets/make_*.py: the printable boards and markers
+
+[project.scripts]
+plan-brain = "gemma_bot.brain.plan_brain:main"
+voice-brain = "gemma_bot.brain.voice_brain:main"
+run-skills = "gemma_bot.brain.run_skills:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true

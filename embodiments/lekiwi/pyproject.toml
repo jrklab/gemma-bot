@@ -1,0 +1,29 @@
+# LeKiwi's executor, on its Raspberry Pi: the /v1 protocol (auto mode), the web page, gamepad and VR,
+# the cameras, on LeRobot's LeKiwi robot class.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-lekiwi"
+version = "0.1.0"
+description = "LeKiwi's executor for gemma-bot: the web server on the robot's Raspberry Pi"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "gemma-bot-protocol",
+    "gemma-bot-models",
+    "lerobot[lekiwi_web]",
+    "evdev; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)
+]
+
+[project.scripts]
+lekiwi-server = "gemma_bot.lekiwi.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"gemma_bot.lekiwi" = ["static/*"]

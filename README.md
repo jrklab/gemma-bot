@@ -9,12 +9,18 @@ Robots: LeKiwi (SO-101 arm on an omni base, Raspberry Pi executor). Next: a fixe
 
 | | |
 |---|---|
-| `gemma_brain/` | the brain: planner, task loop, skills, perception, voice, calibration ([README](gemma_brain/README.md)) |
-| `web_server/` | LeKiwi's executor on the Pi: auto mode, web page, gamepad, VR ([notes](lekiwi_web_server.md)) |
+| `packages/brain` | the brain: planner, task loop, skills, perception, voice, calibration ([README](packages/brain/README.md)); commands `plan-brain`, `voice-brain`, `run-skills` |
 | `packages/protocol` | the executor protocol: `/v1` paths, the robot description (`/v1/describe`) |
 | `packages/models` | robot models both sides share: SO-101 kinematics, joint angles, constants |
-| `configs/` | each robot's own values the skills use (`lekiwi.toml`) |
-| `scene_cam/` | a room camera for watching runs |
+| `embodiments/lekiwi` | LeKiwi's executor on its Pi (`gemma_bot.lekiwi`, command `lekiwi-server`): auto mode, web page, gamepad, VR; its scripts and docs ([notes](embodiments/lekiwi/lekiwi_web_server.md)) |
+| `configs/<robot>/` | each robot's own values (`robot.toml`) and calibration (`calib.json`, demos) |
+| `tools/scene_cam` | a room camera for watching runs |
+
+```bash
+uv sync --all-packages --all-extras   # one environment with everything (Python 3.12)
+uv run pytest                          # the brain's and LeKiwi's tests, no robot needed
+uv run plan-brain --robot http://10.42.0.1:8000 "pick the tennis ball and put it in the box"
+```
 
 Moved from `examples/lekiwi` of the LeRobot fork (jrklab/lerobot, branch `gemma-bot-phase1`) with
 its history on 2026-11-15. The layout is being reorganised into packages; see the design doc.
