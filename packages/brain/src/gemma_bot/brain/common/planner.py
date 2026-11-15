@@ -31,8 +31,9 @@ STEPS_HELP = """Steps:
 pick <obj>
 place <obj> <rel> <obj>      rel: in on next_to left_of right_of front_of behind
 push <obj> toward <obj>
-<obj> is a short quoted noun phrase naming one thing with its colour: the task's colour when it
-gives one, else the colour you see in the images (the robot finds objects by these names)."""
+<obj> is a short quoted noun phrase naming one thing in the task's own words, with the task's colour
+when it gives one (the robot finds objects by these names). Add a colour you see only when the
+images show more than one such thing and the colour tells them apart."""
 
 PLAN_SYSTEM = f"""You control a mobile robot arm. Image 1: front camera. Image 2: wrist camera.
 Turn the task into steps, one per line, then done. Start from what the gripper holds now:
@@ -41,9 +42,13 @@ Example. Task: put the yellow block on top of the blue block
 pick "yellow block"
 place "yellow block" on "blue block"
 done
-Example. Task: put the yellow block in the bowl (the images show an orange bowl)
+Example. Task: put the yellow block in the bowl (the images show one bowl)
 pick "yellow block"
-place "yellow block" in "orange bowl"
+place "yellow block" in "bowl"
+done
+Example. Task: put the block in the box (the images show a red block and a green block; the red one is nearer)
+pick "red block"
+place "red block" in "box"
 done"""
 
 REPLAN_SYSTEM = f"""You control a mobile robot arm. Image 1: front camera. Image 2: wrist camera.
