@@ -13,7 +13,9 @@ reach_point_x_m = 0.20     # where an object is picked from, arm x
 hover_height_m = 0.07      # jaw tips over the table for the first look and servo
 free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
 near_speed_mps = 0.02
-roll_from_rest_deg = 90.0  # the wrist roll stays this close to its rest angle (cabling)
+# The owner's (Nov 15): this arm's whole calibrated roll range (-138..147 deg, its stops swept by the
+# self-calibration); held to rest +/-90 as LeKiwi's cabling needs, 31 deg of brick angles had no roll.
+roll_from_rest_deg = 180.0
 fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't catch a target
 
 [gripper]                  # the SO-101's gripper, as LeKiwi's

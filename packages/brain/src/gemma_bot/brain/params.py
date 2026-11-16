@@ -130,7 +130,6 @@ GRIPPER_EMPTY_MAX = Param(_robot("gripper.empty_max_mm"), "ROBOT", "mm: a close 
 # --- RULE ---
 TAUGHT_OBJECT_WIDTH_M = Param(0.0158, "SPEC", "the grasp teach's 2x4 brick across the jaws (its short side, calibrate_gripper.py)")
 TAUGHT_OBJECT_LENGTH_M = Param(0.0318, "SPEC", "the grasp teach's 2x4 brick along the jaws (its long side, calibrate_gripper.py)")
-GRASP_JAW_ROOM_M = Param(0.0023, "DEMO", "the room the owner's grasp teach left between the brick and the fixed jaw, on its top (LeKiwi, Oct 27: Geometry.fixed_jaw_gap of its teach and jaw calibration): a robot without the teach puts its modelled target this far inside its fixed jaw (Nov 15: put at the desk arm's jaw edge, the fixed jaw came down on the brick)")
 GRASP_LIFT_M = Param(0.004, "RULE", "jaw tips above the floor when closing: inside the brick's lower half")
 SERVO_GAIN = Param(0.8, "RULE", "fraction of the measured error corrected per look: 0.5 until Oct 28; with a measured image Jacobian (the fitted one until Oct 30, the camera model's since, within 3 px of each other on logged moves) less damping is needed, and the simulated servo converges at 0.8 with the Jacobian 30% off either way")
 STEP_IN_VIEW_FRACTION = Param(0.25, "RULE", "one move may shift the target by at most this share of the image, so it stays in view")
