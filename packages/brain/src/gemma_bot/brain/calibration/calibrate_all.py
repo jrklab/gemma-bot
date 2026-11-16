@@ -70,7 +70,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gemma_bot.brain import params as prm, paths
+from gemma_bot.brain import body, paths
 from gemma_bot.brain.calibration import (
     boards,
     calibrate_floor,
@@ -80,7 +80,7 @@ from gemma_bot.brain.calibration import (
     self_calibrate as sc,
     solve_cameras,
 )
-from gemma_bot.brain.common.arm import Arm, Calibration
+from gemma_bot.brain.common.arm import DEFAULT_FLOOR_Z_M, Arm, Calibration
 from gemma_bot.brain.common.robot import Robot
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, STALL_LOAD_THRESHOLDS, STALL_SPEED_THRESHOLD
 
@@ -88,7 +88,9 @@ CALIB = paths.DATA / "calib.json"
 TOUCHES = paths.DATA / "floor_touches.json"
 MAX_CORRECTIONS = 3  # convention: the zeros settle in one or two (Oct 30: one)
 SCENES_PER_VERDICT = 2  # both pose orders under one calibration (CAMERA_CALIBRATION.md)
-TOUCH_REACH_M = (0.18, 0.30)  # where the floor touches have run, gripper vertical (Oct 29-30)
+# Where the floor touches have run, gripper vertical (Oct 29-30); a robot's own in its config
+# ([calibration] touch_reach_m: the desk arm reaches straight down 14-26 cm out, Nov 15).
+TOUCH_REACH_M = tuple(capture_cameras.CAL.get("touch_reach_m", (0.18, 0.30)))
 TOUCH_COUNT = 3  # convention: a plane needs 3
 TOUCH_CLEAR_M = 0.03  # convention: off the board's edge and its backing, for the jaws
 FLOOR_BOARD = "wrist"
@@ -106,23 +108,29 @@ MAX_LOAD_MARGIN = 1.2
 MIN_LOAD_SAMPLES = 50  # convention: fewer and a joint gets no proposal
 FIRST_SCENE_POSE_STEP = 2  # the first scene's poses: every other one
 CHECK_BAND_MM = 3.0  # convention: the touch's own scatter (1.5 mm) and step bracket, with room
-TOUCH_START_Z_M = -0.05  # the TCP height the touches descend from (calibrate_floor.py --start-z)
+TOUCH_START_Z_M = DEFAULT_FLOOR_Z_M + 0.0609  # the TCP height the touches descend from (LeKiwi's -0.05)
 STEPS = ("coarse", "position", "fine", "floor", "gripper", "drive")
 DEFAULT_STEPS = ("coarse", "position", "fine", "floor", "gripper")  # the owner's (Nov 4): drive only when asked
 NEED_POSITION = ("fine", "floor", "gripper")  # with the base where the floor board reads well
+BASE_STEPS = ("position", "drive")
+# Not yet without a base: the gripper step lines up on its brick by driving the base (the desk
+# arm's comes with its own arm-based line-up, phase 3).
+NEED_BASE = (*BASE_STEPS, "gripper")
 
 
-def plan_steps(asked: list[str] | tuple[str, ...]) -> list[str]:
-    """The steps to run, in their order, with position added where one needs it. Refused:
-    unknown names, and coarse without fine (it moves three zeros the cameras were placed
-    through)."""
+def plan_steps(asked: list[str] | tuple[str, ...], has_base: bool = True) -> list[str]:
+    """The steps to run, in their order, with position added where one needs it (and the robot
+    has a base to place). Refused: unknown names, coarse without fine (it moves three zeros the
+    cameras were placed through), and a step that needs a base on a robot without one."""
     unknown = [a for a in asked if a not in STEPS]
     if unknown:
         raise ValueError(f"unknown steps {unknown}: choose from {', '.join(STEPS)}")
     want = set(asked)
     if "coarse" in want and "fine" not in want:
         raise ValueError("coarse needs fine after it: the cameras were placed through the zeros it moves")
-    if want & set(NEED_POSITION):
+    if not has_base and want & set(NEED_BASE):
+        raise ValueError(f"no base on this robot: {', '.join(sorted(want & set(NEED_BASE)))} can't run")
+    if has_base and want & set(NEED_POSITION):
         want.add("position")
     return [st for st in STEPS if st in want]
 
@@ -188,7 +196,8 @@ def check(robot: Robot) -> dict:
     # The best of CHECK_FRAMES frames per camera: the floor board seen edge-on by the front camera
     # comes and goes between frames (Oct 30: 10 corners, then none a minute later).
     seen = {}
-    for cam in ("front", "wrist"):
+    cams = [c for c in ("front", "wrist") if body.has_camera(robot, c)]  # the desk arm: the wrist only
+    for cam in cams:
         for _ in range(CHECK_FRAMES):
             got = boards.detect(boards.decode(robot.frame(cam, after=time.time())[0]))
             seen[cam] = {
@@ -201,17 +210,21 @@ def check(robot: Robot) -> dict:
             }
     found = {cam: {b: len(d["ids"]) for b, d in v.items()} for cam, v in seen.items()}
     problems = []
-    if "front" not in seen["front"]:
+    if "front" in seen and capture_cameras.UPRIGHT_BOARD and "front" not in seen["front"]:
         problems.append("the front camera doesn't see the front board")
-    if FLOOR_BOARD not in seen["front"]:
+    if "front" in seen and FLOOR_BOARD not in seen["front"]:
         # It places the front camera best; without it the upright board does (solve_cameras).
         print(
             "note: the front camera doesn't see the floor board: it will be placed through the upright board"
         )
-    if FLOOR_BOARD not in seen["wrist"]:
+    if FLOOR_BOARD not in seen["wrist"] and body.has_base(robot):
         # A board placed further out than the wrist's rest view: the base drives up to it before
         # the first scene (position_for_floor_board), and the wrist's view is checked there.
         print("note: the wrist camera (the arm at rest) doesn't see the floor board: the base moves up to it first")
+    elif FLOOR_BOARD not in seen["wrist"]:
+        # Without a base the scene's poses find it where it was placed (board_x_m); only floor
+        # without fine needs it seen from rest (board_pose_now).
+        print("note: the wrist camera (the arm at rest) doesn't see the floor board")
     if st.get("arm_calibration") == "calibrated":
         # The coarse stage takes its zeros from where the arm lies. Calibrated, its readings
         # can tell whether it does: held in the planner's rest pose instead, the elbow sits 13 deg
@@ -236,7 +249,7 @@ def lay_down(robot: Robot) -> None:
     """The arm down onto the base: the rest pose, clipped to the joints' limits (Oct 30: the
     calibrated elbow may be commanded to 91.1 deg, its folded end less the back-off; it lies at
     the rest pose's 94.4 in the bootstrap's own readings, a few degrees past)."""
-    sc._move(Arm(robot), sc.rest_within_limits(robot), "down to rest")
+    sc.lie_down(Arm(robot), sc.rest_within_limits(robot), "down to rest")
 
 
 def wrist_sees_floor_board(robot) -> bool:
@@ -294,19 +307,20 @@ def fine(robot: Robot, thickness: float, log: dict, closeup: bool = False) -> di
     reverse = False
     while True:
         first = not sweeps
-        poses = capture_cameras.plan(
-            Calibration.from_robot(robot), prm.REACH_POINT_X_M.value, reverse=reverse
-        )
+        poses = capture_cameras.plan(Calibration.from_robot(robot), capture_cameras.BOARD_X_M, reverse=reverse)
         refused = [p for p in poses if "joints" not in p]
-        if refused:
+        if refused and body.has_base(robot):
             raise RuntimeError(f"scene poses refused: {[p['name'] for p in refused]}")
+        # The desk arm's plan has a few changes past a joint's limit (37 of 41, Nov 15): the rest.
+        poses = [p for p in poses if "joints" in p]
         if first:
             poses = poses[::FIRST_SCENE_POSE_STEP]
         # No side board close-up by default (Nov 3): the front lens and camera barely move without
         # it (k1 -0.433 vs -0.430, the camera 0.1 mm), and its 90 deg turn twice brought down the
         # servo board's USB link mid-run.
+        sweep = first and body.has_base(robot) and body.has_camera(robot, "front")
         scene = capture_cameras.run_scene(
-            robot, poses, capture_cameras.sweep_plan() if first else [], closeup=first and closeup
+            robot, poses, capture_cameras.sweep_plan() if sweep else [], closeup=sweep and closeup
         )
         if first:
             sweeps.append(scene)
@@ -512,14 +526,18 @@ def main() -> None:
     ap.add_argument("--steps", default=",".join(DEFAULT_STEPS), help=f"comma-separated, of {', '.join(STEPS)}")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
+    robot = Robot(require_calibrated=False)  # it makes the calibration
+    robot.description = robot.describe()
+    asked = [a.strip() for a in args.steps.split(",") if a.strip()]
+    if not body.has_base(robot) and args.steps == ",".join(DEFAULT_STEPS):
+        asked = [a for a in asked if a not in NEED_BASE]  # the desk arm's default: coarse, fine, floor
     try:
-        steps = plan_steps([a.strip() for a in args.steps.split(",") if a.strip()])
+        steps = plan_steps(asked, has_base=body.has_base(robot))
     except ValueError as e:
         raise SystemExit(str(e)) from None
     print("steps:", ", ".join(steps))
 
     keep_awake()
-    robot = Robot(require_calibrated=False)  # it makes the calibration
     loads = LoadLog()
     robot.listeners.append(loads)
     with robot:

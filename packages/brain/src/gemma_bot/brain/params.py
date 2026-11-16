@@ -55,6 +55,9 @@ def _robot_section(name: str) -> dict[str, float]:
 # Where this robot's arm lies when set down, placed by hand ([rest]: the self-calibration's
 # reference, measured in its calibration); {} for the built-in SO-101 rest (LeKiwi's).
 ROBOT_REST = _robot_section("rest")
+# How this robot's cameras are calibrated, if not as LeKiwi ([calibration]: the floor board's place,
+# the views' heights and shapes, an upright board or not; calibration/capture_cameras.py).
+ROBOT_CALIBRATION = dict(_ROBOT_CONFIG.get("calibration", {}))
 
 
 def _robot(key: str) -> float:

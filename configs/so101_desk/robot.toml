@@ -33,10 +33,28 @@ floor_z_m = 0.0
 
 [rest]
 # Where the arm lies folded on the bare table, set down by hand: the self-calibration's reference
-# (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write). The
-# planner's rest holds the elbow REST_HOLD_ELBOW_DEG less folded (common/arm.py).
+# (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write, shifted
+# by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06). The planner's rest holds
+# the elbow less folded, clear of the executor's table guard (common/arm.held_rest).
 arm_shoulder_pan = -1.14
-arm_shoulder_lift = -93.78
+arm_shoulder_lift = -100.12
 arm_elbow_flex = 93.43
-arm_wrist_flex = 78.40
+arm_wrist_flex = 74.34
 arm_wrist_roll = 88.42
+
+[calibration]
+# The wrist camera's calibration scene (calibration/capture_cameras.py), from the Nov 15 plan check:
+# with its gripper straight down this arm reaches 6-8 cm above the table, 16-22 cm out (LeKiwi's
+# views, 11 and 14 cm above its floor, are out of its reach); from these poses LeKiwi's wrist
+# camera model sees 22-46 of the floor board's 54 corners. No upright board: tilted views instead.
+board_x_m = 0.20          # the floor board's centre, in front of the arm's base
+down_heights_m = [0.08, 0.06]
+upright_board = false
+touch_reach_m = [0.16, 0.24]  # the table touches (calibrate_all.py floor), gripper straight down
+shapes = [                # name, x past the board's centre (m), TCP height (m), pitch (deg)
+    ["low", 0.03, 0.06, 50.0],
+    ["far", 0.06, 0.09, 70.0],
+    ["near", -0.04, 0.10, 70.0],
+    ["tilt 60", 0.0, 0.10, 60.0],
+    ["tilt 45", -0.03, 0.12, 45.0],
+]

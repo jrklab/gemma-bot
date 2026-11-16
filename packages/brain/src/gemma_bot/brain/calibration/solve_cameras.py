@@ -396,9 +396,10 @@ def solve(
         + closeups
     )
     wl = lens(wrist_views, IMAGE_SIZE)
-    fl = lens(front_views, IMAGE_SIZE)
+    fl = lens(front_views, IMAGE_SIZE) if front_views else None  # none on a robot without a front camera
     print(
-        f"wrist lens: rms {wl['rms_px']:.2f} px over {wl['views']} views; front lens: rms {fl['rms_px']:.2f} px over {fl['views']}"
+        f"wrist lens: rms {wl['rms_px']:.2f} px over {wl['views']} views; "
+        + (f"front lens: rms {fl['rms_px']:.2f} px over {fl['views']}" if fl else "no front camera")
     )
     offset_joints = OFFSET_JOINTS if fit_offsets else []
     w = solve_wrist(records, wl["K"], wl["dist"], offset_joints=offset_joints)
@@ -434,61 +435,64 @@ def solve(
         "board_top_z": board_top,
         "floor_z": floor_seen,
         "floor_board_pose": [w["boards"][f"{i}/{FRONT_VIA}"].tolist() for i in range(len(scenes))],
-        "rms_px": {"wrist_lens": wl["rms_px"], "front_lens": fl["rms_px"], "wrist_scene": w["rms_px"]},
+        "rms_px": {"wrist_lens": wl["rms_px"], "front_lens": fl["rms_px"] if fl else None, "wrist_scene": w["rms_px"]},
     }
-    # The front camera: one estimate per scene, through that scene's floor board, then their mean.
-    # A scene whose first front frames missed the floor board (Oct 30: it lay at the view's edge
-    # and the robot came back 1.6 deg turned) places nothing: the others do. With none, and only
-    # when writing, the upright front board places it (less exact: FRONT_VIA); otherwise the
-    # solve goes without it (the correction rounds only need the zero offsets).
+    f = centre = None
     via = FRONT_VIA
-    fronts = []
-    for name in (FRONT_VIA, FRONT_FALLBACK) if write else (FRONT_VIA,):
-        for i, sc in enumerate(scenes):
-            if f"{i}/{name}" not in w["boards"]:
-                continue
-            try:
-                fronts.append(
-                    solve_front(
-                        [fr["boards"] for fr in sc["front"]],
-                        fl["K"],
-                        fl["dist"],
-                        {name: w["boards"][f"{i}/{name}"]},
-                    )["T_base_cam"]
+    if fl is not None:  # the front camera, on a robot with one
+        # The front camera: one estimate per scene, through that scene's floor board, then their mean.
+        # A scene whose first front frames missed the floor board (Oct 30: it lay at the view's edge
+        # and the robot came back 1.6 deg turned) places nothing: the others do. With none, and only
+        # when writing, the upright front board places it (less exact: FRONT_VIA); otherwise the
+        # solve goes without it (the correction rounds only need the zero offsets).
+        via = FRONT_VIA
+        fronts = []
+        for name in (FRONT_VIA, FRONT_FALLBACK) if write else (FRONT_VIA,):
+            for i, sc in enumerate(scenes):
+                if f"{i}/{name}" not in w["boards"]:
+                    continue
+                try:
+                    fronts.append(
+                        solve_front(
+                            [fr["boards"] for fr in sc["front"]],
+                            fl["K"],
+                            fl["dist"],
+                            {name: w["boards"][f"{i}/{name}"]},
+                        )["T_base_cam"]
+                    )
+                except ValueError as e:
+                    print(f"scene {scene_dirs[i]}: {e} ({name} board): not used for the front camera")
+            if fronts:
+                via = name
+                break
+        if not fronts:
+            if write:
+                raise ValueError(
+                    "no scene's front frames saw a board the wrist camera located: the front camera can't be placed"
                 )
-            except ValueError as e:
-                print(f"scene {scene_dirs[i]}: {e} ({name} board): not used for the front camera")
-        if fronts:
-            via = name
-            break
-    if not fronts:
-        if write:
-            raise ValueError(
-                "no scene's front frames saw a board the wrist camera located: the front camera can't be placed"
-            )
-        print(f"the front camera isn't placed in this solve (no start frame saw the {FRONT_VIA} board)")
-        return result
-    if via != FRONT_VIA:
-        print(f"note: the front camera placed through the {via} board, less exact than the {FRONT_VIA} board")
-    f = {"T_base_cam": mean_pose(fronts)}
-    tilt = float(np.degrees(np.arcsin(-f["T_base_cam"][2, 2])))
-    across = max(np.linalg.norm(T[:3, 3] - f["T_base_cam"][:3, 3]) for T in fronts)
-    print(
-        f"front camera in the arm's frame: {np.round(f['T_base_cam'][:3, 3] * 1000, 1).tolist()} mm, "
-        f"{tilt:.1f} deg down (through the {via} board; the scenes' estimates within {1000 * across:.1f} mm "
-        f"of their mean, tilts {min(np.degrees(np.arcsin(-T[2, 2])) for T in fronts):.1f}-"
-        f"{max(np.degrees(np.arcsin(-T[2, 2])) for T in fronts):.1f} deg)"
-    )
-    centre, centre_rms = turn_centre(scenes + extra, fl["K"], fl["dist"], f["T_base_cam"])
-    result.update(front_K=fl["K"], front_dist=fl["dist"], T_base_cam=f["T_base_cam"], turn_centre=centre)
-    print(
-        f"the base turns about ({100 * centre[0]:.1f}, {100 * centre[1]:.1f}) cm in the arm's frame (residual {100 * centre_rms:.2f} cm)"
-    )
-    ahead, left, below = f["T_base_cam"][:3, 3] - PAN_AXIS_BASE
-    print(
-        f"  i.e. {100 * ahead:.1f} cm ahead of the arm's pan axis, {100 * left:.1f} cm to its left, "
-        f"{-100 * f['T_base_cam'][2, 3]:.1f} cm below the arm's mounting surface"
-    )
+            print(f"the front camera isn't placed in this solve (no start frame saw the {FRONT_VIA} board)")
+            return result
+        if via != FRONT_VIA:
+            print(f"note: the front camera placed through the {via} board, less exact than the {FRONT_VIA} board")
+        f = {"T_base_cam": mean_pose(fronts)}
+        tilt = float(np.degrees(np.arcsin(-f["T_base_cam"][2, 2])))
+        across = max(np.linalg.norm(T[:3, 3] - f["T_base_cam"][:3, 3]) for T in fronts)
+        print(
+            f"front camera in the arm's frame: {np.round(f['T_base_cam'][:3, 3] * 1000, 1).tolist()} mm, "
+            f"{tilt:.1f} deg down (through the {via} board; the scenes' estimates within {1000 * across:.1f} mm "
+            f"of their mean, tilts {min(np.degrees(np.arcsin(-T[2, 2])) for T in fronts):.1f}-"
+            f"{max(np.degrees(np.arcsin(-T[2, 2])) for T in fronts):.1f} deg)"
+        )
+        centre, centre_rms = turn_centre(scenes + extra, fl["K"], fl["dist"], f["T_base_cam"])
+        result.update(front_K=fl["K"], front_dist=fl["dist"], T_base_cam=f["T_base_cam"], turn_centre=centre)
+        print(
+            f"the base turns about ({100 * centre[0]:.1f}, {100 * centre[1]:.1f}) cm in the arm's frame (residual {100 * centre_rms:.2f} cm)"
+        )
+        ahead, left, below = f["T_base_cam"][:3, 3] - PAN_AXIS_BASE
+        print(
+            f"  i.e. {100 * ahead:.1f} cm ahead of the arm's pan axis, {100 * left:.1f} cm to its left, "
+            f"{-100 * f['T_base_cam'][2, 3]:.1f} cm below the arm's mounting surface"
+        )
     if write:
         calib = json.loads(CALIB.read_text())
         calib["cameras"] = {
@@ -498,13 +502,19 @@ def solve(
                     "dist": wl["dist"].tolist(),
                     "T_tcp_cam": w["T_tcp_cam"].tolist(),
                 },
-                "front": {
-                    "K": fl["K"].tolist(),
-                    "dist": fl["dist"].tolist(),
-                    "T_base_cam": f["T_base_cam"].tolist(),
-                },
+                **(
+                    {
+                        "front": {
+                            "K": fl["K"].tolist(),
+                            "dist": fl["dist"].tolist(),
+                            "T_base_cam": f["T_base_cam"].tolist(),
+                        },
+                        "base_turn_centre": centre.tolist(),
+                    }
+                    if f is not None
+                    else {}
+                ),
                 "joint_offsets_deg": w["joint_offsets_deg"],
-                "base_turn_centre": centre.tolist(),
                 "floor_z": floor_seen,
                 "floor_board_thickness_m": floor_board_thickness,
             },
@@ -524,7 +534,7 @@ def solve(
                 for p in (lens_wrist, lens_front, *scene_dirs, *closeup_dirs)
                 if p
             ],
-            "rms_px": {"wrist_lens": wl["rms_px"], "front_lens": fl["rms_px"], "wrist_scene": w["rms_px"]},
+            "rms_px": {"wrist_lens": wl["rms_px"], "front_lens": fl["rms_px"] if fl else None, "wrist_scene": w["rms_px"]},
             "offset_spread_deg": spread["spread_deg"] if spread else None,
             "offsets_to_apply_deg": offsets_to_apply(w["joint_offsets_deg"], spread["spread_deg"])
             if spread

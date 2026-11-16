@@ -59,9 +59,6 @@ NAMED_POSES: dict[str, dict[str, float]] = {
 # The commanded rest holds the elbow this much less folded than where the arm lies when set down
 # (LeKiwi, Oct 30: lies at 94.4, held at 81.29), so it doesn't press into what it lies on.
 REST_HOLD_ELBOW_DEG = 94.4 - 81.29
-if prm.ROBOT_REST:  # a robot whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
-    NAMED_POSES["rest"] = {j: prm.ROBOT_REST[j] for j in IK_ARM_JOINTS}
-    NAMED_POSES["rest"]["arm_elbow_flex"] -= REST_HOLD_ELBOW_DEG
 
 # Waypoint spacing along a straight-line move. Joint-space interpolation between waypoints
 # 1 cm apart stays within ~2 mm of the line. With an orientation in the target, a 5-joint
@@ -152,6 +149,23 @@ def arm_points(q: np.ndarray) -> np.ndarray:
     pts += [tcp[:3, 3], tcp[:3, 3] + JAW_TIP_OFFSET_M * tcp[:3, 2]]
     return np.array(pts)
 
+
+
+def held_rest(lying: dict[str, float], floor_z: float) -> dict[str, float]:
+    """The planner's rest for an arm that lies on its own floor (the desk arm on its table): the
+    elbow REST_HOLD_ELBOW_DEG less folded than where it lies, and further, a degree at a time,
+    until every point of the arm clears the executor's floor guard (Nov 15: held 13 deg up, the
+    desk arm's jaws were 2.4 cm over the table, under the guard's 2.6)."""
+    guard = floor_z + FLOOR_CLEARANCE_M + JAW_TIP_OFFSET_M
+    pose = {j: lying[j] for j in IK_ARM_JOINTS}
+    pose["arm_elbow_flex"] -= REST_HOLD_ELBOW_DEG
+    while arm_points(np.radians([pose[j] for j in IK_ARM_JOINTS]))[:, 2].min() < guard:
+        pose["arm_elbow_flex"] -= 1.0
+    return pose
+
+
+if prm.ROBOT_REST:  # a robot whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
+    NAMED_POSES["rest"] = held_rest(prm.ROBOT_REST, DEFAULT_FLOOR_Z_M)
 
 def lowest_on_segment(calib: Calibration, a: dict[str, float], b: dict[str, float]) -> float:
     """Lowest z of any arm point along the joint-space line from a to b (the geometric path of

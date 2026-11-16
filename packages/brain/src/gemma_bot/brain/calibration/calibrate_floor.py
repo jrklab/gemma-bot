@@ -44,16 +44,18 @@ import time
 import numpy as np
 
 from gemma_bot.brain import paths
-from gemma_bot.brain.common.arm import Arm, PlanError
+from gemma_bot.brain.common.arm import DEFAULT_FLOOR_Z_M, Arm, PlanError
 from gemma_bot.brain.common.robot import Robot, RobotError
 
 STEP_M = 0.003
 CONTACT_GAP_M = 0.0015
 BASELINE_STEPS = 3
-FAST_TO_Z_M = -0.08  # descend in one move to here (the floor is ~-0.113 for the TCP), then step
-START_Z_M = 0.03  # TCP height the descent starts from
+# Heights from the floor this robot's config gives (DEFAULT_FLOOR_Z_M: LeKiwi's -0.1109, set when
+# these were -0.08, 0.03 and -0.20; the desk arm's table 0).
+FAST_TO_Z_M = DEFAULT_FLOOR_Z_M + 0.0309  # descend in one move to here (3 cm over the floor), then step
+START_Z_M = DEFAULT_FLOOR_Z_M + 0.1409  # TCP height the descent starts from
 NEAR_X_M = 0.22  # a start point reachable straight down from "ready"
-LOWEST_Z_M = -0.20  # never command below this, contact or not
+LOWEST_Z_M = DEFAULT_FLOOR_Z_M - 0.0891  # never command below this, contact or not
 CALIB = paths.DATA / "calib.json"
 
 

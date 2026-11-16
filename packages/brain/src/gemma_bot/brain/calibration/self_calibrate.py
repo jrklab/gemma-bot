@@ -383,6 +383,22 @@ def _move(arm: Arm, pose: dict[str, float], what: str) -> None:
     arm.robot.joints(goal, speed=MOVE_SPEED)
 
 
+def lie_down(arm: Arm, pose: dict[str, float], what: str) -> None:
+    """To where the arm lies (`pose`). On a robot whose arm lies on its own floor (the desk arm's
+    [rest]) that is inside the floor guard: to the planner's rest held above it (Arm.reset), then
+    the last fold slowly, the guard only under the lying pose itself."""
+    try:
+        _move(arm, pose, what)
+        return
+    except PlanError:
+        if not prm.ROBOT_REST:
+            raise
+    arm.reset("rest")
+    goal = {**arm.targets(), **{j: pose[j] for j in IK_ARM_JOINTS}}
+    lowest = float(arm_points(arm.calib.q(goal))[:, 2].min())
+    arm.robot.joints(goal, speed=MOVE_SPEED, z_min=min(arm.joint_z_min(), lowest - 0.005))
+
+
 def _retrace(arm: Arm, joint: str, pose: dict[str, float]) -> None:
     """The probed joint back to the pose it was probed from, the sweep reversed (checked clear
     by probe_pose), then on to rest the way the arm came. A direct move back to rest from an end
@@ -482,7 +498,7 @@ def _to_rest_for_a_write(robot: Robot) -> None:
     at = _at(robot)
     if all(abs(at[j] - REST[j]) <= REST_TOLERANCE_DEG for j in IK_ARM_JOINTS):
         return
-    _move(Arm(robot), rest_within_limits(robot), "to rest for the write")
+    lie_down(Arm(robot), rest_within_limits(robot), "to rest for the write")
 
 
 def _end(ends: dict[str, float], side: str) -> str:
@@ -538,6 +554,11 @@ def correct(robot: Robot, offsets: dict[str, float]) -> None:
     state = _load()
     state.setdefault("corrections", []).append({"offsets": offsets, "date": datetime.datetime.now().isoformat()})
     _save(state)
+    if prm.ROBOT_REST:
+        # Where the arm lies now reads shifted by the offsets: a [rest] left as it was would press
+        # the lying arm into its table (Nov 15: the desk arm's elbow and wrist held 2 deg short).
+        moved = {j: round(prm.ROBOT_REST[j] + off, 2) for j, off in offsets.items() if j in prm.ROBOT_REST}
+        print(f"  update configs/{paths.ROBOT}/robot.toml [rest] to {moved}")
     print("saved; next: a confirming capture (capture_cameras.py scene --reverse, solve_cameras.py --fit-offsets)")
 
 

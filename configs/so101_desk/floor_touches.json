@@ -1,0 +1,26 @@
+{
+ "previous": [],
+ "points": [
+  {
+   "x": 0.193,
+   "y": 0.0,
+   "z": -0.0046,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-15"
+  },
+  {
+   "x": 0.2,
+   "y": 0.0,
+   "z": -0.0072,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-15"
+  },
+  {
+   "x": 0.24,
+   "y": 0.0,
+   "z": -0.001,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-15"
+  }
+ ]
+}

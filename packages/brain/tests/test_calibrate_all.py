@@ -304,6 +304,10 @@ def test_the_steps_run_in_order_with_position_where_needed():
     assert ca.plan_steps(["gripper"]) == ["position", "gripper"]
     assert ca.plan_steps(["floor", "fine"]) == ["position", "fine", "floor"]
     assert ca.plan_steps(["drive"]) == ["drive"]
+    # Without a base (the desk arm): nothing to place, and the steps that drive it refused.
+    assert ca.plan_steps(["coarse", "fine", "floor"], has_base=False) == ["coarse", "fine", "floor"]
+    with pytest.raises(ValueError, match="no base"):
+        ca.plan_steps(["gripper"], has_base=False)
     with pytest.raises(ValueError, match="coarse needs fine"):
         ca.plan_steps(["coarse"])
     with pytest.raises(ValueError, match="unknown"):

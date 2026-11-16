@@ -57,7 +57,7 @@ from pathlib import Path
 
 import numpy as np
 
-from gemma_bot.brain import params as prm, paths
+from gemma_bot.brain import body, params as prm, paths
 from gemma_bot.brain.calibration import boards
 from gemma_bot.brain.calibration.solve_cameras import base_offset, board_in_camera
 from gemma_bot.brain.common.arm import (
@@ -172,9 +172,20 @@ def _in_limits(calib: Calibration, joint: str, deg: float) -> bool:
     return lo + JOINT_LIMIT_MARGIN_DEG <= deg <= hi - JOINT_LIMIT_MARGIN_DEG
 
 
+# This robot's own views, when its config gives them (configs/<robot>/robot.toml [calibration]): the
+# desk SO-101 reaches straight down only 6-8 cm above its table, 16-22 cm out (Nov 15), where
+# LeKiwi's 11 and 14 cm above its floor, 25 cm out, are out of reach; and it has no upright board.
+CAL = prm.ROBOT_CALIBRATION
+BOARD_X_M = float(CAL.get("board_x_m", prm.REACH_POINT_X_M.value))
+DOWN_HEIGHTS_M = tuple(float(h) for h in CAL.get("down_heights_m", (0.11, 0.14)))
+UPRIGHT_BOARD = bool(CAL.get("upright_board", True))  # the forward anchor faces it
+if "shapes" in CAL:
+    SHAPE_ANCHORS = tuple((str(n), float(dx), float(h), float(p)) for n, dx, h, p in CAL["shapes"])
+
+
 def plan(
     calib: Calibration,
-    board_x: float = prm.REACH_POINT_X_M.value,
+    board_x: float = BOARD_X_M,
     floor_z: float = DEFAULT_FLOOR_Z_M,
     reverse: bool = False,
 ) -> list[dict]:
@@ -186,9 +197,8 @@ def plan(
     ready = dict(NAMED_POSES["ready"])
     anchors = []
     for name, x, h, pitch, changes in (
-        ("down 11 cm", board_x, 0.11, 90.0, FLOOR_CHANGES),
-        ("down 14 cm", board_x, 0.14, 90.0, FLOOR_CHANGES),
-        ("forward", FORWARD_X_M, 0.18, 30.0, FORWARD_CHANGES),
+        *((f"down {100 * h:.0f} cm", board_x, h, 90.0, FLOOR_CHANGES) for h in DOWN_HEIGHTS_M),
+        *((("forward", FORWARD_X_M, 0.18, 30.0, FORWARD_CHANGES),) if UPRIGHT_BOARD else ()),
         *((n, board_x + dx, h, pitch, SHAPE_CHANGES) for n, dx, h, pitch in SHAPE_ANCHORS),
     ):
         try:
@@ -319,7 +329,8 @@ def capture_scene(robot, poses: list[dict]) -> Path:
     try:
         arm.reset()
         time.sleep(SETTLE_S)
-        scene["front"] = [_grab(robot, "front", out, f"front-{k}") for k in range(FRONT_FRAMES)]
+        if body.has_camera(robot, "front"):  # none on the desk arm
+            scene["front"] = [_grab(robot, "front", out, f"front-{k}") for k in range(FRONT_FRAMES)]
         for k, p in enumerate(poses):
             if "joints" not in p:
                 continue
@@ -632,9 +643,7 @@ def main() -> None:
         "home", help="drive the base back to where a scene started (front camera, floor board)"
     )
     hp.add_argument("--scene", type=Path, required=True)
-    sp.add_argument(
-        "--board-x", type=float, default=prm.REACH_POINT_X_M.value, help="the floor board's centre (arm x, m)"
-    )
+    sp.add_argument("--board-x", type=float, default=BOARD_X_M, help="the floor board's centre (arm x, m)")
     args = ap.parse_args()
 
     from gemma_bot.brain.common.robot import Robot
@@ -659,6 +668,7 @@ def main() -> None:
             return_to_start(robot, front_measure(robot, ref, _cameras()))
         return
     robot = Robot()
+    robot.description = robot.describe()
     poses = plan(Calibration.from_robot(robot), args.board_x, reverse=args.reverse)
     for k, p in enumerate(poses):
         print(
@@ -668,7 +678,8 @@ def main() -> None:
             else f"REFUSED: {p['refused']}",
         )
     print(f"{sum('joints' in p for p in poses)}/{len(poses)} poses planned")
-    moves = [] if args.no_sweep else sweep_plan()
+    # The base sweep and the close-up are for a front camera on a base: not without one.
+    moves = [] if args.no_sweep or not (body.has_base(robot) and body.has_camera(robot, "front")) else sweep_plan()
     if moves:
         print("then, the arm folded, the base sweep (each move relative to the last):")
         for m in moves:
