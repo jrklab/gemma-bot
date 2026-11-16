@@ -208,3 +208,23 @@ def test_an_angle_goal_can_be_tighter_than_a_picks():
 
     assert goals.AngleGoal().done(np.array([10.0]), None)
     assert not goals.AngleGoal(Param(3.0, "RULE", "")).done(np.array([10.0]), None)
+
+
+def test_the_line_up_drives_the_base_forward_and_back_only():
+    # Nov 15 (run 20261115T195651): on 1-3 cm sideways moves the base turned up to 10 deg unseen by
+    # odometry, and the line-up overshot every look. Sideways is left to the arm's centring.
+    class S:
+        geom = geom(-0.11)
+        roll = 0.0
+
+        def height(self):
+            return 0.10
+
+    g = goals.ReachGoal(plane_h=0.04)
+    j = g._jac(S(), 0.10)
+    sideways = j @ np.array([0.0, 0.05])  # the object 5 cm to the side, right at the reach point
+    assert g.done(sideways, S())  # nothing for the base: the arm takes it
+    both = j @ np.array([0.06, 0.04])  # 6 cm short and 4 cm to the side
+    assert not g.done(both, S())
+    dx, dy = g.step(both, S())["delta"]
+    assert dy == 0.0 and dx > 0.0

@@ -112,11 +112,27 @@ class JawGoal(_WristPointGoal):
 
 
 class ReachGoal(_WristPointGoal):
-    """Within REACH_TOL_M of the grasp spot: the base lines up, the arm takes the rest. The base
-    shares the arm's x (forward) and y (left) axes, so the same move vector drives it."""
+    """Within REACH_TOL_M of the grasp spot forward and back: the base lines up there, the arm
+    takes the rest, sideways included (the jaws' centring, JawGoal). The base drives forward or
+    back only: on 1-3 cm sideways moves its omni wheels slip, and it turned 2.6 deg on average, up
+    to 10, with odometry seeing 0.3 (Nov 15, run 20261115T195651, against the box's marker); at
+    the hover 25 cm ahead that swung the wrist view ~1.3 cm per move, and the line-up overshot
+    every look, 3 of 10 picks (runs 20261115T165038, T184248). Forward and back it went 1.2-2.8
+    cm for 1-2 cm asked, turning under 1 deg."""
 
     tol_m = prm.REACH_TOL_M
     part = "base"
+
+    def _offset(self, err: np.ndarray, sk) -> np.ndarray:
+        """The object's offset from the grasp spot (m: x forward, y left) that err is."""
+        return np.linalg.solve(self._jac(sk, sk.height()), err)
+
+    def done(self, err: np.ndarray, sk) -> bool:
+        return abs(float(self._offset(err, sk)[0])) <= self.tol_m.value
+
+    def step(self, err: np.ndarray, sk) -> dict:
+        d = super().step(err, sk)["delta"]
+        return {"delta": (d[0], 0.0)}
 
 
 class AngleGoal:

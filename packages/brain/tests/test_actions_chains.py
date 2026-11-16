@@ -1040,3 +1040,15 @@ def test_a_put_down_lowers_the_held_object_to_just_above_the_floor(monkeypatch):
     sk.move = lambda part, **k: moves.append(k) or Result(True, data={"contact": True})
     assert actions.put_down(sk).ok and opened
     assert moves[0]["height"] == pytest.approx(0.026 + prm.PLACE_CLEARANCE_M.value) and moves[0]["until_contact"]
+
+
+def test_the_line_up_scales_the_image_at_the_outline_the_wrist_camera_sees(monkeypatch):
+    # Nov 15: at the taught brick's 11.4 mm, a ball's outline ~4 cm up moved 20% more per base
+    # move than expected; the line-up overshot every look (3 of 10 picks).
+    goals = []
+    sk = _height_sk({"tennis ball": 0.064})
+    sk.servo = lambda obj, goal: goals.append(goal) or Result(True)
+    sk.widest = {"tennis ball": (0.024, 0.042)}
+    assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == 0.042
+    sk.widest = {}
+    assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == pytest.approx(0.064)

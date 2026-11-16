@@ -494,8 +494,15 @@ def hover(sk: Skills) -> Result:
 
 
 def line_up(sk: Skills, obj: str) -> Result:
-    """Base, with the gripper hovering: the object within the arm's reach of the grasp spot."""
-    return sk.servo(obj, ReachGoal())
+    """Base, with the gripper hovering: the object within the arm's reach of the grasp spot. The
+    image Jacobian at the height of the outline the wrist camera sees: the top of the widest band
+    from the side (the approach measured it; a ball's middle), else the object's height. At the
+    taught brick's 11.4 mm, a ball's outline ~4 cm up moved 20% more per base move than the
+    servo expected, part of a line-up that overshot every look and never settled (Nov 15, runs
+    20261115T165038, T184248: 3 of 10 picks)."""
+    widest = getattr(sk, "widest", {}).get(obj)
+    plane = widest[1] if widest is not None else sk.object_height(obj)
+    return sk.servo(obj, ReachGoal(plane_h=plane))
 
 
 def align(sk: Skills, obj: str) -> Result:
