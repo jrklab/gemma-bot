@@ -6,7 +6,11 @@
 url = "http://127.0.0.1:8000"  # so101-desk-server, on this computer (the arm's USB is here)
 
 [arm]
-reach_point_x_m = 0.25     # where an object is picked from, arm x: as LeKiwi's, the same arm
+# Straight down this arm reaches at most 8.9 cm over its table, 18-22 cm out; 8.3 cm or more
+# 16-24 cm out (Nov 15, computed in its calibration): the reach point at the middle of that, the
+# hover low enough that the servo's moves around it (a few cm) stay within it. LeKiwi: 0.25, 10 cm.
+reach_point_x_m = 0.20     # where an object is picked from, arm x
+hover_height_m = 0.07      # jaw tips over the table for the first look and servo
 free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
 near_speed_mps = 0.02
 roll_from_rest_deg = 90.0  # the wrist roll stays this close to its rest angle (cabling)

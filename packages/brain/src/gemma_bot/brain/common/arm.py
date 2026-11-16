@@ -374,13 +374,20 @@ class Arm:
         if name not in NAMED_POSES:
             raise PlanError(f"unknown pose {name!r}; known: {sorted(NAMED_POSES)}")
         cur = self.targets()
-        self.check_clear(cur, {**cur, **NAMED_POSES[name]}, f"move to {name}")
-        return self.robot.joints(NAMED_POSES[name], speed=speed, z_min=self.joint_z_min())
+        goal = self.named(name)
+        self.check_clear(cur, {**cur, **goal}, f"move to {name}")
+        return self.robot.joints(goal, speed=speed, z_min=self.joint_z_min())
+
+    def named(self, name: str) -> dict[str, float]:
+        """A named pose within the joints' calibrated limits: a zero correction can leave one a
+        fraction past (Nov 15: the desk arm's rest shoulder lift at -100.1, its limit -100.0)."""
+        lims = {j: self.calib.limits(j) for j in NAMED_POSES[name]}
+        return {j: min(max(v, lims[j][0]), lims[j][1]) for j, v in NAMED_POSES[name].items()}
 
     def at_pose(self, name: str) -> bool:
         """Whether the arm's targets are within AT_POSE_DEG of a named pose on every joint."""
         cur = self.targets()
-        return all(abs(cur[j] - v) < AT_POSE_DEG for j, v in NAMED_POSES[name].items())
+        return all(abs(cur[j] - v) < AT_POSE_DEG for j, v in self.named(name).items())
 
     def reset(self, to: str = "rest", speed: float = FREE_JOINT_SPEED) -> None:
         """Back to a known pose from anywhere: lift the TCP straight up first if it's low (so
@@ -397,8 +404,8 @@ class Arm:
         try:
             # Straight there in one joint move when that sweep clears the floor and the body
             # (from above the brick it does: about 6 cm of clearance, Oct 24 check).
-            self.check_clear(cur, {**cur, **NAMED_POSES[to]}, f"direct move to {to}")
-            self.robot.joints(NAMED_POSES[to], speed=speed, z_min=self.joint_z_min())
+            self.check_clear(cur, {**cur, **self.named(to)}, f"direct move to {to}")
+            self.robot.joints(self.named(to), speed=speed, z_min=self.joint_z_min())
             return
         except PlanError:
             pass

@@ -87,21 +87,24 @@ class Geometry:
         touches_path: Path = paths.DATA / "floor_touches.json",
     ) -> Geometry:
         calib = json.loads(calib_path.read_text())
+        # Without a front camera (the desk arm) there's no front calibration to have; the gripper's
+        # opening is asked for where it's used (_gripper): its own calibration loads this.
+        has_front = "front" in calib.get("cameras", {}).get("value", {})
         for key, maker in MAKERS.items():
-            if key not in calib:
+            if key not in calib and not (key == "front_camera" and not has_front) and key != "gripper_opening":
                 raise MissingCalibrationError(f"calib.json has no {key!r}: run {maker}")
         pts = json.loads(touches_path.read_text())["points"] if touches_path.exists() else []
         cams = Cameras.from_calib(calib["cameras"]["value"])
         floor_seen = float(calib["cameras"]["value"]["floor_z"])
-        f = calib["front_camera"]["value"]
-        near = on_plane(cams.front, cams.T_base_cam, (f["u_target"], f["near_bottom"]), floor_seen)
-        return cls(
+        f = calib["front_camera"]["value"] if has_front else None
+        near = None if f is None else on_plane(cams.front, cams.T_base_cam, (f["u_target"], f["near_bottom"]), floor_seen)
+        g = cls(
             floor_coef=fit_floor(pts, calib["floor_tcp_z_m"]["value"]),
             floor_points=len(pts),
             cams=cams,
             floor_seen_z=floor_seen,
             sources={
-                k: {f: calib[k].get(f) for f in ("method", "date", "log") if f in calib[k]} for k in MAKERS
+                k: {f: calib[k].get(f) for f in ("method", "date", "log") if f in calib[k]} for k in MAKERS if k in calib
             },
             front_near_x=None if near is None else near_distance(cams, near),
             grasp_target=np.array(calib["wrist_grasp_target"]["value"])
@@ -111,9 +114,13 @@ class Geometry:
             if "wrist_grasp_target" in calib
             else None,
             grasp_box=calib["wrist_grasp_target"].get("box") if "wrist_grasp_target" in calib else None,
-            gripper_curve=calib["gripper_opening"]["value"]["curve"],
+            gripper_curve=calib["gripper_opening"]["value"]["curve"] if "gripper_opening" in calib else None,
             fixed_jaw_u=calib["wrist_jaws"]["value"]["fixed_inner_u"] if "wrist_jaws" in calib else None,
         )
+        if g.grasp_target is None:  # no teach (the desk arm): where the camera model puts it
+            g.grasp_target, g.grasp_box = modelled_grasp_target(g)
+            g.grasp_target_height = prm.GRASP_LIFT_M.value
+        return g
 
     def _gripper(self) -> tuple[np.ndarray, np.ndarray]:
         if not self.gripper_curve:
@@ -376,6 +383,21 @@ def view_half_width(geom: Geometry, h: float, height: float) -> float:
     edges = [geom.wrist_point(uv, h, height) for uv in EDGE_MIDPOINTS]
     across, along = np.linalg.norm(edges[1] - edges[0]), np.linalg.norm(edges[3] - edges[2])
     return float(min(across, along) / 2)  # convention: half the view
+
+
+def modelled_grasp_target(geom: Geometry) -> tuple[np.ndarray, list[float]]:
+    """The grasp teach's target and box as the camera model sees them, for a robot without the
+    teach: the taught brick lying under the gripper at the grasp height, its long side across the
+    arm, its short side between the jaws from the TCP (the fixed jaw) forward; the box's right edge
+    is that near side. On LeKiwi the taught brick lay so (y -18..19 mm, x 0..19 mm from the TCP,
+    perspective included) and its target 1.6 mm ahead of the TCP, 2.8 mm right (Nov 15, its Oct 27
+    teach); the model's target falls within 0.012 of the image of it (~3 mm on the brick)."""
+    h, top = prm.GRASP_LIFT_M.value, geom.floor_seen_z + prm.TAUGHT_OBJECT_HEIGHT_M.value
+    x, y = geom.tcp_pose(h)[:2, 3]
+    half, w = prm.TAUGHT_OBJECT_LENGTH_M.value / 2, prm.TAUGHT_OBJECT_WIDTH_M.value
+    target = geom.wrist_image([x, y, top], h)
+    corners = np.array([geom.wrist_image([x + dx, y + dy, top], h) for dx in (0.0, w) for dy in (-half, half)])
+    return np.asarray(target, float), [*corners.min(axis=0).tolist(), *corners.max(axis=0).tolist()]
 
 
 def grasp_spot(geom: Geometry) -> np.ndarray:

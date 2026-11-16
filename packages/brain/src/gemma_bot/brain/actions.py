@@ -493,6 +493,39 @@ def hover(sk: Skills) -> Result:
     return sk.grip("open") if r.ok else r
 
 
+def look_from_hover(sk: Skills, obj: str) -> Result:
+    """Without a base (the desk arm): the wrist camera's look for `obj` from the hover; if it isn't
+    in view, the arm pans the hover round the shoulder, left then right, in steps of the view's
+    width less LOOK_OVERLAP, as far as the pan reaches. At the 7 cm hover the desk arm's view is
+    ~26 x 20 cm of table (Nov 15, its camera calibration)."""
+    r_m = prm.REACH_POINT_X_M.value
+    width = 2 * view_half_width(sk.geom, prm.HOVER_HEIGHT_M.value, sk.object_height(obj))
+    step = np.degrees((1 - prm.LOOK_OVERLAP.value) * width / r_m)
+    lo, hi = sk.arm.calib.limits("arm_shoulder_pan")
+    for a in [0.0] + [o for o in look_offsets(step) if o != 0.0]:
+        if not lo <= a <= hi:  # past the pan's range (facing backwards among them)
+            continue
+        if a != 0.0:
+            rad = np.radians(a)
+            r = sk.move("arm", xy=(r_m * np.cos(rad), r_m * np.sin(rad)), height=prm.HOVER_HEIGHT_M.value)
+            if not r.ok:
+                continue  # out of reach that way: the next heading
+        det = sk.find(obj, "wrist")
+        if det is not None:
+            return Result(True, data={"pan_deg": a, "det": det})
+    return Result(False, f"no {obj} in the wrist camera's view from the hover, panned round")
+
+
+def reach(sk: Skills, obj: str) -> Result:
+    """Without a base: the line-up by the arm. Found from the hover (look_from_hover), then the
+    gripper carried over it by the wrist servo to the line-up's tolerance; the arm then hovers
+    over the object wherever it lies, not over the reach point."""
+    r = look_from_hover(sk, obj)
+    if not r.ok:
+        return r
+    return sk.servo(obj, JawGoal(tol_m=prm.REACH_TOL_M), first=r.data["det"])
+
+
 def line_up(sk: Skills, obj: str) -> Result:
     """Base, with the gripper hovering: the object within the arm's reach of the grasp spot. The
     image Jacobian at the height of the outline the wrist camera sees: the top of the widest band

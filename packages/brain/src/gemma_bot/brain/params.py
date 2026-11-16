@@ -127,11 +127,13 @@ HOLD_DROP_SHARE = Param(0.5, "SPEC", "the jaws closed past where they stopped on
 GRIPPER_EMPTY_MAX = Param(_robot("gripper.empty_max_mm"), "ROBOT", "mm: a close that stops wider holds something: closed on nothing the jaws meet (0 mm, 1.2-1.6 deg), the brick's narrowest side is 15.8 mm (calibrate_gripper.py, Oct 29; was 4.6 deg, 3.5 normalized units)")
 
 # --- RULE ---
+TAUGHT_OBJECT_WIDTH_M = Param(0.0158, "SPEC", "the grasp teach's 2x4 brick across the jaws (its short side, calibrate_gripper.py)")
+TAUGHT_OBJECT_LENGTH_M = Param(0.0318, "SPEC", "the grasp teach's 2x4 brick along the jaws (its long side, calibrate_gripper.py)")
 GRASP_LIFT_M = Param(0.004, "RULE", "jaw tips above the floor when closing: inside the brick's lower half")
 SERVO_GAIN = Param(0.8, "RULE", "fraction of the measured error corrected per look: 0.5 until Oct 28; with a measured image Jacobian (the fitted one until Oct 30, the camera model's since, within 3 px of each other on logged moves) less damping is needed, and the simulated servo converges at 0.8 with the Jacobian 30% off either way")
 STEP_IN_VIEW_FRACTION = Param(0.25, "RULE", "one move may shift the target by at most this share of the image, so it stays in view")
 REACH_POINT_X_M = Param(_robot("arm.reach_point_x_m"), "ROBOT", "where the base parks the object (arm x): vertical reach at 10 cm is 0.14-0.28 m; owner: 0.22 sat too close to the base")
-HOVER_HEIGHT_M = Param(0.10, "RULE", "line-up and first servo height: the object fills a small part of the view, with room to line up (the fitted image Jacobian was measured at 9.4 cm; the camera model holds at any height)")
+HOVER_HEIGHT_M = Param(_robot("arm.hover_height_m"), "ROBOT", "line-up and first servo height (LeKiwi's 10 cm; the desk arm reaches no higher than 8.9 cm straight down): the object fills a small part of the view, with room to line up (the fitted image Jacobian was measured at 9.4 cm; the camera model holds at any height)")
 ROUND_CLOSE_BELOW_M = Param(0.0075, "RULE", "a round object's close this far below the middle of its widest part: the jaws hold it above their tips, and closed at the middle the tennis ball was held above its middle (owner, Nov 6: 5-10 mm lower)")
 JAW_DEPTH_M = Param(_robot("gripper.jaw_depth_m"), "ROBOT", "how far up an object the jaws reach from their tips (to the gripper's palm): a close lower than the object's height less this would press its top into the palm. SO-101 jaws, 6.3 cm by the owner's ruler (Nov 4; the URDF has the jaws as meshes only, no such length)")
 PROFILE_BAND_M = Param(0.003, "RULE", "the side silhouette's rows within this of its widest count as widest (the grasp plan closes at the lowest of them): the brick's rows scatter 1-2 mm about their plateau (Nov 4 front frames)")

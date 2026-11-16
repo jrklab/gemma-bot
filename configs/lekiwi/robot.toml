@@ -7,6 +7,7 @@
 
 [arm]
 reach_point_x_m = 0.25     # where an object is picked from, arm x (reach at 10 cm: 0.14-0.28 m)
+hover_height_m = 0.10      # jaw tips over the floor for the line-up and the first servo
 free_speed_mps = 0.08      # straight-line speed in free air
 near_speed_mps = 0.02      # the last centimetres to the floor (the Pi's contact watch reads it)
 roll_from_rest_deg = 90.0  # the wrist roll stays this close to its rest angle (cabling)

@@ -396,7 +396,12 @@ class Skills:
         reach: after the 3 cm descent it sat ~12 mm short of its command, a forward step then
         went ~3.5 mm too far, a 2 mm reversal didn't move it at all; the camera saw the same as
         the encoders (Oct 28 trials, 20261028T215239)."""
+        # The wrist camera's offsets are in the gripper's own heading (Geometry: as if over the
+        # reach point, straight ahead): turned by the arm's heading into the arm's frame. LeKiwi's
+        # base faces its objects (under 5 deg off); the desk arm reaches to the side (Nov 15).
         at = self.tcp()[:2]
+        c, s = math.cos(math.atan2(at[1], at[0])), math.sin(math.atan2(at[1], at[0]))
+        delta = (c * delta[0] - s * delta[1], s * delta[0] + c * delta[1])
         want = at + np.asarray(delta, float)
         r = self.move("arm", delta=(float(delta[0]), float(delta[1]), 0.0))
         tick = 2 * math.pi / self.arm.calib.resolution  # one encoder step, rad

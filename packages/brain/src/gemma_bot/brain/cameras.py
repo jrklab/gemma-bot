@@ -101,19 +101,19 @@ def to_image(lens: Lens, T_base_cam: np.ndarray, p) -> np.ndarray | None:
 class Cameras:
     wrist: Lens
     T_tcp_cam: np.ndarray
-    front: Lens
-    T_base_cam: np.ndarray
-    turn_centre: np.ndarray  # (x, y) the base turns about, in the arm's frame
+    front: Lens | None  # None on a robot without a front camera (the desk arm)
+    T_base_cam: np.ndarray | None
+    turn_centre: np.ndarray | None  # (x, y) the base turns about, in the arm's frame
 
     @classmethod
     def from_calib(cls, value: dict) -> Cameras:
-        w, f = value["wrist"], value["front"]
+        w, f = value["wrist"], value.get("front")
         return cls(
             wrist=Lens(np.asarray(w["K"], float), np.asarray(w["dist"], float)),
             T_tcp_cam=np.asarray(w["T_tcp_cam"], float),
-            front=Lens(np.asarray(f["K"], float), np.asarray(f["dist"], float)),
-            T_base_cam=np.asarray(f["T_base_cam"], float),
-            turn_centre=np.asarray(value["base_turn_centre"], float),
+            front=None if f is None else Lens(np.asarray(f["K"], float), np.asarray(f["dist"], float)),
+            T_base_cam=None if f is None else np.asarray(f["T_base_cam"], float),
+            turn_centre=None if "base_turn_centre" not in value else np.asarray(value["base_turn_centre"], float),
         )
 
     def wrist_pose(self, T_base_tcp: np.ndarray) -> np.ndarray:

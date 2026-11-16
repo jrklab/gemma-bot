@@ -15,6 +15,9 @@
 """What the skills do on a robot without a base or a camera, as its description says (brain/body.py):
 no base command is sent, a look is the one view there is, a missing camera's frame is None."""
 
+import numpy as np
+import pytest
+
 from gemma_bot import protocol
 from gemma_bot.brain import actions, body
 from gemma_bot.brain.goals import Detection
@@ -104,3 +107,74 @@ def test_without_a_base_a_look_around_is_the_one_view():
     sk = LookSkills(Robot(described(base=None)), seen=False)
     r = actions.look_around(sk, "tennis ball")
     assert not r.ok and "no base to turn" in r.reason and sk.moves == []
+
+
+def test_without_a_base_the_pick_is_found_from_the_hover_and_reached_by_the_arm(monkeypatch):
+    from gemma_bot.brain import chains
+
+    calls = []
+    for name in ("approach", "hover", "line_up", "reach"):
+        monkeypatch.setattr(chains.actions, name, lambda *a, _n=name, **k: (calls.append(_n), actions.Result(False, "stop"))[1])
+    sk = _skills(Robot(described(base=None)))
+    r = chains.pick(sk, "red brick")
+    assert calls == ["hover"] and r.data["failed"] == "hover"
+    monkeypatch.setattr(chains.actions, "hover", lambda *a, **k: (calls.append("hover"), actions.Result(True))[1])
+    calls.clear()
+    chains.pick(sk, "red brick")
+    assert calls == ["hover", "reach"]  # no approach, no base line-up
+
+
+class PanSkills:
+    """What look_from_hover reads: a geometry for the view's width, the pan's limits, arm moves,
+    a look that sees the object only once the hover has panned `found_at` deg."""
+
+    def __init__(self, found_at):
+        from helpers import geom
+
+        self.robot, self.geom, self.found_at, self.at, self.moves = Robot(described(base=None)), geom(-0.11), found_at, 0.0, []
+        self.arm = type("A", (), {"calib": type("C", (), {"limits": staticmethod(lambda j: (-110.0, 110.0))})()})()
+
+    def object_height(self, obj):
+        return 0.0114
+
+    def move(self, part, xy=None, **kw):
+        import math
+
+        self.at = math.degrees(math.atan2(xy[1], xy[0]))
+        self.moves.append(round(self.at, 1))
+        return actions.Result(True)
+
+    def find(self, obj, cam, **kw):
+        return Detection(box=[0.4, 0.4, 0.6, 0.6]) if abs(self.at - self.found_at) < 0.1 else None
+
+
+def test_from_the_hover_the_arm_pans_left_then_right_until_it_sees_the_object():
+    sk = PanSkills(found_at=0.0)
+    assert actions.look_from_hover(sk, "red brick").ok and sk.moves == []  # in view: no move
+    step = PanSkills(found_at=1000.0)
+    r = actions.look_from_hover(step, "red brick")
+    assert not r.ok and step.moves  # looked everywhere the pan reaches
+    lefts = [m for m in step.moves if m > 0]
+    assert lefts == sorted(lefts) and all(abs(m) <= 110.0 for m in step.moves)
+    assert step.moves.index(-lefts[0]) > step.moves.index(lefts[-1])  # left first, then right
+    sk = PanSkills(found_at=-lefts[0])
+    r = actions.look_from_hover(sk, "red brick")
+    assert r.ok and r.data["pan_deg"] == pytest.approx(-lefts[0], abs=0.1)
+
+
+def test_a_servo_move_turns_with_the_arm_heading():
+    import math
+
+    sk = _skills(Robot(described(base=None)))
+    at = {"p": np.array([0.2, 0.2, 0.05])}
+    sent = []
+
+    def move(part, delta=None, **kw):
+        sent.append(delta)
+        at["p"] = at["p"] + np.array(delta)
+        return actions.Result(True)
+
+    sk.move, sk.tcp, sk._settle, sk.ev = move, lambda: at["p"], lambda: None, lambda *a, **k: None
+    sk.arm = type("A", (), {"calib": type("C", (), {"resolution": 4096})()})()
+    sk.move_measured((0.01, 0.0))  # 1 cm "forward" as the camera sees it, the arm turned 45 deg left
+    assert sent[0][0] == pytest.approx(0.01 / math.sqrt(2)) and sent[0][1] == pytest.approx(0.01 / math.sqrt(2))

@@ -19,6 +19,8 @@
 """Robot runs of the skills, one at a time (each needs the owner's OK).
 
     uv run run-skills land                 hover at the reach point, land, back up, fold
+    uv run run-skills reach ["red block"]  without a base (the desk arm): find it from the hover
+                         and carry the gripper over it (actions.reach), the jaws as they are
     uv run run-skills pick ["red block"]   the pick chain (approach first)
     uv run run-skills pick --no-drive      the brick already near the reach point
     uv run run-skills place-in "red block" --to "paper cup"     (holding the brick)
@@ -36,7 +38,7 @@ import subprocess
 import sys
 import time
 
-from gemma_bot.brain import actions, chains, paths
+from gemma_bot.brain import actions, chains, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
@@ -47,7 +49,7 @@ from gemma_bot.brain.primitives import Skills
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("what", choices=["land", "pick", "place-in", "next-to", "trials"])
+    ap.add_argument("what", choices=["land", "reach", "pick", "place-in", "next-to", "trials"])
     ap.add_argument("--n", type=int, default=5, help="trials: how many picks")
     ap.add_argument("--back", type=float, default=0.40, help="trials: base backs up this far (m) between picks")
     ap.add_argument("obj", nargs="?", default="red block")
@@ -112,6 +114,12 @@ def main() -> None:
             elif args.what == "land":
                 r = chains.run([("hover", lambda: actions.hover(sk)), ("land", lambda: actions.land(sk))])
                 print(f"land: {r}; jaw tips {1000 * sk.height():.1f} mm above the predicted floor")
+            elif args.what == "reach":
+                r = chains.run([
+                    ("hover", lambda: sk.move("arm", xy=(prm.REACH_POINT_X_M.value, 0.0), height=prm.HOVER_HEIGHT_M.value, roll=0.0)),
+                    ("reach", lambda: actions.reach(sk, args.obj)),
+                ])
+                print(f"reach: {r}; TCP over {[round(float(v), 3) for v in sk.cmd_tcp()[:2]]} m")
             elif args.what == "pick":
                 r = chains.pick(sk, args.obj, drive=not args.no_drive)
                 print(f"pick: {r}")

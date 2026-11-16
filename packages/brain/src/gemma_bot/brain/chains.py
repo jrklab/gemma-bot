@@ -18,6 +18,8 @@ which, so the executor can retry or replan.
 
     pick "x":  approach -> hover -> line_up -> align -> servo(JawGoal) at the hover height ->
                down to the final look height -> servo(JawGoal) -> land -> grip(close) -> lift
+               (no base, the desk arm: hover -> reach, found from the hover and the arm carried
+               over it, in place of approach and line_up)
     place "x" in "y":       carry (held at the hover height) -> approach y -> hover at the demo's place height -> over y (base,
                then arm) -> lower to the demo's release height -> release -> back up -> check it's inside
     place "x" next_to "y":  approach y -> hover -> beside y (base, then arm) -> down to the
@@ -26,7 +28,7 @@ which, so the executor can retry or replan.
 
 from __future__ import annotations
 
-from gemma_bot.brain import actions, params as prm
+from gemma_bot.brain import actions, body, params as prm
 from gemma_bot.brain.goals import BesideGoal
 from gemma_bot.brain.markers import marker_ids
 from gemma_bot.brain.primitives import Result, Skills
@@ -47,10 +49,12 @@ def pick(sk: Skills, obj: str, drive: bool = True, start: str | None = None) -> 
     """Pick `obj` from the floor. drive=False: the object is already near the reach point (the
     base stays put for the approach; the line-up still moves it). start: begin at this step (a
     retry resumes at "hover" rather than driving again)."""
-    steps = [("approach", lambda: actions.approach(sk, obj))] if drive else []
+    if body.has_base(getattr(sk, "robot", None)):
+        steps = [("approach", lambda: actions.approach(sk, obj))] if drive else []
+        steps += [("hover", lambda: actions.hover(sk)), ("line_up", lambda: actions.line_up(sk, obj))]
+    else:  # the desk arm: found from the hover, reached by the arm (actions.reach)
+        steps = [("hover", lambda: actions.hover(sk)), ("reach", lambda: actions.reach(sk, obj))]
     steps += [
-        ("hover", lambda: actions.hover(sk)),
-        ("line_up", lambda: actions.line_up(sk, obj)),
         ("plan", lambda: actions.plan_grasp(sk, obj)),
         ("align", lambda: actions.align(sk, obj)),
         # coarse at 10 cm (the line-up's tolerance), precise at 3 cm: the 10 cm stage spent 4-5

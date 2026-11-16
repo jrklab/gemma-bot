@@ -131,3 +131,15 @@ def test_a_point_kept_in_the_room_comes_back_where_the_base_now_sees_it():
     q = from_room(CAMS, w, np.array([0.0, 0.0, math.radians(90.0)]))
     b = p - CAMS.turn_centre
     np.testing.assert_allclose(q - CAMS.turn_centre, [b[1], -b[0]], atol=1e-12)  # turned 90 deg right
+
+
+def test_the_camera_model_puts_the_grasp_target_where_lekiwi_was_taught():
+    # A robot without the teach (the desk arm) takes the camera model's: on LeKiwi, which has both,
+    # they agree within 0.012 of the image (Nov 15: ~3 mm on the brick), the box's middle within 0.02.
+    from gemma_bot.brain.geometry import Geometry, modelled_grasp_target
+
+    g = Geometry.load()
+    target, box = modelled_grasp_target(g)
+    assert np.abs(target - g.grasp_target).max() < 0.012
+    mid = lambda b: np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])  # noqa: E731
+    assert np.abs(mid(box) - mid(g.grasp_box)).max() < 0.02
