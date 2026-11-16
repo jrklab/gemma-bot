@@ -68,7 +68,18 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
         return None
-    c = max(contours, key=cv2.contourArea)
+    # Every blob centred inside the model's box is the object: a tennis ball's white seam isn't
+    # its colour and cuts its mask in two, and the larger piece alone read 1.41-1.57 long, a
+    # brick's aspect (Nov 15, runs 20261115T134415, T140432: the ball not round, the grasp asked
+    # for its angle). The pad around the box (floor) stays out.
+    bx0, by0, bx1, by1 = x0 * w - win_x0, y0 * h - win_y0, x1 * w - win_x0, y1 * h - win_y0
+
+    def centred_inside(cnt) -> bool:
+        m = cv2.moments(cnt)
+        return m["m00"] > 0 and bx0 <= m["m10"] / m["m00"] <= bx1 and by0 <= m["m01"] / m["m00"] <= by1
+
+    parts = [cnt for cnt in contours if centred_inside(cnt)] or [max(contours, key=cv2.contourArea)]
+    c = np.vstack(parts)
     (cx, cy), (rw, rh), a = cv2.minAreaRect(c)
     # OpenCV 4.5+: a in (0, 90], rw measured along the rotated x axis.
     long_angle = a if rw < rh else a - 90.0
@@ -95,7 +106,7 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
         "along": along,
         "extent_u": extent_u,
         "aspect": round(float(max(rw, rh) / max(1.0, min(rw, rh))), 2),
-        "fill": round(float(cv2.contourArea(c) / max(1.0, box_area)), 2),
+        "fill": round(float(sum(cv2.contourArea(cnt) for cnt in parts) / max(1.0, box_area)), 2),
         "center": [round((win_x0 + cx) / w, 4), round((win_y0 + cy) / h, 4)],
     }
 

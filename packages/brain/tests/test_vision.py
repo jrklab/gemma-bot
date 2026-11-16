@@ -92,6 +92,22 @@ def test_a_pale_brick_gets_its_angle_and_only_its_own_box_matches():
     assert not look_matches(jpeg, floor_box, look)[0]
 
 
+def test_a_ball_cut_by_its_white_seam_is_still_round():
+    # Nov 15 (runs 20261115T134415, T140432): a tennis ball's white seam isn't its colour and cut
+    # its mask in two; the larger piece alone read 1.41-1.57 long, a brick's aspect, and the
+    # grasp asked for the ball's angle. All the blobs centred in the box are the object.
+    from gemma_bot.brain.common.vision import brick_angle
+
+    img = np.full((H, W, 3), FLOOR_BGR, np.uint8)
+    cv2.circle(img, (320, 240), 100, (60, 210, 190), -1)  # the yellow-green ball, 200 px across
+    cv2.line(img, (275, 140), (285, 340), (235, 235, 235), 12)  # its seam, left of the middle
+    noise = np.random.default_rng(0).normal(0, 3, img.shape)
+    jpeg = cv2.imencode(".jpg", np.clip(img + noise, 0, 255).astype(np.uint8))[1].tobytes()
+    box = [220 / W, 140 / H, 420 / W, 340 / H]
+    m = brick_angle(jpeg, box, look=sample_look(jpeg, box))
+    assert m is not None and m["aspect"] < 1.1, m
+
+
 def test_an_object_colour_cannot_tell_from_the_floor_passes():
     # The limiting case: a "sample" of bare floor (an object of the floor's very colour). Colour
     # can't decide, so it doesn't: the main model's box stands.
