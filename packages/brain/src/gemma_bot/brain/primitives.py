@@ -161,12 +161,15 @@ class Skills:
 
     def track(self, obj: str, det: Detection) -> None:
         """From this front sighting on (an approach), `obj` is where it was seen, give or take its
-        own width (geometry.front_object_width): a sighting further off is another thing (find)."""
-        p = self.geom.front_point(((det.box[0] + det.box[2]) / 2, det.box[3]))
+        own width (geometry.front_object_width) across the line of sight and that plus the
+        sighting's distance error along it (geometry.front_range_error): a sighting further off
+        is another thing (find)."""
+        uv = ((det.box[0] + det.box[2]) / 2, det.box[3])
+        p = self.geom.front_point(uv)
         width = front_object_width(self.geom, det.box)
         o = self.odom()
         if p is not None and width > 0.0 and o is not None:
-            self.__dict__.setdefault("_tracks", {})[obj] = (to_room(self.geom.cams, p, o), width)
+            self.__dict__.setdefault("_tracks", {})[obj] = (to_room(self.geom.cams, p, o), width, self.geom.front_range_error(uv))
 
     def start_from_memory(self, obj: str) -> Detection | None:
         """A sighting of `obj` at its remembered place (the stand-in an approach steers on), with
@@ -178,7 +181,7 @@ class Skills:
         width = self.__dict__.get("memory_width", {}).get(obj)
         if w is None or not width:
             return None
-        self.__dict__.setdefault("_tracks", {})[obj] = (np.asarray(w, float), width)
+        self.__dict__.setdefault("_tracks", {})[obj] = (np.asarray(w, float), width, 0.0)
         det = self._stand_in(obj, b"")
         if det is None:
             self.untrack(obj)
@@ -189,23 +192,34 @@ class Skills:
     def untrack(self, obj: str) -> None:
         self.__dict__.get("_tracks", {}).pop(obj, None)
 
-    def _tracked(self, obj: str, p, jpeg: bytes) -> Detection | None:
+    def _tracked(self, obj: str, p, jpeg: bytes, uv=None) -> Detection | None:
         """None if `obj`'s front sighting at floor point p is where it's tracked (and the track
         follows it); else, a jump to another thing: a sighting at the tracked place, from the
         odometry, for the approach to steer on (not kept: by "memory"), or nothing if that's out
         of the frame. Nov 11 (run 20261111T182658): a second white thing 0.5-1 m past the cup was
         boxed as the cup mid-approach five times; the base turned to it, lost both, and looked
-        all round each time (270 s for the place)."""
+        all round each time (270 s for the place). Across the line of sight within the object's
+        width; along it, also within the track's own distance error: a far sighting's distance is
+        the front camera's weak point (Nov 15, run 20261115T134415: a ball tracked from 0.60 m was
+        seen 67 mm further along its line of sight from 0.33 m, 6 mm across, and every look was
+        thrown out as a jump; the approach never finished)."""
         tr = self.__dict__.get("_tracks", {}).get(obj)
         o = None if tr is None or p is None else self.odom()
         if o is None:
             return None
         w = to_room(self.geom.cams, p, o)
         jump = float(np.linalg.norm(w - tr[0]))
-        if jump <= tr[1]:
-            self._tracks[obj] = (w, tr[1])
+        q = from_room(self.geom.cams, tr[0], o)  # the tracked place, from where the base is now
+        sight = np.asarray(p[:2], float) - self.geom.cams.T_base_cam[:2, 3]
+        sight /= np.linalg.norm(sight)  # the object is never at the camera
+        d = np.asarray(p[:2], float) - np.asarray(q[:2], float)
+        along, across = float(d @ sight), float(abs(d[0] * sight[1] - d[1] * sight[0]))
+        range_error = tr[2] if len(tr) > 2 else 0.0
+        if across <= tr[1] and abs(along) <= tr[1] + range_error:
+            self._tracks[obj] = (w, tr[1], min(range_error, self.geom.front_range_error(uv)) if uv else range_error)
             return None
-        self.ev("jumped", obj=obj, jump_m=round(jump, 3), width_m=round(tr[1], 3))
+        self.ev("jumped", obj=obj, jump_m=round(jump, 3), width_m=round(tr[1], 3), along_m=round(along, 3),
+                across_m=round(across, 3), range_error_m=round(range_error, 3) if range_error != float("inf") else None)
         return self._stand_in(obj, jpeg, o) or Detection(box=[], jpeg=jpeg, by="none")
 
     def _stand_in(self, obj: str, jpeg: bytes, odom=None) -> Detection | None:
@@ -553,7 +567,8 @@ class Skills:
         look = self.looks.get(key)
         box = snap_box(jpeg, a.value, look=look)[0] if cam == "wrist" else list(a.value)
         if cam == "front":
-            stand_in = self._tracked(obj, self.geom.front_point(((box[0] + box[2]) / 2, box[3])), jpeg)
+            uv = ((box[0] + box[2]) / 2, box[3])
+            stand_in = self._tracked(obj, self.geom.front_point(uv), jpeg, uv)
             if stand_in is not None:
                 return stand_in if stand_in.box else None
         det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by)

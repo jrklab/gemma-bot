@@ -227,6 +227,27 @@ class Geometry:
         """The floor point the front camera sees at image point uv; None above the horizon."""
         return on_plane(self.cams.front, self.cams.T_base_cam, uv, self.floor_seen_z)
 
+    def front_range_error(self, uv) -> float:
+        """How far the floor point the front camera sees at uv can be off along its line of sight
+        (m): it moves that much if the line of sight is FRONT_TILT_ERROR_DEG higher or lower; inf
+        when that tilts it to the horizon or above."""
+        rot, o = self.cams.T_base_cam[:3, :3], self.cams.T_base_cam[:3, 3]
+        d = rot @ self.cams.front.ray(uv)
+        p = self.front_point(uv)
+        axis = np.cross(d, [0.0, 0.0, 1.0])
+        if p is None or np.linalg.norm(axis) < 1e-9:  # convention: looking straight down or up
+            return float("inf")
+        axis /= np.linalg.norm(axis)
+        worst = 0.0
+        for a in np.radians([prm.FRONT_TILT_ERROR_DEG.value, -prm.FRONT_TILT_ERROR_DEG.value]):
+            # Rodrigues: d turned by a about the horizontal axis across it (up or down)
+            dt = d * np.cos(a) + np.cross(axis, d) * np.sin(a) + axis * (axis @ d) * (1 - np.cos(a))
+            if dt[2] >= -1e-9:  # convention: at or above the horizon
+                return float("inf")
+            q = o + (self.floor_seen_z - o[2]) / dt[2] * dt
+            worst = max(worst, float(np.linalg.norm(q[:2] - p[:2])))
+        return worst
+
     def front_horizon_v(self) -> float:
         """The image row of the floor's horizon straight ahead: nothing on the floor ends above it."""
         far = self.cams.T_base_cam[:3, 3] + [FAR_M, 0.0, 0.0]

@@ -484,6 +484,47 @@ def test_an_approach_target_doesnt_jump_to_another_thing(monkeypatch):
 
 
 
+def test_a_far_tracked_sighting_may_be_off_along_its_line_of_sight_not_across(monkeypatch):
+    # Nov 15 (run 20261115T134415): a ball tracked from 0.60 m was seen 67 mm further along the
+    # front camera's line of sight from closer, 6 mm across; every look was thrown out as a jump
+    # and the approach never finished. Along the line of sight a sighting may be off by the
+    # track's distance error (geometry.front_range_error); across it, only by the object's width.
+    import gemma_bot.brain.primitives as primitives
+    from gemma_bot.brain.cameras import to_image
+    from gemma_bot.brain.common.gemma import Answer
+    from gemma_bot.brain.goals import Detection
+
+    monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
+    g = geom(-0.11)
+    c = g.cams.T_base_cam[:3, 3]
+
+    def ball(x, y):  # the image box of a 64 mm ball on the floor at (x, y) in the arm frame
+        lo = to_image(g.cams.front, g.cams.T_base_cam, [x, y - 0.032, g.floor_seen_z])
+        hi = to_image(g.cams.front, g.cams.T_base_cam, [x, y + 0.032, g.floor_seen_z])
+        top = to_image(g.cams.front, g.cams.T_base_cam, [x, y, g.floor_seen_z + 0.064])
+        return [min(lo[0], hi[0]), top[1], max(lo[0], hi[0]), (lo[1] + hi[1]) / 2]
+
+    class Main:
+        next = []
+
+        def box(self, jpeg, what):
+            return Answer(text="", value=self.next.pop(0))
+
+    far = ball(c[0] + 0.60, c[1])
+    sk = finder(red_frame(far), Main(), None)
+    sk.geom = g
+    sk.track("tennis ball", Detection(box=far))
+    assert g.front_range_error(((far[0] + far[2]) / 2, far[3])) > 0.067
+    sk.main.next = [ball(c[0] + 0.667, c[1])]  # 67 mm further along: the same ball, followed
+    assert sk.find("tennis ball", "front").by == "main"
+    sk.track("tennis ball", Detection(box=far))
+    sk.main.next = [ball(c[0] + 0.60, c[1] + 0.10)]  # 10 cm across: another thing
+    assert sk.find("tennis ball", "front").by == "memory"
+    sk.track("tennis ball", Detection(box=ball(c[0] + 0.40, c[1])))
+    sk.main.next = [ball(c[0] + 0.90, c[1])]  # 0.5 m past a ball tracked from 0.4 m: another thing
+    assert sk.find("tennis ball", "front").by == "memory"
+
+
 def test_a_servo_isnt_done_on_a_stand_in_only_on_a_sighting():
     # Steered on the tracked place through a miss, the approach still ends on a real look: it
     # measures the object from it.
