@@ -1,0 +1,42 @@
+# The SO-101 arm on a desk (no base, a wrist camera; executor: so101-desk-server). The values the
+# brain's skills use that belong to this robot; brain/params.py reads them (GEMMA_BOT_ROBOT=
+# so101_desk). Measured values (calibration) are beside this file once the arm is calibrated.
+
+[executor]
+url = "http://127.0.0.1:8000"  # so101-desk-server, on this computer (the arm's USB is here)
+
+[arm]
+reach_point_x_m = 0.25     # where an object is picked from, arm x: as LeKiwi's, the same arm
+free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
+near_speed_mps = 0.02
+roll_from_rest_deg = 90.0  # the wrist roll stays this close to its rest angle (cabling)
+fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't catch a target
+
+[gripper]                  # the SO-101's gripper, as LeKiwi's
+jaw_depth_m = 0.063
+empty_max_mm = 5.0
+close_speed_dps = 39.0
+
+[base]                     # unused: this robot has no base (its description says so); kept for params' keys
+speed_mps = 0.12
+turn_dps = 40.0
+min_turn_deg = 3.0
+
+[body]
+# No robot body around the arm: the table is what it must keep clear of, and it is the floor.
+front_x_m = 0.0
+top_z_m = 0.0
+# The table in the arm's base frame before a floor calibration: the arm's base stands on it, the
+# URDF's base frame at the base's underside, so ~0 (cautious: the self-calibration's probe sweeps
+# keep their clearance above this). calibrate_floor measures it.
+floor_z_m = 0.0
+
+[rest]
+# Where the arm lies folded on the bare table, set down by hand: the self-calibration's reference
+# (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write). The
+# planner's rest holds the elbow REST_HOLD_ELBOW_DEG less folded (common/arm.py).
+arm_shoulder_pan = -1.14
+arm_shoulder_lift = -93.78
+arm_elbow_flex = 93.43
+arm_wrist_flex = 78.40
+arm_wrist_roll = 88.42

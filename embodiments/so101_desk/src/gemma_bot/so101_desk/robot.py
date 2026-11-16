@@ -1,0 +1,101 @@
+# Copyright 2025 The HuggingFace Inc. team. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""The SO-101 desk arm as LeRobot sees it: LeKiwi's arm without the base. The same six STS3215
+motors, ids 1-6, named as on LeKiwi (arm_shoulder_pan ... arm_gripper), so LeKiwi's executor
+(gemma_bot.lekiwi.robot_bridge, auto_control) runs on it unchanged; no wheels: the base reads
+still and every base action is dropped. Its calibration is its own file (robots/so101_desk/<id>.json
+under LeRobot's calibration folder)."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+from lerobot.cameras import CameraConfig
+from lerobot.motors import Motor, MotorNormMode
+from lerobot.motors.feetech import FeetechMotorsBus
+from lerobot.robots.config import RobotConfig
+from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
+from lerobot.robots.lekiwi.lekiwi import READ_STATS_EVERY, TEMP_READ_EVERY, LeKiwi, logger
+from lerobot.types import RobotAction, RobotObservation
+from lerobot.utils.decorators import check_if_not_connected
+
+STILL = {"x.vel": 0.0, "y.vel": 0.0, "theta.vel": 0.0}
+
+
+@RobotConfig.register_subclass("so101_desk")
+@dataclass
+class SO101DeskConfig(LeKiwiConfig):
+    port: str = "/dev/cu.usbmodem5B8F0877801"  # this Mac's USB serial port for the arm's board
+    id: str = "so101_desk"
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)  # the wrist camera, set by the server
+
+
+class SO101Desk(LeKiwi):
+    config_class = SO101DeskConfig
+    name = "so101_desk"
+
+    def __init__(self, config: SO101DeskConfig):
+        super().__init__(config)  # LeKiwi's bus, with wheels: replaced before anything connects
+        body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
+        self.bus = FeetechMotorsBus(
+            port=config.port,
+            motors={
+                "arm_shoulder_pan": Motor(1, "sts3215", body),
+                "arm_shoulder_lift": Motor(2, "sts3215", body),
+                "arm_elbow_flex": Motor(3, "sts3215", body),
+                "arm_wrist_flex": Motor(4, "sts3215", body),
+                "arm_wrist_roll": Motor(5, "sts3215", body),
+                "arm_gripper": Motor(6, "sts3215", MotorNormMode.RANGE_0_100),
+            },
+            calibration=self.calibration,
+        )
+        self.arm_motors = list(self.bus.motors)
+        self.base_motors = []
+
+    @check_if_not_connected
+    def get_observation(self) -> RobotObservation:
+        """LeKiwi's observation (positions, loads, speeds, the gripper's temperature, cameras),
+        the base still."""
+        start = time.perf_counter()
+        arm_pos = self.bus.sync_read("Present_Position", self.arm_motors)
+        obs = {f"{k}.pos": v for k, v in arm_pos.items()}
+        obs.update({f"{k}.load": abs(v) for k, v in self.bus.sync_read("Present_Load", self.arm_motors).items()})
+        obs.update({f"{k}.speed": v for k, v in self._arm_speeds(arm_pos, start).items()})
+        if self._obs_count % TEMP_READ_EVERY == 0:
+            self._gripper_temp = float(self.bus.sync_read("Present_Temperature", ["arm_gripper"])["arm_gripper"])
+        self._obs_count += 1
+        obs["arm_gripper.temp"] = self._gripper_temp
+        obs.update(STILL)
+        self._read_ms.append((time.perf_counter() - start) * 1e3)
+        if len(self._read_ms) >= READ_STATS_EVERY:
+            logger.info(f"{self} motor reads: mean {np.mean(self._read_ms):.1f} ms, max {np.max(self._read_ms):.1f} ms")
+            self._read_ms = []
+        for cam_key, cam in self.cameras.items():
+            obs[cam_key] = cam.read_latest()
+        return obs
+
+    def send_action(self, action: RobotAction) -> RobotAction:
+        """The arm's goal positions; base velocities dropped (there's no base)."""
+        goal = {k.removesuffix(".pos"): v for k, v in action.items() if k.endswith(".pos")}
+        self.bus.sync_write("Goal_Position", goal)
+        return {**{f"{k}.pos": v for k, v in goal.items()}, **STILL}
+
+    def stop_base(self) -> None:
+        pass
+
+    def _wheel_raw_to_body(self, *wheels) -> dict[str, float]:
+        return dict(STILL)

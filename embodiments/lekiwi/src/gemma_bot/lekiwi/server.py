@@ -36,7 +36,10 @@ import socket
 import sys
 import threading
 import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 from fastapi import Body, FastAPI, WebSocket, WebSocketDisconnect
@@ -148,7 +151,7 @@ async def vr_page():
 
 @app.get("/video/{cam_name}")
 async def video_feed(cam_name: str):
-    if cam_name not in CAMERA_MOUNTS:
+    if cam_name not in EMBODIMENT.camera_mounts:
         return StreamingResponse(iter([b""]), status_code=404)
 
     async def mjpeg_stream():
@@ -175,8 +178,36 @@ async def video_feed(cam_name: str):
 # the event loop (or the 30Hz control loop, which is a separate thread).
 
 
-# Where each camera is: the front camera is fixed on the body, the wrist camera moves with the gripper.
-CAMERA_MOUNTS = {"front": "body", "wrist": "arm"}
+@dataclass
+class Embodiment:
+    """The robot this executor drives: its name (for the brain's logs and configs), its cameras
+    by role and where each is mounted, whether it has a base, how to make its LeRobot robot from
+    the command line, and the command line's defaults for it."""
+
+    name: str
+    camera_mounts: dict[str, str]
+    has_base: bool
+    make_robot: Callable[[argparse.Namespace], Any]
+    defaults: dict[str, Any] = field(default_factory=dict)
+    add_args: Callable[[argparse.ArgumentParser], None] | None = None
+
+
+def _make_lekiwi(args: argparse.Namespace):
+    from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
+    from lerobot.robots.lekiwi.lekiwi import LeKiwi
+
+    return LeKiwi(LeKiwiConfig(port=args.port_name, id=args.robot_id))
+
+
+# LeKiwi: the front camera fixed on the body, the wrist camera moving with the gripper; an omni base.
+LEKIWI = Embodiment(
+    name="lekiwi",
+    camera_mounts={"front": "body", "wrist": "arm"},
+    has_base=True,
+    make_robot=_make_lekiwi,
+    defaults={"robot_id": "kiwi_sn_0", "port_name": "/dev/ttyUSB0", "repo_id": "jrkhf/lekiwi_recordings"},
+)
+EMBODIMENT = LEKIWI  # the one this process drives (main)
 
 
 @app.get(protocol.DESCRIBE)
@@ -186,14 +217,16 @@ def describe():
     angles = JointAngles(bridge.get_arm_calibration(), MOTOR_RESOLUTION)
     return protocol.Description(
         protocol=protocol.VERSION,
-        embodiment="lekiwi",
+        embodiment=EMBODIMENT.name,
         joint_units="deg",
         arm_model="so101_new_calib",
         joints=[protocol.Joint(j, *angles.limits(j)) for j in IK_ARM_JOINTS],
         max_joint_speed_dps=MAX_JOINT_SPEED,
         heartbeat_timeout_s=HEARTBEAT_TIMEOUT_S,
         gripper=protocol.Gripper(GRIPPER, *angles.limits(GRIPPER)),
-        base=protocol.Base(
+        base=None
+        if not EMBODIMENT.has_base
+        else protocol.Base(
             kind="omni",
             max_speed_mps=MAX_BASE_XY_SPEED,
             max_turn_dps=MAX_BASE_THETA_SPEED,
@@ -204,7 +237,7 @@ def describe():
         ),
         cameras=[
             protocol.Camera(role, mount, controls=camera_controls is not None and role in camera_controls.devices)
-            for role, mount in CAMERA_MOUNTS.items()
+            for role, mount in EMBODIMENT.camera_mounts.items()
         ],
         calibration=bridge.arm_calibration_state(),
     ).to_dict()
@@ -237,6 +270,8 @@ def auto_cmd(cmd: dict = Body(...)):
             {"ok": False, "reason": f"not in auto mode (mode is {bridge.get_control_mode()})"}, status_code=409
         )
     bridge.auto.heartbeat()
+    if cmd.get("cmd") == "base" and not EMBODIMENT.has_base:
+        return JSONResponse({"ok": False, "reason": f"base: {EMBODIMENT.name} has no base"}, status_code=409)
     try:
         cmd_id = bridge.auto.submit(cmd)
     except CommandRefusedError as e:
@@ -338,7 +373,7 @@ def camera_controls_reset(cam_name: str):
 def auto_frame(cam_name: str, after: float = 0.0):
     """One JPEG captured after wall-clock time `after` (e.g. a command's finish time), so the
     planner never reasons about a frame taken mid-motion."""
-    if cam_name not in CAMERA_MOUNTS:
+    if cam_name not in EMBODIMENT.camera_mounts:
         return Response(status_code=404)
     got = bridge.get_jpeg_frame_after(cam_name, after)
     if got is None:
@@ -561,11 +596,11 @@ def _handle_message(raw: str) -> dict | None:
         logger.warning("Dropping WS message with unknown type: %s", msg_type)
 
 
-def main():
+def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mock", action="store_true", help="Use a mocked robot (no hardware required).")
-    parser.add_argument("--robot-id", default="kiwi_sn_0", help="LeKiwi robot id (calibration file name).")
-    parser.add_argument("--port-name", default="/dev/ttyUSB0", help="Serial port for the motor bus.")
+    parser.add_argument("--robot-id", default=embodiment.defaults.get("robot_id"), help="Robot id (calibration file name).")
+    parser.add_argument("--port-name", default=embodiment.defaults.get("port_name"), help="Serial port for the motor bus.")
     parser.add_argument(
         "--allow-uncalibrated",
         action="store_true",
@@ -582,7 +617,7 @@ def main():
     )
     parser.add_argument(
         "--repo-id",
-        default="jrkhf/lekiwi_recordings",
+        default=embodiment.defaults.get("repo_id", f"jrkhf/{embodiment.name}_recordings"),
         help="Hugging Face dataset repo id episodes are recorded into (one dataset per deployment).",
     )
     parser.add_argument(
@@ -613,17 +648,17 @@ def main():
         "switching --port itself to HTTPS-only would break every bookmark/shortcut already pointed at "
         "http://<pi>:8000.",
     )
-    args = parser.parse_args()
+    if embodiment.add_args is not None:
+        embodiment.add_args(parser)
+    args = parser.parse_args(argv)
 
-    global bridge, gamepad, camera_controls
+    global bridge, gamepad, camera_controls, EMBODIMENT
+    EMBODIMENT = embodiment
     if args.mock:
         logger.info("Starting with MockLeKiwi (no hardware).")
         robot = MockLeKiwi()
     else:
-        from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
-        from lerobot.robots.lekiwi.lekiwi import LeKiwi
-
-        robot = LeKiwi(LeKiwiConfig(port=args.port_name, id=args.robot_id))
+        robot = embodiment.make_robot(args)
 
     recorder = None
     if not args.no_recording:
@@ -640,14 +675,15 @@ def main():
     # The cameras' kept image controls, now and after the camera watchdog reconnects them (a
     # reconnect can reset a UVC camera to its defaults).
     cams = getattr(getattr(robot, "config", None), "cameras", None) or {}
-    camera_controls = CameraControls({name: str(c.index_or_path) for name, c in cams.items()})
-    camera_controls.apply_saved()
-    bridge.after_camera_reconnect = camera_controls.apply_saved
-    # And whenever a camera comes back on its defaults unseen by the watchdog (replugged, a USB
-    # drop): the kept controls compared every few seconds.
-    threading.Thread(target=camera_controls.watch, args=(threading.Event(),), name="camera_controls", daemon=True).start()
+    if sys.platform == "linux":  # v4l2-ctl: Linux's camera controls
+        camera_controls = CameraControls({name: str(c.index_or_path) for name, c in cams.items()})
+        camera_controls.apply_saved()
+        bridge.after_camera_reconnect = camera_controls.apply_saved
+        # And whenever a camera comes back on its defaults unseen by the watchdog (replugged, a
+        # USB drop): the kept controls compared every few seconds.
+        threading.Thread(target=camera_controls.watch, args=(threading.Event(),), name="camera_controls", daemon=True).start()
 
-    if not args.no_gamepad:
+    if not args.no_gamepad and sys.platform == "linux":  # evdev: Linux's input devices
         gamepad = GamepadInput(bridge)
         gamepad.start()
 

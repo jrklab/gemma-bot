@@ -1,0 +1,22 @@
+# The SO-101 arm on a desk (no base, a wrist camera), on this computer's USB: its executor is
+# LeKiwi's (gemma_bot.lekiwi: the /v1 protocol, auto mode, the safety watches) on a robot class
+# that is LeKiwi's arm without the base.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-so101-desk"
+version = "0.1.0"
+description = "The SO-101 desk arm's executor for gemma-bot"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = ["gemma-bot-lekiwi"]
+
+[project.scripts]
+so101-desk-server = "gemma_bot.so101_desk.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true

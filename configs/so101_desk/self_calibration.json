@@ -1,0 +1,140 @@
+{
+ "before": {
+  "joints": {
+   "arm_shoulder_pan": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": 1615
+   },
+   "arm_shoulder_lift": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": 1504
+   },
+   "arm_elbow_flex": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": 1059
+   },
+   "arm_wrist_flex": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": -1929
+   },
+   "arm_wrist_roll": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": -2045
+   },
+   "arm_gripper": {
+    "range_min": 0,
+    "range_max": 4095,
+    "drive_mode": 0,
+    "homing_offset": -832
+   }
+  },
+  "state": "provisional",
+  "date": "2026-11-15T21:14:45.842044"
+ },
+ "provisional": {
+  "arm_shoulder_pan": {
+   "homing_offset": 1727,
+   "range_min": 0,
+   "range_max": 4095
+  },
+  "arm_shoulder_lift": {
+   "homing_offset": 1532,
+   "range_min": 0,
+   "range_max": 4095
+  },
+  "arm_elbow_flex": {
+   "homing_offset": 911,
+   "range_min": 0,
+   "range_max": 4095
+  },
+  "arm_wrist_flex": {
+   "homing_offset": -1601,
+   "range_min": 0,
+   "range_max": 4095
+  },
+  "arm_wrist_roll": {
+   "homing_offset": -2012,
+   "range_min": 0,
+   "range_max": 4095
+  },
+  "arm_gripper": {
+   "homing_offset": -1120,
+   "range_min": 0,
+   "range_max": 4095
+  }
+ },
+ "ends": {
+  "arm_gripper": {
+   "-": 177.45,
+   "+": 310.69
+  },
+  "arm_wrist_roll": {
+   "-": -140.71,
+   "+": 150.12
+  },
+  "arm_shoulder_pan": {
+   "-": -124.54,
+   "+": 116.02
+  },
+  "arm_wrist_flex": {
+   "-": -130.34,
+   "+": 78.13
+  },
+  "arm_elbow_flex": {
+   "-": -97.03,
+   "+": 95.89
+  },
+  "arm_shoulder_lift": {
+   "-": -105.82
+  }
+ },
+ "bootstrapped": "2026-11-15T21:14:47.853050",
+ "final": {
+  "arm_gripper": {
+   "homing_offset": -1120,
+   "range_min": 2019,
+   "range_max": 3501
+  },
+  "arm_wrist_roll": {
+   "homing_offset": -2012,
+   "range_min": 480,
+   "range_max": 3721
+  },
+  "arm_shoulder_pan": {
+   "homing_offset": 1727,
+   "range_min": 795,
+   "range_max": 3299
+  },
+  "arm_wrist_flex": {
+   "homing_offset": -1898,
+   "range_min": 966,
+   "range_max": 3128
+  },
+  "arm_elbow_flex": {
+   "homing_offset": 905,
+   "range_min": 984,
+   "range_max": 3110
+  },
+  "arm_shoulder_lift": {
+   "homing_offset": 1466,
+   "range_min": 943,
+   "range_max": 3185
+  }
+ },
+ "zeros": {
+  "arm_shoulder_lift": 5.819957142432017,
+  "arm_elbow_flex": 0.5700000000000003,
+  "arm_wrist_flex": 26.105000000000004
+ },
+ "written": "2026-11-15T21:42:37.918719"
+}

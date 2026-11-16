@@ -21,3 +21,13 @@ close_speed_dps = 39.0     # slow enough for the Pi's stall detection to stop on
 speed_mps = 0.12           # drive speed (the Pi's limit 0.15)
 turn_dps = 40.0            # turn speed (the Pi's limit 45)
 min_turn_deg = 3.0         # the smallest turn that moves
+
+[body]
+# The arm planner's keep-out: points past the elbow may not come back over the robot (x below
+# front_x_m in the arm's base frame) lower than top_z_m. Observed (Oct 31): the front camera at the
+# base's front, 8.5 cm out; floor touches at 18 cm reaching the floor.
+front_x_m = 0.10
+top_z_m = 0.03
+# The floor (jaw tips at contact) in the arm's base frame before a floor calibration: the floor
+# touches' TCP at contact (-0.1046 m, Oct 30, calibrate_all) less JAW_TIP_OFFSET_M (6.3 mm).
+floor_z_m = -0.1109

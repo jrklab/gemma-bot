@@ -47,6 +47,16 @@ class Param:
 _ROBOT_CONFIG = tomllib.loads(ROBOT_FILE.read_text())
 
 
+def _robot_section(name: str) -> dict[str, float]:
+    """An optional section of this robot's config, its numbers ({} when it has none)."""
+    return {k: float(v) for k, v in _ROBOT_CONFIG.get(name, {}).items()}
+
+
+# Where this robot's arm lies when set down, placed by hand ([rest]: the self-calibration's
+# reference, measured in its calibration); {} for the built-in SO-101 rest (LeKiwi's).
+ROBOT_REST = _robot_section("rest")
+
+
 def _robot(key: str) -> float:
     """This robot's value at "section.name" in its config: no fallback, a missing one stops here."""
     section, name = key.split(".")
@@ -167,6 +177,9 @@ FOLD_CLEAR_M = Param(_robot("arm.fold_clear_m"), "ROBOT", "fold: jaw tips above 
 BASE_SPEED_MPS = Param(_robot("base.speed_mps"), "ROBOT", "base drive speed (the Pi's default 0.08, its limit auto_control.MAX_BASE_XY_SPEED 0.15): base moves were 43 s of a 191 s two-object task (Nov 11)")
 BASE_TURN_DPS = Param(_robot("base.turn_dps"), "ROBOT", "base turn speed, deg/s (the Pi's default 25, its limit MAX_BASE_THETA_SPEED 45)")
 FREE_SPEED_MPS = Param(_robot("arm.free_speed_mps"), "ROBOT", "straight-line speed in free air: the arm planner's top speed (arm.MAX_EE_SPEED); 0.04 until Nov 11, when arm moves were 64 s of a 191 s two-object task")
+BODY_FRONT_X_M = Param(_robot("body.front_x_m"), "ROBOT", "the arm planner's body keep-out: points past the elbow may not come back over the robot (x below this, arm base frame) lower than BODY_TOP_Z_M")
+BODY_TOP_Z_M = Param(_robot("body.top_z_m"), "ROBOT", "the body keep-out's top (arm base frame)")
+DEFAULT_FLOOR_Z_M = Param(_robot("body.floor_z_m"), "ROBOT", "the floor (jaw tips at contact, arm base frame) before a floor calibration: the arm's default; the brain takes the measured floor from calib.json (geometry.py)")
 NEAR_SPEED_MPS = Param(_robot("arm.near_speed_mps"), "ROBOT", "speed for the last centimetres to the floor: 0.01 until Nov 11 (a 3.7 cm descent to a grasp took 4.4 s); a slow descent also let the Pi's contact watch read the arm's drifting droop as a touch (Nov 11)")
 
 

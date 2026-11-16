@@ -8,6 +8,7 @@ members = [
     "gemma-bot-lekiwi",
     "gemma-bot-models",
     "gemma-bot-protocol",
+    "gemma-bot-so101-desk",
 ]
 
 [manifest.dependency-groups]
@@ -583,6 +584,17 @@ requires-dist = [{ name = "numpy" }]
 name = "gemma-bot-protocol"
 version = "0.1.0"
 source = { editable = "packages/protocol" }
+
+[[package]]
+name = "gemma-bot-so101-desk"
+version = "0.1.0"
+source = { editable = "embodiments/so101_desk" }
+dependencies = [
+    { name = "gemma-bot-lekiwi" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "gemma-bot-lekiwi", editable = "embodiments/lekiwi" }]
 
 [[package]]
 name = "gymnasium"

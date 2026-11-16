@@ -1,0 +1,60 @@
+# Copyright 2025 The HuggingFace Inc. team. All rights reserved.
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+"""The SO-101 desk arm's executor: LeKiwi's (gemma_bot.lekiwi.server: /v1, auto mode, the web
+page) on robot.SO101Desk, with no base and the wrist camera only. On this Mac:
+
+    uv run so101-desk-server --allow-uncalibrated      # http://127.0.0.1:8000, the brain's --robot
+"""
+
+import argparse
+
+from gemma_bot.lekiwi import server
+from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
+
+
+def _add_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--wrist-camera",
+        default="0",
+        help="the wrist camera: OpenCV's index or a device path (tools/find_cameras.py shows which is which; "
+        "on the owner's Mac, Nov 15, the wrist camera was 0 and the built-in camera 1)",
+    )
+
+
+def _make_robot(args: argparse.Namespace) -> SO101Desk:
+    from lerobot.cameras.opencv import OpenCVCameraConfig
+
+    cam = int(args.wrist_camera) if str(args.wrist_camera).isdigit() else args.wrist_camera
+    wrist = OpenCVCameraConfig(index_or_path=cam, fps=30, width=640, height=480, warmup_s=2,
+                               connect_retry_timeout_s=10, connect_retry_interval_s=2)
+    return SO101Desk(SO101DeskConfig(port=args.port_name, id=args.robot_id, cameras={"wrist": wrist}))
+
+
+SO101_DESK = server.Embodiment(
+    name="so101_desk",
+    camera_mounts={"wrist": "arm"},
+    has_base=False,
+    make_robot=_make_robot,
+    defaults={"robot_id": "so101_desk", "port_name": SO101DeskConfig.port},
+    add_args=_add_args,
+)
+
+
+def main(argv: list[str] | None = None) -> None:
+    server.main(argv, embodiment=SO101_DESK)
+
+
+if __name__ == "__main__":
+    main()

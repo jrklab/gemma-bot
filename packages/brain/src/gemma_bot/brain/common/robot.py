@@ -29,10 +29,12 @@ import json
 import logging
 import threading
 import time
+import tomllib
 import urllib.error
 import urllib.request
 
 from gemma_bot import protocol
+from gemma_bot.brain import paths
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +43,15 @@ logger = logging.getLogger(__name__)
 # gateway), the Pi's name on a shared Wi-Fi network.
 CANDIDATE_URLS = ("http://10.55.0.102:8000", "http://10.42.0.1:8000", "http://raspberrypi.local:8000")
 DEFAULT_URL = CANDIDATE_URLS[0]
+
+
+def configured_url() -> str | None:
+    """This robot's executor, if its config names it ([executor] url in configs/<robot>/robot.toml:
+    the desk arm's runs on this computer); else None, and find_url looks on LeKiwi's links."""
+    try:
+        return tomllib.loads((paths.DATA / "robot.toml").read_text()).get("executor", {}).get("url")
+    except OSError:
+        return None
 
 
 def find_url(candidates=CANDIDATE_URLS, timeout: float = 1.5) -> str:
@@ -83,7 +94,7 @@ class Robot:
         """url None: find the robot on whichever link is up (find_url). require_calibrated: enable()
         refuses an arm on a provisional calibration (its motors don't match the saved file: tasks
         would run on the wrong zeros); only the calibration itself turns it off."""
-        self.url = (url or find_url()).rstrip("/")
+        self.url = (url or configured_url() or find_url()).rstrip("/")
         # False: every base (wheel) command is refused here, before it reaches the robot, e.g.
         # while the robot is tethered to power and must not drive.
         self.base_enabled = base_enabled

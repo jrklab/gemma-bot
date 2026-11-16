@@ -66,11 +66,12 @@ from pathlib import Path
 
 import numpy as np
 
-from gemma_bot.brain import paths
+from gemma_bot.brain import params as prm, paths
 from gemma_bot.brain.common.arm import (
     BODY_FRONT_X_M,
     BODY_TOP_Z_M,
     DEFAULT_FLOOR_Z_M,
+    FLOOR_CLEARANCE_M,
     IK_ARM_JOINTS,
     NAMED_POSES,
     Arm,
@@ -104,7 +105,8 @@ KEEP_WHEN_CALIBRATED = ("arm_shoulder_pan",)
 # Where the SO-101 rests folded, placed by hand: the planner's rest pose, but with the elbow as
 # far folded as the arm lies when set down (Oct 30, this arm, read in its camera-checked
 # calibration: 94.4; the planner's commanded rest, 81.3, holds it 13 deg less folded).
-REST = {**NAMED_POSES["rest"], "arm_elbow_flex": 94.4, GRIPPER: 0.0}  # the gripper rests closed
+# A robot whose arm lies elsewhere has its own (configs/<robot>/robot.toml [rest], measured).
+REST = {**(prm.ROBOT_REST or {**NAMED_POSES["rest"], "arm_elbow_flex": 94.4}), GRIPPER: 0.0}  # the gripper rests closed
 # The gripper closes towards "-": on the SO-101 its motor's ticks fall as it closes (its degrees
 # count up from closed, joint_angles.py, with drive_mode 0).
 
@@ -194,6 +196,22 @@ def _sweep_clear(pose: dict[str, float], joint: str, end: float, floor_z: float)
     return lowest
 
 
+def _reach_clear(a: dict[str, float], b: dict[str, float], floor_z: float) -> bool:
+    """Can the arm go from pose a to b in joint space as Arm.check_clear allows: no point past the
+    elbow low over the body, none within FLOOR_CLEARANCE_M of the floor below where it starts? A
+    probe pose must be reached from rest (Nov 15, the desk arm: the elbow's upper-end pose was
+    clear itself, but the way there swung the jaws behind the base, below the table)."""
+    start_lo = float(arm_points(np.radians([a[j] for j in IK_ARM_JOINTS]))[:, 2].min())
+    for t in np.linspace(0.0, 1.0, 41):
+        pts = arm_points(np.radians([a[j] + (b[j] - a[j]) * t for j in IK_ARM_JOINTS]))
+        if np.any((pts[2:, 0] < BODY_FRONT_X_M) & (pts[2:, 2] < BODY_TOP_Z_M)):
+            return False
+        lo = float(pts[:, 2].min())
+        if lo < floor_z + FLOOR_CLEARANCE_M and lo < start_lo - 0.002:
+            return False
+    return True
+
+
 def in_line_wrist_flex() -> float:
     """The wrist flex (degrees, whole) that points the gripper along the forearm in the arm model."""
     def bend(w: float) -> float:
@@ -225,7 +243,8 @@ def probe_pose(joint: str, direction: int, floor_z: float = DEFAULT_FLOOR_Z_M) -
         rest = {**rest, "arm_wrist_flex": in_line_wrist_flex()}
         others.remove("arm_wrist_flex")
     clear = _sweep_clear(rest, joint, end, floor_z)
-    if clear is not None and clear >= SWEEP_CLEARANCE_M:
+    home = {j: REST[j] for j in IK_ARM_JOINTS}
+    if clear is not None and clear >= SWEEP_CLEARANCE_M and _reach_clear(home, rest, floor_z):
         return rest
     grid = {
         j: np.arange(
@@ -245,7 +264,7 @@ def probe_pose(joint: str, direction: int, floor_z: float = DEFAULT_FLOOR_Z_M) -
             for b in grid[others[1]]:
                 pose = {**rest, joint: start, others[0]: float(a), others[1]: float(b)}
                 clear = _sweep_clear(pose, joint, end, floor_z)
-                if clear is None or clear < SWEEP_CLEARANCE_M:
+                if clear is None or clear < SWEEP_CLEARANCE_M or not _reach_clear(home, pose, floor_z):
                     continue
                 dist = max(abs(pose[j] - rest[j]) for j in others)
                 if best is None or dist < best[0]:
@@ -273,7 +292,11 @@ def final_calibration(calib: dict[str, dict], ends: dict[str, dict[str, float]])
     for joint in ZERO_FROM_ENDS:
         if joint in ends:
             lo, hi = URDF_LIMITS_DEG[joint]
-            zeros[joint] = (lo + hi) / 2 - (ends[joint]["-"] + ends[joint]["+"]) / 2
+            e = ends[joint]
+            if "-" in e and "+" in e:
+                zeros[joint] = (lo + hi) / 2 - (e["-"] + e["+"]) / 2
+            else:  # one end only (the other can't be swept clear, a desk's table): it at the URDF's limit
+                zeros[joint] = lo - e["-"] if "-" in e else hi - e["+"]
     out = {}
     for joint, e in ends.items():
         c = out[joint] = dict(calib[joint])
@@ -289,9 +312,13 @@ def final_calibration(calib: dict[str, dict], ends: dict[str, dict[str, float]])
                 present_ticks(joint, calib[joint], e["+"] - PROBE_BACKOFF_DEG),
             )
         else:
+            # The ends less the back-off, within the URDF's limits: the motors' own position limits
+            # then refuse what the arm model doesn't cover, as joint_angles.limits clips commands
+            # (the owner, Nov 15). An end not probed: the URDF's limit.
+            lo, hi = URDF_LIMITS_DEG[joint]
             ticks = (
-                HOMING_TICK + (e["-"] + d + PROBE_BACKOFF_DEG) * TICKS_PER_DEG,
-                HOMING_TICK + (e["+"] + d - PROBE_BACKOFF_DEG) * TICKS_PER_DEG,
+                HOMING_TICK + (max(lo, e["-"] + d + PROBE_BACKOFF_DEG) if "-" in e else lo) * TICKS_PER_DEG,
+                HOMING_TICK + (min(hi, e["+"] + d - PROBE_BACKOFF_DEG) if "+" in e else hi) * TICKS_PER_DEG,
             )
         c["range_min"], c["range_max"] = round(ticks[0]), round(ticks[1])
         if not 0 <= c["range_min"] < c["range_max"] <= RESOLUTION - 1:
@@ -378,11 +405,27 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
         if closed is None:
             raise RobotError("probe the gripper first: the others are probed with it closed")
         robot.gripper(closed + GRIPPER_CLOSED_MARGIN_DEG, speed=MOVE_SPEED)
-    pose = None
+    pose = reached = None
     try:
         for d in (-1, +1):
-            pose = probe_pose(joint, d, arm.floor_z)
-            _move(arm, pose, f"to probe {joint}")
+            try:
+                pose = probe_pose(joint, d, arm.floor_z)
+            except PlanError as e:
+                if joint not in ZERO_FROM_ENDS:
+                    raise
+                # Its zero from the other end (final_calibration); a desk's table blocks the shoulder
+                # lift's forward sweep (Nov 15: the SO-101 on a desk, the table at its base).
+                print(f"  {joint} {'+' if d > 0 else '-'} end not probed: {e}")
+                continue
+            try:
+                _move(arm, pose, f"to probe {joint}")
+            except PlanError:
+                # From the other end's pose the direct move can cut low (Nov 15, the desk arm:
+                # from the elbow's lower-end pose to its upper-end one): via rest, which every
+                # probe pose is reached from.
+                _move(arm, REST, "via rest")
+                _move(arm, pose, f"to probe {joint}")
+            reached = pose
             start = _at(robot)[joint]
             travel = GRIPPER_TRAVEL_DEG if joint == GRIPPER else abs(sweep_end(joint, d) - start)
             torque = PROBE_TORQUE / 2 if joint == "arm_wrist_roll" else PROBE_TORQUE
@@ -415,8 +458,8 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
             _retrace(arm, joint, pose)
     finally:
         try:
-            if pose is not None:
-                _retrace(arm, joint, pose)
+            if reached is not None:
+                _retrace(arm, joint, reached)
             _move(arm, REST, "back to rest")
         except (RobotError, PlanError) as e:
             print(f"back to rest failed: {e} -- the arm is holding where it is")
@@ -442,16 +485,24 @@ def _to_rest_for_a_write(robot: Robot) -> None:
     _move(Arm(robot), rest_within_limits(robot), "to rest for the write")
 
 
+def _end(ends: dict[str, float], side: str) -> str:
+    return f"{ends[side]:7.1f}" if side in ends else "    n/a"  # not probed: its URDF limit
+
+
 def write(robot: Robot, dry_run: bool) -> None:
     state = _load()
     missing = [j for j in ORDER if j not in state.get("ends", {})]
     if missing:
         raise SystemExit(f"probe these first: {', '.join(missing)}")
+    # The ends were read in the provisional calibration (bootstrap): from it, not whatever the motors
+    # carry now (Nov 15: a second write, after the first had saved the final one, read the gripper's
+    # ends a whole range off and refused).
     cal = robot.calibration()["joints"]
+    cal = {j: {**c, **state.get("provisional", {}).get(j, {})} for j, c in cal.items()}
     new, zeros = final_calibration(cal, state["ends"])
     for j in ORDER:
         print(
-            f"  {j:18s} ends {state['ends'][j]['-']:7.1f} {state['ends'][j]['+']:7.1f}  zero {zeros.get(j, 0.0):+5.1f} deg"
+            f"  {j:18s} ends {_end(state['ends'][j], '-')} {_end(state['ends'][j], '+')}  zero {zeros.get(j, 0.0):+5.1f} deg"
             f"  -> offset {new[j]['homing_offset']}, range {new[j]['range_min']}..{new[j]['range_max']}"
         )
     if dry_run:
@@ -501,7 +552,7 @@ def restore(robot: Robot) -> None:
 
 
 def main() -> None:
-    global STATE
+    global STATE, PAST_URDF_DEG
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--state", type=Path, default=STATE, help="the probe and backup record (calibrate_all.py: its run's)")
     sub = ap.add_subparsers(dest="step", required=True)
@@ -509,6 +560,14 @@ def main() -> None:
     b.add_argument("joints", nargs="*", help="only these, e.g. elbow_flex (default: all)")
     p = sub.add_parser("probe")
     p.add_argument("joints", nargs="+", help="e.g. gripper wrist_roll (in ORDER)")
+    p.add_argument(
+        "--past-urdf",
+        type=float,
+        default=PAST_URDF_DEG,
+        help="how far past the URDF's limit a sweep goes (deg): more when a joint's end lies further, e.g. its "
+        "rest placed off LeKiwi's (Nov 15, the desk arm resting on the table: the wrist flex ran 20 deg past "
+        "without an end)",
+    )
     w = sub.add_parser("write")
     w.add_argument("--dry-run", action="store_true")
     c = sub.add_parser("correct")
@@ -523,6 +582,7 @@ def main() -> None:
         if args.step == "bootstrap":
             bootstrap(robot, [n if n.startswith("arm_") else f"arm_{n}" for n in args.joints] or None)
         elif args.step == "probe":
+            PAST_URDF_DEG = args.past_urdf
             for name in args.joints:
                 probe_joint(robot, name if name.startswith("arm_") else f"arm_{name}")
         elif args.step == "write":

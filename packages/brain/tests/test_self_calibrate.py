@@ -190,6 +190,32 @@ def test_a_new_arm_calibrates_itself(state):
     assert angles.limits(GRIPPER)[1] == pytest.approx(100.0 - sc.PROBE_BACKOFF_DEG, abs=0.5)
 
 
+def test_on_a_desk_the_shoulder_lifts_zero_comes_from_its_back_end(state, monkeypatch, capsys):
+    # Nov 15: the SO-101 on a desk, the table at its base: no pose sweeps the shoulder lift to its
+    # forward end clear of it. That end isn't probed; its zero puts the back end at the URDF's
+    # limit there, its range the URDF's on that side.
+    probe_pose = sc.probe_pose
+    monkeypatch.setattr(sc, "probe_pose", lambda j, d, floor_z=0.0: probe_pose(j, d, 0.0))
+    robot = NewArm()
+    sc.bootstrap(robot)
+    for j in sc.ORDER:
+        ends = sc.probe_joint(robot, j)
+        assert ("+" in ends) == (j != "arm_shoulder_lift"), (j, ends)
+    assert "arm_shoulder_lift + end not probed" in capsys.readouterr().out
+    sc.write(robot, dry_run=False)
+    assert robot.state == "calibrated"
+    read, j = robot.status()["joints"], "arm_shoulder_lift"
+    ulo, uhi = URDF_LIMITS_DEG[j]
+    lo, _ = ENDS[j]
+    assert abs((read[j] - robot.true[j]) - (ulo - lo)) < 0.5  # the back end now reads the URDF's limit
+    assert JointAngles(robot.calib, RES).limits(j)[1] == pytest.approx(uhi, abs=1.0)
+    # Written again (Nov 15: the motor limits clipped to the URDF): the same calibration, the ends
+    # read in the provisional one, not the one the first write saved.
+    first = {k: dict(v) for k, v in robot.calib.items()}
+    sc.write(robot, dry_run=False)
+    assert robot.calib == first
+
+
 def test_a_joint_short_of_the_urdf_is_probed_again_then_kept(state, monkeypatch, capsys):
     monkeypatch.setitem(ENDS, "arm_wrist_roll", (-150.0, 120.0))  # a cable stops it early
     robot = NewArm()

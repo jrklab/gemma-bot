@@ -31,6 +31,7 @@ import math
 
 import numpy as np
 
+from gemma_bot.brain import params as prm
 from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.models.joint_angles import JointAngles
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, MAX_JOINT_SPEED
@@ -55,6 +56,12 @@ NAMED_POSES: dict[str, dict[str, float]] = {
     },
     "ready": dict.fromkeys(IK_ARM_JOINTS, 0.0),
 }
+# The commanded rest holds the elbow this much less folded than where the arm lies when set down
+# (LeKiwi, Oct 30: lies at 94.4, held at 81.29), so it doesn't press into what it lies on.
+REST_HOLD_ELBOW_DEG = 94.4 - 81.29
+if prm.ROBOT_REST:  # a robot whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
+    NAMED_POSES["rest"] = {j: prm.ROBOT_REST[j] for j in IK_ARM_JOINTS}
+    NAMED_POSES["rest"]["arm_elbow_flex"] -= REST_HOLD_ELBOW_DEG
 
 # Waypoint spacing along a straight-line move. Joint-space interpolation between waypoints
 # 1 cm apart stays within ~2 mm of the line. With an orientation in the target, a 5-joint
@@ -78,8 +85,8 @@ FREE_JOINT_SPEED = 35.0
 # derived (Oct 31): consistent with the front camera at the base's front (8.5 cm out, calibrated)
 # and with floor touches at 18 cm reaching the floor; it doesn't know a raised part the folded
 # gripper rests on (~20 cm out, 2 cm up) or that the wrist-flex probe met (~15 cm, 5 cm up).
-BODY_FRONT_X_M = 0.10
-BODY_TOP_Z_M = 0.03
+BODY_FRONT_X_M = prm.BODY_FRONT_X_M.value  # this robot's (configs/<robot>/robot.toml [body])
+BODY_TOP_Z_M = prm.BODY_TOP_Z_M.value
 MAX_EE_SPEED = 0.08
 # Joint speed budget for planned paths, below the Pi's hard cap so a plan is never refused
 # for a rounding-level overshoot.
@@ -92,7 +99,7 @@ RESET_SAFE_Z_M = 0.10
 # (-0.1046 m, Oct 30, calibrate_all.py under the self-calibrated zeros) minus JAW_TIP_OFFSET_M
 # (6.3 mm, the URDF's jaws). It was -0.1065 (TCP -0.0968 under the hand calibration, 9.7 mm). The
 # brain takes the floor from data/ (brain/geometry.py); this is only the Arm's default.
-DEFAULT_FLOOR_Z_M = -0.1109
+DEFAULT_FLOOR_Z_M = prm.DEFAULT_FLOOR_Z_M.value  # this robot's (configs/<robot>/robot.toml [body])
 # Every point of the arm (joint frames, TCP, jaw tips) stays this far above the floor on a
 # free move; only grasp descents (which pass their own z_min) go closer.
 FLOOR_CLEARANCE_M = 0.02
