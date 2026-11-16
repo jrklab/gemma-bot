@@ -20,6 +20,7 @@ fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't 
 jaw_depth_m = 0.063
 empty_max_mm = 5.0
 close_speed_dps = 39.0
+jaw_colour = "red"         # LeKiwi's are blue
 
 [base]                     # unused: this robot has no base (its description says so); kept for params' keys
 speed_mps = 0.12

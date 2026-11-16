@@ -44,7 +44,8 @@ def test_without_a_passed_check_the_old_value_stands(tmp_path, monkeypatch):
 
 def test_every_robot_value_is_its_configs_and_the_config_has_no_unused_one():
     config = tomllib.loads(params.ROBOT_FILE.read_text())
-    keys = {f"{section}.{name}" for section, values in config.items() for name in values}
+    # Its numbers; a name (the jaws' colour, params.JAW_COLOUR) is read as it is.
+    keys = {f"{section}.{name}" for section, values in config.items() for name, v in values.items() if not isinstance(v, str)}
     robot = {n: p for n, p in params.ALL.items() if p.source == "ROBOT"}
     assert robot and len(keys) == len(robot)
     used = {p.value for p in robot.values()}

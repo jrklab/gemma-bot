@@ -111,12 +111,18 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
     }
 
 
-def jaw_geometry(jpeg: bytes, fixed: dict | None = None, band: float = 0.06) -> dict | None:
+# The jaws' colour as hue ranges (OpenCV's 0-180), saturated and not dark: LeKiwi's are blue, the
+# desk arm's red (red wraps round 0).
+JAW_HUES = {"blue": ((95, 135),), "red": ((0, 10), (170, 180))}
+
+
+def jaw_geometry(jpeg: bytes, fixed: dict | None = None, band: float = 0.06, colour: str = "blue") -> dict | None:
     """Where the gripper's jaws are in a wrist frame, as image fractions: for the fixed jaw
     (rigid with the camera, on the right) and the moving one (left), the tip row (top of its
     blob) and the inner edge column in a band of `band` of the height just below that tip; and
-    the opening between the inner edges. Jaws are saturated-blue blobs in the lower half that
-    reach the bottom edge (they enter from below; a blue brick lying apart from them doesn't).
+    the opening between the inner edges. Jaws are saturated blobs of `colour` (JAW_HUES) in the
+    lower half that reach the bottom edge (they enter from below; a brick of their colour lying
+    apart from them doesn't).
     `fixed` (calib.json "wrist_jaws": fixed_tip_v, fixed_inner_u) replaces the fixed jaw's
     measurement, since it can't move in the image, and keeps a blue brick touching it from
     shifting it. None if no fixed jaw; the moving jaw's keys are None when it isn't seen."""
@@ -125,7 +131,10 @@ def jaw_geometry(jpeg: bytes, fixed: dict | None = None, band: float = 0.06) -> 
         return None
     h, w = img.shape[:2]
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    blue = ((hsv[..., 0] > 95) & (hsv[..., 0] < 135) & (hsv[..., 1] > 120) & (hsv[..., 2] > 50)).astype(np.uint8)
+    hue = np.zeros(hsv.shape[:2], bool)
+    for lo, hi in JAW_HUES[colour]:
+        hue |= (hsv[..., 0] >= lo) & (hsv[..., 0] <= hi) if lo == 0 or hi == 180 else (hsv[..., 0] > lo) & (hsv[..., 0] < hi)
+    blue = (hue & (hsv[..., 1] > 120) & (hsv[..., 2] > 50)).astype(np.uint8)
     blue[: h // 2] = 0
     blue = cv2.morphologyEx(blue, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, labels, stats, cents = cv2.connectedComponentsWithStats(blue)

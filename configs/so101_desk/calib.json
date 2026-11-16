@@ -174,5 +174,123 @@
         "current": 0.3
       }
     }
+  },
+  "gripper_opening": {
+    "value": {
+      "curve": [
+        [
+          2.11,
+          0.0
+        ],
+        [
+          10.63,
+          15.8
+        ],
+        [
+          22.86,
+          31.8
+        ],
+        [
+          34.67,
+          47.8
+        ],
+        [
+          42.36,
+          61.9
+        ],
+        [
+          54.32,
+          81.1
+        ]
+      ]
+    },
+    "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its recorded closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
+    "method": "calibrate_all.py gripper step: closed at the pick's speed until the stall on nothing and a 2x4 brick (its short and long side, as a pick grasps it); other widths kept from before",
+    "date": "2026-11-05",
+    "points": [
+      {
+        "mm": 0.0,
+        "what": "nothing",
+        "deg": 2.46,
+        "stalled": false
+      },
+      {
+        "mm": 0.0,
+        "what": "nothing",
+        "deg": 1.76,
+        "stalled": false
+      },
+      {
+        "mm": 61.9,
+        "deg": 42.36,
+        "stalled": false,
+        "what": "camera"
+      },
+      {
+        "mm": 81.1,
+        "deg": 54.32,
+        "stalled": false,
+        "what": "camera"
+      },
+      {
+        "mm": 15.8,
+        "what": "2x4 brick, short side",
+        "measured_mm": 16.4,
+        "angle_left_deg": 0.0,
+        "deg": 10.63,
+        "stalled": true
+      },
+      {
+        "mm": 15.8,
+        "what": "2x4 brick, short side",
+        "measured_mm": 16.4,
+        "angle_left_deg": 0.0,
+        "deg": 10.63,
+        "stalled": true
+      },
+      {
+        "mm": 31.8,
+        "what": "2x4 brick, long side",
+        "measured_mm": 31.8,
+        "angle_left_deg": 0.0,
+        "deg": 23.12,
+        "stalled": true
+      },
+      {
+        "mm": 31.8,
+        "what": "2x4 brick, long side",
+        "measured_mm": 31.3,
+        "angle_left_deg": 0.0,
+        "deg": 22.59,
+        "stalled": true
+      },
+      {
+        "mm": 47.8,
+        "deg": 34.8,
+        "stalled": true,
+        "what": "the 2x6 brick across its long side (6 studs)"
+      },
+      {
+        "mm": 47.8,
+        "deg": 34.54,
+        "stalled": true,
+        "what": "the 2x6 brick across its long side (6 studs)"
+      }
+    ],
+    "provisional": "LeKiwi's curve, copied 2026-11-15: the same SO-101 gripper, zeroed at its closed end by the same self-calibration (closed on nothing: LeKiwi 2.1 deg, this arm 2.3); to check against this arm's closes on bricks of known width, then its own calibrate_gripper run"
+  },
+  "wrist_jaws": {
+    "value": {
+      "fixed_tip_v": 0.7,
+      "fixed_inner_u": 0.5563
+    },
+    "unit": "wrist image fraction (u right, v down)",
+    "meaning": "fixed jaw (right) in the wrist image: its tip row and its inner edge column just below the tip",
+    "method": "median of jaw_geometry over 10 saved wrist_look/wrist_pre_close frames",
+    "spread_mad": {
+      "fixed_tip_v": 0.001,
+      "fixed_inner_u": 0.0
+    },
+    "date": "2026-11-15"
   }
 }

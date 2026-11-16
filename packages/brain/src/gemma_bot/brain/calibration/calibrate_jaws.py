@@ -31,7 +31,7 @@ import json
 import statistics
 from pathlib import Path
 
-from gemma_bot.brain import paths
+from gemma_bot.brain import params as prm, paths
 from gemma_bot.brain.common.vision import jaw_geometry
 
 CALIB = paths.DATA / "calib.json"
@@ -43,9 +43,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--runs", default=str(paths.RUNS / "2026*"))
     ap.add_argument("--write", action="store_true")
+    # The desk arm (Nov 15) had no picks' frames yet: its hover looks show the jaws as clearly.
+    ap.add_argument("--tags", nargs="+", default=list(TAGS), help="frame tags to take (default: %(default)s)")
     args = ap.parse_args()
-    files = sorted(f for tag in TAGS for f in glob.glob(f"{args.runs}/*_{tag}*.jpg"))
-    found = [g for f in files if (g := jaw_geometry(Path(f).read_bytes()))]
+    files = sorted(f for tag in args.tags for f in glob.glob(f"{args.runs}/*_{tag}*.jpg"))
+    found = [g for f in files if (g := jaw_geometry(Path(f).read_bytes(), colour=prm.JAW_COLOUR))]
     if len(found) < 10:
         raise SystemExit(f"only {len(found)} frames with the jaws found in {len(files)}; need 10")
     value, spread = {}, {}
@@ -61,7 +63,7 @@ def main() -> None:
             "value": value,
             "unit": "wrist image fraction (u right, v down)",
             "meaning": "fixed jaw (right) in the wrist image: its tip row and its inner edge column just below the tip",
-            "method": f"median of jaw_geometry over {len(found)} saved {'/'.join(TAGS)} frames",
+            "method": f"median of jaw_geometry over {len(found)} saved {'/'.join(args.tags)} frames",
             "spread_mad": spread,
             "date": datetime.date.today().isoformat(),
         }

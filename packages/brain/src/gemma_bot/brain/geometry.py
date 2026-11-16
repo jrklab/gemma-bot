@@ -391,13 +391,21 @@ def modelled_grasp_target(geom: Geometry) -> tuple[np.ndarray, list[float]]:
     arm, its short side between the jaws from the TCP (the fixed jaw) forward; the box's right edge
     is that near side. On LeKiwi the taught brick lay so (y -18..19 mm, x 0..19 mm from the TCP,
     perspective included) and its target 1.6 mm ahead of the TCP, 2.8 mm right (Nov 15, its Oct 27
-    teach); the model's target falls within 0.012 of the image of it (~3 mm on the brick)."""
+    teach); the model's target falls within 0.012 of the image of it (~3 mm on the brick).
+    With the fixed jaw measured in the image (calibrate_jaws.py) the target goes GRASP_JAW_ROOM_M
+    inside it, the teach's room: the TCP itself lies on the desk arm's jaw edge (u 0.555 vs 0.556,
+    Nov 15), and there the fixed jaw came down on the brick."""
     h, top = prm.GRASP_LIFT_M.value, geom.floor_seen_z + prm.TAUGHT_OBJECT_HEIGHT_M.value
     x, y = geom.tcp_pose(h)[:2, 3]
     half, w = prm.TAUGHT_OBJECT_LENGTH_M.value / 2, prm.TAUGHT_OBJECT_WIDTH_M.value
-    target = geom.wrist_image([x, y, top], h)
+    target = np.asarray(geom.wrist_image([x, y, top], h), float)
+    if geom.fixed_jaw_u is not None:
+        edge = np.array([geom.fixed_jaw_u, target[1]])
+        du = 0.01  # convention: an image step small next to the view, over which its scale holds
+        m_per_u = geom.wrist_distance(edge, edge - [du, 0.0], h, prm.TAUGHT_OBJECT_HEIGHT_M.value) / du
+        target = edge - [prm.GRASP_JAW_ROOM_M.value / m_per_u, 0.0]
     corners = np.array([geom.wrist_image([x + dx, y + dy, top], h) for dx in (0.0, w) for dy in (-half, half)])
-    return np.asarray(target, float), [*corners.min(axis=0).tolist(), *corners.max(axis=0).tolist()]
+    return target, [*corners.min(axis=0).tolist(), *corners.max(axis=0).tolist()]
 
 
 def grasp_spot(geom: Geometry) -> np.ndarray:

@@ -17,6 +17,7 @@ fold_clear_m = 0.165       # jaw tips above the floor beyond which a fold can't 
 jaw_depth_m = 0.063        # from the jaw tips to the palm (SO-101 jaws)
 empty_max_mm = 5.0         # a close that stops wider holds something
 close_speed_dps = 39.0     # slow enough for the Pi's stall detection to stop on the object
+jaw_colour = "blue"        # the jaws' colour in the wrist camera (vision.jaw_geometry)
 
 [base]
 speed_mps = 0.12           # drive speed (the Pi's limit 0.15)

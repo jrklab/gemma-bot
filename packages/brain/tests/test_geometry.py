@@ -18,6 +18,7 @@ source, and the layers above the primitives hold none."""
 from pathlib import Path
 
 import numpy as np
+import pytest
 from helpers import (
     geom,
     jaw_geom,
@@ -143,3 +144,14 @@ def test_the_camera_model_puts_the_grasp_target_where_lekiwi_was_taught():
     assert np.abs(target - g.grasp_target).max() < 0.012
     mid = lambda b: np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])  # noqa: E731
     assert np.abs(mid(box) - mid(g.grasp_box)).max() < 0.02
+
+
+def test_the_modelled_target_leaves_the_teachs_room_at_the_fixed_jaw():
+    # Nov 15: the desk arm's modelled target lay on its fixed jaw's edge, and the jaw came down on
+    # the brick; with the jaw measured, the target sits the teach's room inside it.
+    from gemma_bot.brain.geometry import Geometry, modelled_grasp_target
+
+    g = Geometry.load()
+    g.grasp_target, _ = modelled_grasp_target(g)
+    g.grasp_target_height = prm.GRASP_LIFT_M.value
+    assert g.fixed_jaw_gap(prm.TAUGHT_OBJECT_HEIGHT_M.value) == pytest.approx(prm.GRASP_JAW_ROOM_M.value, abs=2e-4)

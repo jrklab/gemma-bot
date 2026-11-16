@@ -145,7 +145,7 @@ def wide_end(sk: Skills, robot, wide: float, start_deg: float) -> list[dict]:
         robot.gripper(deg)
         time.sleep(JAW_SETTLE_S)
         read = float(robot.status()["joints"]["arm_gripper"])
-        jaws = vision.jaw_geometry(robot.frame("wrist", after=time.time())[0], fixed)
+        jaws = vision.jaw_geometry(robot.frame("wrist", after=time.time())[0], fixed, colour=prm.JAW_COLOUR)
         mm = jaw_opening(sk.geom, jaws, sk.height())
         if mm is None or (points and 1000.0 * mm <= points[-1]["mm"]):
             print(f"    opened to {read:.1f} deg: {'the moving jaw out of view' if mm is None else 'no wider'}: the wide end")

@@ -80,7 +80,7 @@ def test_the_wide_end_is_measured_until_the_jaw_leaves_the_view(monkeypatch, tmp
 
     robot = R()
     # The jaw seen up to 70 deg, at 1.3 mm per degree; past it out of the view.
-    monkeypatch.setattr(cg.vision, "jaw_geometry", lambda jpeg, fixed: {"moving_inner_u": 0.2} if robot.deg <= 70 else None)
+    monkeypatch.setattr(cg.vision, "jaw_geometry", lambda jpeg, fixed, **kw: {"moving_inner_u": 0.2} if robot.deg <= 70 else None)
     monkeypatch.setattr(cg, "jaw_opening", lambda geom, jaws, h: None if jaws is None else 0.0013 * robot.deg)
     sk = type("S", (), {"geom": None, "height": lambda self: 0.095})()
     pts = cg.wide_end(sk, robot, wide=130.0, start_deg=43.0)
