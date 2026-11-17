@@ -4,14 +4,14 @@
       "wrist": {
         "K": [
           [
-            548.0573679912653,
+            547.5590674467197,
             0.0,
-            302.0594024054456
+            304.19822357664754
           ],
           [
             0.0,
-            547.1847495033037,
-            245.66555788383215
+            547.1420604051733,
+            244.96008602894364
           ],
           [
             0.0,
@@ -20,30 +20,30 @@
           ]
         ],
         "dist": [
-          -0.4263092234147814,
-          0.18259644872665887,
+          -0.4300711860321589,
+          0.18904860712245525,
           0.0,
           0.0,
           0.0
         ],
         "T_tcp_cam": [
           [
-            0.9903227749771828,
-            0.12541468046256474,
-            0.059430289297333995,
-            -0.020113540238829986
+            0.991169806690514,
+            0.12085474249525664,
+            0.05455772650591692,
+            -0.018791621980050636
           ],
           [
-            -0.13878186096085263,
-            0.8968612717196196,
-            0.4199755401897939,
-            -0.0633790528806222
+            -0.1325695591735674,
+            0.8945606432967896,
+            0.4268331845638995,
+            -0.06469736480347389
           ],
           [
-            -0.0006296266628758596,
-            -0.4241591885294239,
-            0.9055874261253444,
-            -0.09088251918679212
+            0.002779619688957076,
+            -0.43029685878569823,
+            0.902683159826052,
+            -0.09014724073883902
           ],
           [
             0.0,
@@ -54,26 +54,26 @@
         ]
       },
       "joint_offsets_deg": {},
-      "floor_z": -0.002981662217202897,
+      "floor_z": -0.002120715491251421,
       "floor_board_thickness_m": 0.00125
     },
     "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
     "method": "solve_cameras.py on capture_cameras.py scenes: calibrateCamera, radial k1 k2 only (the front lens with the base sweep and the side board close-up); Park-Martin hand-eye refined with every corner's reprojection over all scenes, each with its own board poses; the front camera through each scene's wrist board, averaged",
     "date": "2026-11-16",
     "log": [
-      "runs/20261116T215741-scene",
-      "runs/20261116T215852-scene"
+      "runs/20261116T222652-scene",
+      "runs/20261116T222725-scene"
     ],
     "rms_px": {
-      "wrist_lens": 0.42899243659157993,
+      "wrist_lens": 0.41064147370243936,
       "front_lens": null,
-      "wrist_scene": 1.2092923868272756
+      "wrist_scene": 1.8585076106614882
     },
     "offset_spread_deg": null,
     "offsets_to_apply_deg": {}
   },
   "floor_tcp_z_m": {
-    "value": 0.0003,
+    "value": -0.0009,
     "unit": "m",
     "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
     "method": "calibrate_all.py: touches on the floor (and on the floor board less its 1.25 mm)",
@@ -82,19 +82,22 @@
       {
         "x": 0.16,
         "floor_tcp_z": 0.001,
-        "free_air_sag_mm": 1.0,
+        "free_air_sag_mm": 0.8,
+        "coarse_contact_z": -0.0021,
         "on": "board"
       },
       {
         "x": 0.2,
-        "floor_tcp_z": 0.0001,
-        "free_air_sag_mm": 1.9,
+        "floor_tcp_z": 0.0004,
+        "free_air_sag_mm": 1.3,
+        "coarse_contact_z": -0.0021,
         "on": "board"
       },
       {
         "x": 0.24,
-        "floor_tcp_z": 0.0034,
-        "free_air_sag_mm": 3.5,
+        "floor_tcp_z": -0.0004,
+        "free_air_sag_mm": 2.2,
+        "coarse_contact_z": -0.0021,
         "on": "board"
       }
     ],
@@ -104,34 +107,34 @@
         {
           "x": 0.16,
           "touched_mm": -5.3,
-          "camera_mm": -1.0,
-          "diff_mm": -4.3
+          "camera_mm": -1.2,
+          "diff_mm": -4.1
         },
         {
           "x": 0.2,
-          "touched_mm": -6.2,
-          "camera_mm": -1.3,
-          "diff_mm": -4.9
+          "touched_mm": -5.9,
+          "camera_mm": -1.4,
+          "diff_mm": -4.5
         },
         {
           "x": 0.24,
-          "touched_mm": -2.9,
-          "camera_mm": -1.7,
-          "diff_mm": -1.2
+          "touched_mm": -6.7,
+          "camera_mm": -1.5,
+          "diff_mm": -5.2
         }
       ],
-      "worst_mm": 4.9,
+      "worst_mm": 5.2,
       "band_mm": 3.0,
       "pass": false
     }
   },
   "joint_stall_thresholds": {
     "value": {
-      "arm_shoulder_pan": 0.221,
-      "arm_shoulder_lift": 0.288,
-      "arm_elbow_flex": 0.37,
-      "arm_wrist_flex": 0.173,
-      "arm_wrist_roll": 0.13
+      "arm_shoulder_pan": 0.179,
+      "arm_shoulder_lift": 0.197,
+      "arm_elbow_flex": 0.3,
+      "arm_wrist_flex": 0.182,
+      "arm_wrist_roll": 0.11
     },
     "enabled": false,
     "meaning": "per arm joint, the load (fraction of the motor's full scale) above which a (nearly) still joint counts as stalled, proposed for gemma_bot.models.so101.STALL_LOAD_THRESHOLDS; not applied",
@@ -139,38 +142,38 @@
     "date": "2026-11-16",
     "loads": {
       "arm_shoulder_pan": {
-        "n": 3245,
-        "load_p": 112,
-        "load_max": 184,
-        "proposed": 0.221,
+        "n": 849,
+        "load_p": 119,
+        "load_max": 124,
+        "proposed": 0.179,
         "current": 0.3
       },
       "arm_shoulder_lift": {
-        "n": 3414,
-        "load_p": 140,
-        "load_max": 240,
-        "proposed": 0.288,
+        "n": 865,
+        "load_p": 129,
+        "load_max": 164,
+        "proposed": 0.197,
         "current": 0.5
       },
       "arm_elbow_flex": {
-        "n": 3381,
-        "load_p": 204,
-        "load_max": 308,
-        "proposed": 0.37,
+        "n": 858,
+        "load_p": 178,
+        "load_max": 250,
+        "proposed": 0.3,
         "current": 0.5
       },
       "arm_wrist_flex": {
-        "n": 3053,
-        "load_p": 99,
-        "load_max": 144,
-        "proposed": 0.173,
+        "n": 778,
+        "load_p": 106,
+        "load_max": 152,
+        "proposed": 0.182,
         "current": 0.5
       },
       "arm_wrist_roll": {
-        "n": 3177,
-        "load_p": 52,
-        "load_max": 108,
-        "proposed": 0.13,
+        "n": 778,
+        "load_p": 72,
+        "load_max": 92,
+        "proposed": 0.11,
         "current": 0.3
       }
     }
