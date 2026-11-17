@@ -1084,3 +1084,17 @@ def test_the_desk_arm_lands_with_room_at_the_fixed_jaw_along_the_jaws():
     assert abs(sent[1][0] * 0.6 + sent[1][1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # across the heading
     sk.grasp_open_mm = 20.0
     assert actions.room_at_the_fixed_jaw(sk).ok and np.hypot(*sent[2][:2]) == pytest.approx(0.0025)  # half the spare
+
+
+def test_the_desk_arms_put_down_goes_freely_most_of_the_way_first(monkeypatch):
+    # Nov 17: straight from the hover the contact watch fired ~5 cm up and the brick fell on its side.
+    sk = _chain_sk([], held=False)  # let go once the jaws open
+    sk.robot = type("R", (), {"description": type("D", (), {"base": None})()})()
+    sk.held_below = None
+    moves = []
+    sk.move = lambda part, **k: (moves.append((k.get("height"), bool(k.get("until_contact")))), Result(True))[1]
+    monkeypatch.setattr(actions, "hover_at", lambda sk, h: Result(True))
+    assert actions.put_down(sk).ok
+    let_go = prm.GRASP_LIFT_M.value + prm.PLACE_CLEARANCE_M.value
+    assert moves[0] == (pytest.approx(let_go + prm.PUT_DOWN_FREE_M.value), False)
+    assert moves[1] == (pytest.approx(let_go), True)

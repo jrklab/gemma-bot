@@ -881,8 +881,11 @@ def put_down(sk: Skills) -> Result:
     release, back up to the hover height. Not land(): that is for empty jaws, and a ball held
     2.6 cm below the tips met the floor first and was refused as "something" (Nov 15, run
     20261115T135116). A contact on the way is the held object on the floor: it lets go there."""
-    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M),
-                 lambda: sk.move("arm", height=hang(sk) + prm.PLACE_CLEARANCE_M.value, until_contact=True),
+    let_go = hang(sk) + prm.PLACE_CLEARANCE_M.value
+    free = [] if body.has_base(getattr(sk, "robot", None)) else [  # the desk arm (PUT_DOWN_FREE_M)
+        lambda: sk.move("arm", height=let_go + prm.PUT_DOWN_FREE_M.value)]
+    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M), *free,
+                 lambda: sk.move("arm", height=let_go, until_contact=True),
                  lambda: release(sk), lambda: hover_at(sk, prm.HOVER_HEIGHT_M)):
         r = step()
         if not r.ok:
