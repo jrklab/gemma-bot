@@ -1,0 +1,82 @@
+This file guides AI agents working in this repository.
+
+## Project
+
+gemma-bot runs a Gemma-driven "brain" on the Mac against one robot executor per embodiment. They
+talk over an HTTP protocol (`/v1`, `/v1/describe`) even when both run on the same computer.
+
+- **LeKiwi:** a mobile base with an SO-101 arm. Its executor runs on its Raspberry Pi.
+- **The desk SO-101:** a fixed arm with a wrist camera only, USB to the Mac (phase 3).
+
+The design doc has the phases and decisions; the git history has the rest.
+
+## Setup and checks
+
+```bash
+uv sync --all-packages                    # one environment: brain, executors, protocol, models
+uv run pytest -q -p no:cacheprovider      # all tests (~2.5 min); testpaths in pyproject.toml
+uv run ruff check packages embodiments    # lint
+pre-commit run --all-files                # ruff, typos, gitleaks, file checks (also on commit)
+```
+
+- **Don't run `ruff format`** on files that aren't already formatted (the owner's rule).
+- **Pre-commit may stop a commit:** the end-of-file hook can fix a file and stop the commit.
+  Re-add and commit again as a **new** commit. Don't `--amend` blindly: that rewrites the
+  previous commit.
+
+## Layout
+
+- `packages/protocol`: `gemma_bot.protocol`, the `/v1` paths and the robot `Description`.
+- `packages/models`: SO-101 kinematics (`so101_kinematics`), `joint_angles`, the arm's
+  constants.
+- `packages/brain`: `gemma_bot.brain`. The layers:
+  - `primitives.py`: the `Skills` moves, servo and find;
+  - `actions.py`: actions;
+  - `chains.py`: what the planner's verbs (pick, place) expand to;
+  - `params.py`: every number, each with its source;
+  - `geometry.py`: the camera and arm model;
+  - `calibration/`: the calibration tools;
+  - `run_skills.py` (`run-skills`), `plan_brain.py`, `voice_brain.py`.
+- `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's executor (`lekiwi-server`, on the Pi).
+  `server.py` takes an `Embodiment` record; `auto_control.py` validates and runs commands.
+- `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm. It's LeKiwi's executor on
+  LeKiwi's arm without the base (`so101-desk-server`). `NOTES.md` there is the desk arm's
+  working log (results, decisions, open issues); read it first for desk work.
+- `configs/<robot>/`: per-robot values. `robot.toml` holds hand-set values with their reasons;
+  `calib.json` and `floor_touches.json` hold measured ones. The robot is selected by
+  `GEMMA_BOT_ROBOT` (default `lekiwi`; the desk arm is `so101_desk`), through
+  `gemma_bot.brain.paths`.
+- `runs/`: every robot run's log (`log.jsonl`) and its frames. Not in git.
+- LeRobot is pinned to the fork's branch `lerobot-gemma-bot` (`pyproject.toml`). LeRobot
+  changes go there, not here.
+
+## Running on the robots
+
+- **The desk arm's executor** must run in the owner's Terminal, because macOS camera access
+  is Terminal-only: `uv run so101-desk-server --allow-uncalibrated`. Brain tools then use
+  `GEMMA_BOT_ROBOT=so101_desk`, e.g. `GEMMA_BOT_ROBOT=so101_desk uv run run-skills reach "light green block"`.
+  - If the wrist camera stalls (fresh frames give HTTP 504 while old frames still come
+    back), only a restart of that executor brings it back.
+- **LeKiwi's executor** runs on the Pi as a systemd service. Reach it with `ssh lekiwi`
+  (cable) or `ssh lekiwi-hub`.
+- **Vision models:** llama.cpp servers on the Mac, the main model at :8081 and the fast one
+  at :8082.
+- **Confirm with the owner** before any new kind of robot motion, before restarting services,
+  and before changing network config. Commit and push only when asked.
+- **Robot scripts are not tests:** never name them `*_test.py`, or pytest runs them on the
+  robot.
+
+## Conventions
+
+- **Numbers live in `params.py`,** each `Param` with its source (`SPEC`, `RULE`, `DEMO`,
+  `CALIB`, `ROBOT`) and the data behind it. `test_brain_code_holds_no_stray_numbers` fails
+  on a bare number in the skill layers; a convention needs a `# convention` comment.
+- **Robot differences go through the description,** not robot names. Skills ask
+  `gemma_bot.brain.body` what the robot has (`has_base`, `has_camera`); per-robot values go
+  in `configs/<robot>/robot.toml`.
+- **Prefer measured over hand-crafted.** The owner prefers values from data, and removing
+  hand-crafted rules unless a pick-and-place run shows they're needed (the desk arm's
+  ablation, Nov 16, is the model). Measurements are there to verify things, not to tune
+  constants; change one thing per robot test.
+- **Comments and commit messages** say what changed and why, with the measured numbers and
+  run ids.
