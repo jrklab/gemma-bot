@@ -1087,3 +1087,30 @@ def test_the_landing_allows_for_the_play_settling_on_the_way_down():
     at["lag"] = np.array([-0.007, -0.002, 0.0])  # after the low centring's sideways moves
     assert actions.land(sk, "block").ok
     assert sent[0][0] == pytest.approx(-0.004) and sent[0][1] == pytest.approx(-0.002)
+
+
+def test_the_desk_arm_opens_wide_and_lands_by_touching_the_table():
+    # The owner, Nov 16: the hover's wide opening before the close, and the jaws ~5 mm lower than
+    # the table model put them: the landing reaches past it, the contact stop finding the table.
+    desk = type("R", (), {"description": type("D", (), {"base": None})()})()
+    sk = _height_sk({"block": 0.0114})
+    sk.robot, sk.frame = desk, lambda *a, **k: None
+    sk.height, sk.final_look_height = (lambda: 0.031), (lambda obj: 0.031)
+    sk.tcp = sk.cmd_tcp = lambda: np.array([0.2, 0.0, 0.03])
+    goals = []
+    sk.move = lambda part, **k: (goals.append(k.get("height")), Result(True, data={"contact": False}))[1]
+    assert actions.land(sk, "block").ok
+    assert goals[-1] == pytest.approx(prm.GRASP_LIFT_M.value - prm.LAND_SEARCH_M.value)
+
+
+def test_the_desk_arm_lands_with_the_object_in_the_middle_of_the_open_jaws():
+    # The owner, Nov 16: the fixed jaw kept landing on the brick's edge; the gripper steps back
+    # towards the arm by half the opening's spare, along its heading.
+    sk = _height_sk({"block": 0.0114})
+    sk.grasp_open_mm, sk.grasp_width = 44.5, 0.015
+    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(0.01475)
+    sent = []
+    sk.cmd_tcp = sk.tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
+    sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]
+    assert actions.allow_for_the_play(sk, room=0.01).ok
+    assert sent[0][0] == pytest.approx(-0.006) and sent[0][1] == pytest.approx(-0.008)

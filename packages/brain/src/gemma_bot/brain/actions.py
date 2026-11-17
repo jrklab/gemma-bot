@@ -135,7 +135,7 @@ def land(sk: Skills, obj: str | None = None) -> Result:
     # The desk arm only for now (the owner, Nov 16): LeKiwi's arm has the same play, but its picks
     # (5/5, Nov 15) are rerun with these first.
     if not body.has_base(getattr(sk, "robot", None)):
-        r = allow_for_the_play(sk)
+        r = allow_for_the_play(sk, room=room_at_the_fixed_jaw(sk))
         if not r.ok:
             return r
         # The play settles in a short free descent, still over the object's top, before the contact
@@ -168,7 +168,11 @@ def land(sk: Skills, obj: str | None = None) -> Result:
             sk.ev("land_contact", above_floor_m=round(above, 4), detector=r.data.get("detector"))
             return Result(False, f"met something {above:.3f} m above the floor, over the planned close", r.data)
         return r
-    r = sk.move("arm", height=prm.GRASP_LIFT_M.value, until_contact=True)
+    # The desk arm touches the floor and backs up (below): the table model left its jaw tips ~5 mm
+    # higher than meant, closing on the brick's top half (the owner, Nov 16); LeKiwi's floor holds.
+    touch = not body.has_base(getattr(sk, "robot", None))
+    goal = prm.GRASP_LIFT_M.value - prm.LAND_SEARCH_M.value if touch else prm.GRASP_LIFT_M.value
+    r = sk.move("arm", height=goal, until_contact=True)
     if not r.ok or not r.data.get("contact"):
         return r
     above = r.data["contact_z"] - r.data["floor"]
@@ -191,7 +195,19 @@ def down_to_look(sk: Skills, obj: str) -> Result:
     return r
 
 
-def allow_for_the_play(sk: Skills) -> Result:
+def room_at_the_fixed_jaw(sk: Skills) -> float:
+    """How far (m) to bring the gripper back towards the arm before landing so the object lies in
+    the middle of the open jaws rather than by the fixed jaw, as the teach has it: half what the
+    opening leaves beside it (open_to_fit's opening less its measured width). The desk arm's jaws
+    open wide (the owner, Nov 16: even so the fixed jaw, which doesn't move, came down on the
+    brick's edge; the moving jaw pushes it across as they close). 0 unmeasured."""
+    open_mm, width = getattr(sk, "grasp_open_mm", None), getattr(sk, "grasp_width", None)
+    if open_mm is None or width is None:
+        return 0.0
+    return max(0.0, (open_mm / MM_PER_M - width) / 2)
+
+
+def allow_for_the_play(sk: Skills, room: float = 0.0) -> Result:
     """Before the landing: the command shifted so that, once the play has settled in the descent,
     the gripper is where the encoders had it at the last look. The arm's shortfall from its command
     depends on how it got there: straight down it settles to the same few mm (Skills.descent_lag,
@@ -200,10 +216,13 @@ def allow_for_the_play(sk: Skills) -> Result:
     the brick in the desk arm's picks, its successes too (Nov 16 descent probes, runs 20261116T075632,
     T075812; picks T205534, T205718). Any shortfall the shift's own move leaves settles the same way."""
     settled = getattr(sk, "descent_lag", None)
-    if settled is None:
-        return Result(True)
-    shift = (sk.tcp()[:2] - sk.cmd_tcp()[:2]) - settled
-    sk.ev("allow_for_the_play", shift=[round(float(v), 4) for v in shift], settled=[round(float(v), 4) for v in settled])
+    shift = np.zeros(2) if settled is None else (sk.tcp()[:2] - sk.cmd_tcp()[:2]) - settled
+    # room: back towards the arm (the fixed jaw is on the arm's side of the object, the teach's brick
+    # reaching forward from it), along the gripper's heading.
+    at = sk.cmd_tcp()[:2]
+    shift = shift - room * at / np.linalg.norm(at)
+    sk.ev("allow_for_the_play", shift=[round(float(v), 4) for v in shift], room=round(room, 4),
+          settled=None if settled is None else [round(float(v), 4) for v in settled])
     if np.linalg.norm(shift) <= prm.SERVO_TOL_M.value:
         return Result(True)
     return sk.move("arm", delta=(float(shift[0]), float(shift[1]), 0.0))
@@ -251,6 +270,10 @@ def open_to_fit(sk: Skills, obj: str) -> Result:
     mm = MM_PER_M * (w["extent_m"] + sk.geom.fixed_jaw_gap(top) + room)
     if round_:
         mm = min(mm, max(sk.geom.gripper_max_mm(), MM_PER_M * w["extent_m"]))
+    if not body.has_base(getattr(sk, "robot", None)):
+        # The desk arm: the hover's wide opening (the owner, Nov 16: the fixed jaw kept meeting the
+        # brick; the fixed jaw stays where it is, the room goes to the moving jaw's side).
+        mm = max(mm, prm.OPEN_WIDTH.value)
     sk.ev("grasp_width", obj=obj, measured=True, extent_mm=round(MM_PER_M * w["extent_m"], 1),
           short_mm=round(MM_PER_M * w["short_m"], 1), open_mm=round(mm, 1))
     if mm > sk.geom.gripper_max_mm():
