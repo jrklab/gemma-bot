@@ -182,11 +182,15 @@
     "value": {
       "curve": [
         [
-          2.11,
+          1.8,
           0.0
         ],
         [
-          10.63,
+          7.5,
+          11.4
+        ],
+        [
+          10.3,
           15.8
         ],
         [
@@ -208,8 +212,8 @@
       ]
     },
     "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its recorded closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
-    "method": "calibrate_all.py gripper step: closed at the pick's speed until the stall on nothing and a 2x4 brick (its short and long side, as a pick grasps it); other widths kept from before",
-    "date": "2026-11-05",
+    "method": "the desk arm's own closes up to 15.8 mm (median gripper angle where the jaws stopped, Nov 16-17 picks: on nothing 1.80 deg, 6 closes; a 2x4 brick on its side, 11.4 mm thick, 7.50 deg, 5 closes, 7.4-7.6; upright, its 15.8 mm short side, 10.30 deg, 92 closes, 10.1-10.6); wider, LeKiwi's calibrate_gripper points (no desk data yet). It replaced LeKiwi's whole curve, copied Nov 15, which read this arm's jaws 1-1.4 mm narrow and made the close's miss check reject a real hold on a brick on its side.",
+    "date": "2026-11-17",
     "points": [
       {
         "mm": 0.0,
@@ -279,8 +283,7 @@
         "stalled": true,
         "what": "the 2x6 brick across its long side (6 studs)"
       }
-    ],
-    "provisional": "LeKiwi's curve, copied 2026-11-15: the same SO-101 gripper, zeroed at its closed end by the same self-calibration (closed on nothing: LeKiwi 2.1 deg, this arm 2.3); to check against this arm's closes on bricks of known width, then its own calibrate_gripper run"
+    ]
   },
   "wrist_jaws": {
     "value": {
