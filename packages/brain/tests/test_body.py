@@ -155,7 +155,7 @@ class PanSkills:
 
 
 def test_from_the_hover_the_arm_pans_nearest_first_until_it_sees_the_object(monkeypatch):
-    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det: True)
+    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det, height=None: True)
     sk = PanSkills(found_at=0.0)
     assert actions.look_from_hover(sk, "red brick").ok and sk.moves == []  # in view: no move
     every = PanSkills(found_at=1000.0)
@@ -194,8 +194,25 @@ def test_a_servo_move_turns_with_the_arm_heading():
 def test_a_sighting_the_arm_cant_hover_over_isnt_taken(monkeypatch):
     # Nov 16: the floor mat past the table's edge, taken for the brick; the search goes on.
     seen = []
-    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det: (seen.append(sk.at), sk.at < 0)[1])
+    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det, height=None: (seen.append(sk.at), sk.at < 0)[1])
     sk = PanSkills(found_at=None)
     sk.find = lambda obj, cam, **kw: Detection(box=[0.4, 0.4, 0.6, 0.6])  # something at every heading
     r = actions.look_from_hover(sk, "light green block")
     assert r.ok and r.data["pan_deg"] < 0 and seen[:2] == [0.0, seen[1]] and seen[1] > 0
+
+
+def test_without_a_base_the_place_in_goes_by_the_arm_at_the_release_height(monkeypatch):
+    from gemma_bot.brain import chains
+
+    calls = []
+    for name in ("hover_at", "look_from_hover", "over_container_by_arm", "release", "check_in_by_wrist"):
+        monkeypatch.setattr(chains.actions, name, lambda *a, _n=name, **k: (calls.append((_n, k.get("height"))), actions.Result(True))[1])
+    monkeypatch.setattr(chains.actions, "place_height", lambda sk, target, which: 0.081 if which == "release" else 0.1)
+    sk = _skills(Robot(described(base=None)))
+    sk.held, sk.heights = (lambda: True), {}
+    r = chains.place_in(sk, "light green block", "paper bowl")
+    assert not r.ok and r.data["failed"] == "height" and calls == []  # its height must be known
+    sk.heights = {"paper bowl": 0.062}
+    assert chains.place_in(sk, "light green block", "paper bowl").ok
+    assert [c[0] for c in calls] == ["hover_at", "look_from_hover", "over_container_by_arm", "release", "check_in_by_wrist"]
+    assert ("look_from_hover", 0.081) in calls  # searched at the release height, over the rim

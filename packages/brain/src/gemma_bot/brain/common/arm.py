@@ -27,6 +27,7 @@ TCP's local +Z is the gripper's approach direction.
 
 from __future__ import annotations
 
+import logging
 import math
 
 import numpy as np
@@ -35,6 +36,11 @@ from gemma_bot.brain import params as prm
 from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.models.joint_angles import JointAngles
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, MAX_JOINT_SPEED
+
+logger = logging.getLogger(__name__)
+# The executor's refusal of a trajectory whose first segment is too fast from its own targets
+# (gemma_bot.lekiwi.auto_control._check_trajectory).
+NOT_FROM_HERE = "does the first waypoint start near the current pose"
 
 IK_ARM_JOINTS = [f"arm_{name}" for name in kin.JOINT_NAMES]
 GRIPPER = "arm_gripper"
@@ -347,7 +353,19 @@ class Arm:
             # A turn in place (e.g. a wrist roll): one smoothstepped joint move to where the
             # stepped plan ends, rather than linear segments that start and stop at full speed.
             return self.robot.joints(wps[-1], speed=FREE_JOINT_SPEED, z_min=z_min)
-        return self.robot.trajectory(wps, durs, z_min=z_min)
+        try:
+            return self.robot.trajectory(wps, durs, z_min=z_min)
+        except Exception as e:  # the robot client's RobotError (common/robot.py imports this module)
+            if NOT_FROM_HERE not in str(e):
+                raise
+            # The executor's targets weren't the ones this plan started from (the desk arm, Nov
+            # 16-17: three runs' first move refused, "needs 63/121 deg/s"; not reproduced). Once
+            # more from its targets as they are now, both logged to find the joint.
+            again = self.targets()
+            logger.warning("trajectory refused as not starting at the arm (%s); planned from %s, the "
+                           "executor now has %s: planning again", e, start, again)
+            wps, durs = plan_ee_line(self.calib, again, xyz, pitch_deg, roll_deg, speed, z_min)
+            return self.robot.trajectory(wps, durs, z_min=z_min)
 
     def move_direct(self, xyz, pitch_deg: float, roll_deg: float = 0.0, speed: float = FREE_JOINT_SPEED) -> dict:
         """Go to a TCP pose with one joint-space move from wherever the arm is (e.g. straight

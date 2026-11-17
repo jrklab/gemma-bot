@@ -77,6 +77,8 @@ def place_in(sk: Skills, obj: str, container: str, drive: bool = True) -> Result
     to the demo's release height, then opened. A held object that hides the container from the
     wrist camera (actions.held_blocks_view: a tennis ball) is placed by the front camera instead:
     the approach stops short of the container, the arm rises over it, the base drives in."""
+    if not body.has_base(getattr(sk, "robot", None)):
+        return place_in_by_arm(sk, obj, container)
     if drive and marker_ids(container):
         r = place_in_marked(sk, obj, container)
         if not r.data.get("no_marker"):
@@ -95,6 +97,23 @@ def place_in(sk: Skills, obj: str, container: str, drive: bool = True) -> Result
         ("up", lambda: actions.hover_at(sk, actions.place_height(sk, container, "hover"))),
         ("check", lambda: actions.check_in(sk, obj, container)),
     ]
+    return run(steps)
+
+
+def place_in_by_arm(sk: Skills, obj: str, container: str) -> Result:
+    """Without a base (the desk arm): held at the release height (the held object's bottom
+    PLACE_CLEARANCE_M over the container's rim, its height known), found from there as a pick finds
+    its object, the gripper brought over its opening by the arm, let go, checked by the wrist
+    camera. All at the release height: the arm reaches no higher pointing down, and searching
+    lower would sweep the held object through the rim."""
+    up = lambda: actions.place_height(sk, container, "release")  # noqa: E731
+    steps = [("holding", lambda: Result(sk.held(), "" if sk.held() else f"not holding the {obj}")),
+             ("height", lambda: Result(container in sk.heights, "" if container in sk.heights else f"the {container}'s height isn't known")),
+             ("carry", lambda: actions.hover_at(sk, up())),
+             ("find", lambda: actions.look_from_hover(sk, container, height=up())),
+             ("over", lambda: actions.over_container_by_arm(sk, container)),
+             ("release", lambda: actions.release(sk)),
+             ("check", lambda: actions.check_in_by_wrist(sk, obj, container))]
     return run(steps)
 
 

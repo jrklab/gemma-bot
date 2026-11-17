@@ -518,7 +518,7 @@ def hover(sk: Skills) -> Result:
     return sk.grip("open") if r.ok else r
 
 
-def look_from_hover(sk: Skills, obj: str) -> Result:
+def look_from_hover(sk: Skills, obj: str, height: float | None = None) -> Result:
     """Without a base (the desk arm): the wrist camera's look for `obj` from the hover; if it isn't
     in view, the arm pans the hover round the shoulder, nearest headings first, either side in turn,
     in steps of the view's width less LOOK_OVERLAP, as far as the pan reaches. At the 7 cm hover the
@@ -527,7 +527,8 @@ def look_from_hover(sk: Skills, obj: str) -> Result:
     green letters past the table's edge at +80 deg were taken for the light green block, the brick
     lying 33 deg right; the reach then asked past the wrist's limit."""
     r_m = prm.REACH_POINT_X_M.value
-    width = 2 * view_half_width(sk.geom, prm.HOVER_HEIGHT_M.value, sk.object_height(obj))
+    hover = prm.HOVER_HEIGHT_M.value if height is None else height  # higher with a held object over a container
+    width = 2 * view_half_width(sk.geom, hover, sk.object_height(obj))
     step = np.degrees((1 - prm.LOOK_OVERLAP.value) * width / r_m)
     lo, hi = sk.arm.calib.limits("arm_shoulder_pan")
     at = 0.0
@@ -540,19 +541,19 @@ def look_from_hover(sk: Skills, obj: str) -> Result:
         ok = True
         for b in np.linspace(at, a, int(np.ceil(abs(a - at) / step)) + 1)[1:]:
             rad = np.radians(b)
-            if not sk.move("arm", xy=(r_m * np.cos(rad), r_m * np.sin(rad)), height=prm.HOVER_HEIGHT_M.value).ok:
+            if not sk.move("arm", xy=(r_m * np.cos(rad), r_m * np.sin(rad)), height=hover).ok:
                 ok = False  # out of reach that way: the next heading
                 break
             at = float(b)
         if not ok:
             continue
         det = sk.find(obj, "wrist")
-        if det is not None and sighting_in_reach(sk, obj, det):
+        if det is not None and sighting_in_reach(sk, obj, det, hover):
             return Result(True, data={"pan_deg": a, "det": det})
     return Result(False, f"no {obj} within reach in the wrist camera's view from the hover, panned round")
 
 
-def sighting_in_reach(sk: Skills, obj: str, det) -> bool:
+def sighting_in_reach(sk: Skills, obj: str, det, height: float | None = None) -> bool:
     """Whether the gripper can hover over a sighting: located on the table from this one look
     (geometry.locate_from_one_view, in the gripper's heading, turned into the arm's frame) and the
     hover there planned, nothing sent. Out of reach (past the table's edge, or the arm's limits):
@@ -562,7 +563,8 @@ def sighting_in_reach(sk: Skills, obj: str, det) -> bool:
     c, s_ = np.cos(np.arctan2(p[1], p[0])), np.sin(np.arctan2(p[1], p[0]))
     x, y = p[0] + c * d[0] - s_ * d[1], p[1] + s_ * d[0] + c * d[1]
     try:
-        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, sk.geom.floor(x, y) + prm.HOVER_HEIGHT_M.value],
+        hover = prm.HOVER_HEIGHT_M.value if height is None else height
+        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, sk.geom.floor(x, y) + hover],
                      VERTICAL, sk.roll, prm.FREE_SPEED_MPS.value, sk.arm.z_min)
     except PlanError as e:
         sk.ev("sighting_out_of_reach", obj=obj, box=det.box, at=[round(float(x), 3), round(float(y), 3)], why=str(e)[:120])
@@ -578,6 +580,40 @@ def reach(sk: Skills, obj: str) -> Result:
     if not r.ok:
         return r
     return sk.servo(obj, JawGoal(tol_m=prm.REACH_TOL_M), first=r.data["det"])
+
+
+def over_container_by_arm(sk: Skills, container: str) -> Result:
+    """Without a base (the desk arm): the gripper over a container's opening by the arm, at the
+    height it is held at (the release's): its opening's centre (round_centre) brought to the spot
+    under the gripper, the image Jacobian taken at its rim's height, within the line-up's
+    REACH_TOL_M (an opening many times the held brick). The main model only (Oct 28: the fast one
+    boxed a held brick as the cup)."""
+    rim = sk.heights.get(container)
+    if rim is None:
+        return Result(False, f"the {container}'s height isn't known")
+    for k in range(int(prm.SERVO_MAX_LOOKS.value)):
+        det = sk.find(container, "wrist", fast_ok=False, rim=True)
+        if det is None:
+            return Result(False, f"lost the {container} in the wrist camera", {"looks": k})
+        j = sk.geom.jacobian(sk.height(), sk.roll, plane_h=rim)
+        d = np.linalg.solve(j, grasp_spot(sk.geom) - round_centre(det.box))
+        sk.ev("over_container", obj=container, k=k, off_m=[round(float(v), 4) for v in d], box=det.box)
+        if np.linalg.norm(d) <= prm.REACH_TOL_M.value:
+            return Result(True, data={"looks": k + 1, "off_m": d.tolist()})
+        r = sk.move_measured(tuple(prm.SERVO_GAIN.value * d))
+        if not r.ok:
+            return r
+    return Result(False, f"couldn't get over the {container} in {int(prm.SERVO_MAX_LOOKS.value)} looks")
+
+
+def check_in_by_wrist(sk: Skills, obj: str, container: str) -> Result:
+    """Without a front camera: from where it was let go, the wrist camera's look, the object's box
+    mostly inside the container's (ON_CONTAINER_SHARE)."""
+    det = sk.find(obj, "wrist", fast_ok=False)
+    if det is None:
+        return Result(False, f"no {obj} in the wrist camera after the release")
+    inside = on_container(sk, det, container)
+    return Result(inside, "" if inside else f"the {obj} isn't inside the {container}", {"box": det.box})
 
 
 def line_up(sk: Skills, obj: str) -> Result:
