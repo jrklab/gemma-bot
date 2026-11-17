@@ -51,6 +51,7 @@ from gemma_bot.brain.goals import (
 from gemma_bot.brain.markers import face_top_z, find_markers, marker_ids
 from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import VERTICAL, Result, Skills
+from gemma_bot.models.so101_kinematics import tool_orientation
 
 
 def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[float, float] | None:
@@ -132,6 +133,10 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         r = sk.move("arm", height=look)
         if not r.ok:
             return r
+    if not body.has_base(getattr(sk, "robot", None)):  # the desk arm: room at the fixed jaw
+        r = room_at_the_fixed_jaw(sk)
+        if not r.ok:
+            return r
     p = _plan(sk, obj)
     # The jaws as they are, not as commanded, before going down (LeKiwi open issue 16: a ball
     # landing stopping at 5-6 cm, its top quarter, which jaws 81 mm apart shouldn't touch).
@@ -165,6 +170,22 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         return Result(False, f"met something {above:.3f} m above the floor", r.data)
     # The floor, a little higher than predicted: back up to the grasp lift above it.
     return sk.move("arm", delta=(0.0, 0.0, r.data["contact_z"] + prm.GRASP_LIFT_M.value - sk.tcp()[2]))
+
+
+def room_at_the_fixed_jaw(sk: Skills) -> Result:
+    """The gripper stepped GRASP_ROOM_M towards the fixed jaw's side before landing, so the fixed
+    jaw (which doesn't move) clears the object: along the jaws' closing direction at the wrist's
+    roll (at roll 0 back towards the arm; along the heading, squared jaws' rolls of 60-85 deg sent
+    it along the brick, Nov 16), at most half what the opening leaves beside the object. Nothing
+    unmeasured."""
+    open_mm, width = getattr(sk, "grasp_open_mm", None), getattr(sk, "grasp_width", None)
+    if open_mm is None or width is None:
+        return Result(True)
+    room = min(prm.GRASP_ROOM_M.value, max(0.0, (open_mm / MM_PER_M - width) / 2))
+    at = sk.cmd_tcp()[:2]
+    d = room * tool_orientation(float(at[0]), float(at[1]), VERTICAL, getattr(sk, "roll", 0.0))[:2, 0]
+    sk.ev("room_at_the_fixed_jaw", room_m=round(room, 4), delta=[round(float(v), 4) for v in d])
+    return sk.move("arm", delta=(float(d[0]), float(d[1]), 0.0)) if room > 0 else Result(True)
 
 
 def measure_width(sk: Skills, obj: str) -> dict | None:

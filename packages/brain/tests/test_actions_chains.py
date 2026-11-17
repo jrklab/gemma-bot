@@ -1066,3 +1066,21 @@ def test_the_line_up_scales_the_image_at_the_outline_the_wrist_camera_sees(monke
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == 0.042
     sk.widest = {}
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == pytest.approx(0.064)
+
+
+def test_the_desk_arm_lands_with_room_at_the_fixed_jaw_along_the_jaws():
+    # Nov 16: without it the fixed jaw came down on the brick's edge in 5 of 19 landings; along the
+    # arm's heading instead of the jaws' closing direction it went along the brick.
+    sk = _height_sk({"block": 0.0114})
+    sk.grasp_open_mm, sk.grasp_width = 44.5, 0.015
+    sent = []
+    sk.cmd_tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
+    sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]
+    sk.roll = 0.0
+    assert actions.room_at_the_fixed_jaw(sk).ok
+    assert sent[0][0] == pytest.approx(-0.003) and sent[0][1] == pytest.approx(-0.004)  # back towards the arm
+    sk.roll = 90.0
+    assert actions.room_at_the_fixed_jaw(sk).ok
+    assert abs(sent[1][0] * 0.6 + sent[1][1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # across the heading
+    sk.grasp_open_mm = 20.0
+    assert actions.room_at_the_fixed_jaw(sk).ok and np.hypot(*sent[2][:2]) == pytest.approx(0.0025)  # half the spare

@@ -56,3 +56,49 @@ More torque and more gain make the shortfall smaller, so all three shrink.
     heating;
   - it can overshoot;
   - it would change the gap the contact watch relies on.
+
+## Which landing rules are still needed: ablation, Nov 16 (night)
+
+Over Nov 15–16 the desk landing had gained several hand-crafted rules to cope with the 6 V
+servos' shortfall. With 7.4 V and P 24, each was switched off in turn: 10 pick-and-place runs
+per variant (pick, place at a random spot in the ring, fold, pick again).
+
+- **Script:** `desk_trials.py`, a scratch script outside the repo. It patches one rule off in
+  memory.
+- **Runs:** `runs/20261116T230504..T232649-desk-trials-off-*`.
+- **What's counted:** only the grasps that reached the brick. The other runs failed earlier, in
+  the search or the reach; see the next section.
+
+| Rule switched off | Grasps that reached the brick | Held | Decision |
+|---|---|---|---|
+| none (baseline) | 6 | 6 | |
+| room at the fixed jaw (5 mm step back) | 4 | 4 | removed |
+| wide opening (jaws at 44.5 mm) | 4 | **2** | **kept**: narrowed to the brick, a jaw landed on it twice |
+| landing to the table (reaching past the table model) | 10 | 10 | removed |
+| settle descent (6 mm free before the contact watch) | 10 | 10 | removed |
+| play allowance (shift for the servo shortfall) | 9 | 9 | removed (the 10th run failed at the align) |
+
+Removed in `bb492c7`. The desk landing is now LeKiwi's again, plus the wide opening.
+
+In the held grasps the jaws closed within about 0–5 mm of the brick's middle along its length.
+Before the room step was made to follow the wrist's roll (`8a3387c`) that was 5–12 mm. Without
+the room step it no longer applies.
+
+## The search, Nov 16 (night)
+
+Most failed runs in the ablation never reached the brick:
+
+1. **The search only panned left.** From far left, one straight line back to the right cuts
+   past the arm's base, and the planner refused it before anything moved. The search now
+   moves round the arc a step at a time (`c718035`, after the owner spotted it).
+2. **A false sighting off the table.** At +80° the wrist camera looks past the table's edge
+   onto the floor mat, and the vision model took the mat's green letters for the light green
+   block. The brick lay 33° to the right. The reach toward the false sighting asked past the
+   wrist flex's limit and was refused, and every later run did the same.
+
+Both fixed in `fa9bfdb`:
+
+- **Nearest first:** the search looks at 0°, then ±1 step, then ±2 steps, either side in turn.
+- **Reach-check each sighting** (`actions.sighting_in_reach`): it's located on the table from
+  the one look, and the hover above it is planned without sending anything. If the planner
+  refuses, the sighting is logged as out of reach and the search goes on.
