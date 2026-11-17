@@ -143,3 +143,27 @@ def test_the_camera_model_puts_the_grasp_target_where_lekiwi_was_taught():
     assert np.abs(target - g.grasp_target).max() < 0.012
     mid = lambda b: np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])  # noqa: E731
     assert np.abs(mid(box) - mid(g.grasp_box)).max() < 0.02
+
+
+def test_an_opening_cut_off_at_the_top_is_found_from_its_near_edge():
+    # A rim circle on its plane, seen through the camera model with the frame cutting off its far
+    # side (Nov 17: the paper bowl under the desk arm at the release height): its centre back
+    # within 2 mm; with a side cut off as well, no answer (the width is then the frame's).
+    from gemma_bot.brain.geometry import Geometry, locate_from_one_view, opening_by_near_edge
+
+    g = Geometry.load()
+    h, rim = 0.08, 0.062
+    for v, radius, ok in ((-0.25, 0.04, True), (-0.1, 0.05, True), (0.05, 0.065, True), (-0.1, 0.065, False)):
+        c = g.wrist_point((0.5, v), h, rim)
+        rim_pts = np.array([g.wrist_image(c + radius * np.array([np.cos(a), np.sin(a), 0.0]), h)
+                            for a in np.linspace(0, 2 * np.pi, 721)])
+        box = [max(rim_pts[:, 0].min(), 0.0), max(rim_pts[:, 1].min(), 0.0),
+               min(rim_pts[:, 0].max(), 1.0), min(rim_pts[:, 1].max(), 1.0)]
+        assert box[1] == 0.0  # the far side cut off
+        got = opening_by_near_edge(g, box, h, rim)
+        if not ok:
+            assert got is None
+            continue
+        assert np.linalg.norm(got - locate_from_one_view(g, (0.5, v), h, rim)) < 0.002
+    # the far edge in view: not this function's case
+    assert opening_by_near_edge(g, [0.2, 0.1, 0.8, 0.6], h, rim) is None

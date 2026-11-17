@@ -36,6 +36,7 @@ from gemma_bot.brain.geometry import (
     look_offsets,
     lowest_view_height,
     near_distance,
+    opening_by_near_edge,
     view_half_width,
     wrap_deg,
 )
@@ -558,18 +559,33 @@ def sighting_in_reach(sk: Skills, obj: str, det, height: float | None = None) ->
     (geometry.locate_from_one_view, in the gripper's heading, turned into the arm's frame) and the
     hover there planned, nothing sent. Out of reach (past the table's edge, or the arm's limits):
     noted, not taken."""
-    p = sk.cmd_tcp()
     d = locate_from_one_view(sk.geom, det.center, sk.height(), sk.object_height(obj), sk.roll)
-    c, s_ = np.cos(np.arctan2(p[1], p[0])), np.sin(np.arctan2(p[1], p[0]))
-    x, y = p[0] + c * d[0] - s_ * d[1], p[1] + s_ * d[0] + c * d[1]
-    try:
-        hover = prm.HOVER_HEIGHT_M.value if height is None else height
-        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, sk.geom.floor(x, y) + hover],
-                     VERTICAL, sk.roll, prm.FREE_SPEED_MPS.value, sk.arm.z_min)
-    except PlanError as e:
-        sk.ev("sighting_out_of_reach", obj=obj, box=det.box, at=[round(float(x), 3), round(float(y), 3)], why=str(e)[:120])
+    x, y = _in_arm_frame(sk, d)
+    hover = prm.HOVER_HEIGHT_M.value if height is None else height
+    why = _unreachable(sk, x, y, sk.geom.floor(x, y) + hover)
+    if why:
+        sk.ev("sighting_out_of_reach", obj=obj, box=det.box, at=[round(float(x), 3), round(float(y), 3)], why=why)
         return False
     return True
+
+
+def _in_arm_frame(sk: Skills, d) -> tuple[float, float]:
+    """Where an offset in the gripper's own heading (the wrist camera's, as Skills.move_measured
+    takes it) from the commanded TCP lands in the arm's frame."""
+    p = sk.cmd_tcp()
+    c, s_ = np.cos(np.arctan2(p[1], p[0])), np.sin(np.arctan2(p[1], p[0]))
+    return p[0] + c * d[0] - s_ * d[1], p[1] + s_ * d[0] + c * d[1]
+
+
+def _unreachable(sk: Skills, x: float, y: float, z: float) -> str:
+    """Why the gripper can't point straight down at (x, y, z), planned from where it is with
+    nothing sent; empty if it can."""
+    try:
+        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, z], VERTICAL, sk.roll,
+                     prm.FREE_SPEED_MPS.value, sk.arm.z_min)
+    except PlanError as e:
+        return str(e)[:120]
+    return ""
 
 
 def reach(sk: Skills, obj: str) -> Result:
@@ -587,7 +603,13 @@ def over_container_by_arm(sk: Skills, container: str) -> Result:
     height it is held at (the release's): its opening's centre (round_centre) brought to the spot
     under the gripper, the image Jacobian taken at its rim's height, within the line-up's
     REACH_TOL_M (an opening many times the held brick). The main model only (Oct 28: the fast one
-    boxed a held brick as the cup)."""
+    boxed a held brick as the cup).
+
+    With the far edge cut off by the frame, the centre comes from the near edge
+    (geometry.opening_by_near_edge), and a centre the arm can't reach at this height ends it
+    before anything moves (Nov 17, run 20261117T090017: the arm walked out in 1.6 cm steps until
+    the wrist flex's limit refused it at 21.9 cm, the bowl's centre ~23 cm out, and folded with
+    the brick held)."""
     rim = sk.heights.get(container)
     if rim is None:
         return Result(False, f"the {container}'s height isn't known")
@@ -595,11 +617,26 @@ def over_container_by_arm(sk: Skills, container: str) -> Result:
         det = sk.find(container, "wrist", fast_ok=False, rim=True)
         if det is None:
             return Result(False, f"lost the {container} in the wrist camera", {"looks": k})
-        j = sk.geom.jacobian(sk.height(), sk.roll, plane_h=rim)
-        d = np.linalg.solve(j, grasp_spot(sk.geom) - round_centre(det.box))
-        sk.ev("over_container", obj=container, k=k, off_m=[round(float(v), 4) for v in d], box=det.box)
-        if np.linalg.norm(d) <= prm.REACH_TOL_M.value:
+        h = sk.height()
+        far_cut = opening_by_near_edge(sk.geom, det.box, h, rim, sk.roll)
+        if far_cut is not None:
+            d = far_cut - locate_from_one_view(sk.geom, grasp_spot(sk.geom), h, rim, sk.roll)
+        else:
+            d = np.linalg.solve(sk.geom.jacobian(h, sk.roll, plane_h=rim), grasp_spot(sk.geom) - round_centre(det.box))
+        sk.ev("over_container", obj=container, k=k, off_m=[round(float(v), 4) for v in d], box=det.box,
+              by="near edge" if far_cut is not None else "far edge")
+        # A box the frame cuts at its top or a side leaves the centre a guess: never over it then
+        # (Nov 17, run 20261117T092409: the grey bowl cut off at the top and left read 1.4 cm off,
+        # and the brick was let go beside it; every release in the bowl had its far edge in view).
+        cut = det.box[0] <= 0 or det.box[1] <= 0 or det.box[2] >= 1
+        if np.linalg.norm(d) <= prm.REACH_TOL_M.value and not cut:
             return Result(True, data={"looks": k + 1, "off_m": d.tolist()})
+        x, y = _in_arm_frame(sk, d)
+        why = _unreachable(sk, x, y, sk.cmd_tcp()[2])
+        if why:
+            sk.ev("container_out_of_reach", obj=container, k=k, at=[round(float(x), 3), round(float(y), 3)], why=why)
+            return Result(False, f"the {container}'s centre is out of reach at "
+                                 f"{float(np.hypot(x, y)):.3f} m: {why}", {"looks": k + 1, "out_of_reach": True})
         r = sk.move_measured(tuple(prm.SERVO_GAIN.value * d))
         if not r.ok:
             return r

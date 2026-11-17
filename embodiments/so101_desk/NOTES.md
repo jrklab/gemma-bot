@@ -193,3 +193,53 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   - the desk arm needs a way to know a container's height (or a measurement of it);
   - tall containers need a tilted place;
   - a run's first move is now retried with fresh targets, logged, and still to be explained.
+
+## Bowl places: the reach limit and cut-off boxes, Nov 17 (morning)
+
+**Runs** (pick, then place in a bowl; the bowl's height from the owner):
+
+| Run | Brick, bowl | Result |
+|---|---|---|
+| `20261117T085907` | light green, paper bowl (6.2 cm) | placed, 6 looks to centre, let go 22.0 cm out |
+| `20261117T090017` | light green, paper bowl | refused at the wrist flex's limit at 21.9 cm; the bowl's centre ~23 cm out |
+| `20261117T090338` | light green, paper bowl (moved closer) | placed, 7 looks, 20.1 cm |
+| `20261117T090939`, `T091138` | dark green | landing stopped 1.5-1.7 cm up (false contact), at 25.1 and 23.4 cm out |
+| `20261117T091019` | dark green | reach refused at 25.6 cm (a sighting cut off at the frame's bottom passed the reach check) |
+| `20261117T091316` | dark green, paper bowl | **stopped before moving:** the bowl's centre out of reach (~23 cm) |
+| `20261117T092203` | dark green, grey paper bowl (2.5 cm) | placed, 3 looks |
+| `20261117T092409` | dark green, grey bowl further out | **let go beside the bowl:** box cut at top and left read 1.4 cm off |
+| `20261117T092848` | same spot, with the fixes | placed in the centre, 3 looks (one by the near edge) |
+
+**Reach.** Held at the release height pointing down, the arm reaches ~22 cm from the pan axis
+(releases at 21.7-22.0 cm; refusals at 21.9 cm). `over_container_by_arm` now plans the move to
+the bowl's estimated centre before each step, nothing sent, and stops with "out of reach" if the
+planner refuses (run `091316`). The brick is still held then; the run folds with it.
+
+**Cut-off boxes.** With the tall bowl a few cm under the camera, it fills the frame, and its far
+rim is cut off by the image's top for the first 3-5 looks. The old centre (far edge plus half
+the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1.6 cm steps.
+
+- **Near edge:** `geometry.opening_by_near_edge`. When the box's top is at the frame's (0), both
+  sides show and the near rim ends above the held brick's bottom (`grasp_box`), the centre is the
+  near rim's middle plus half the width, both located on the rim's plane by the camera model.
+  Replayed on the logged looks of runs `082506`, `085907`, `090338`: 0.2-0.7 cm off where the
+  arm let go (the old rule 3-7 cm; the same rule in image units 1.1-1.6 cm, as the view isn't
+  linear that close). On the robot (`092848`, look 1) it was within ~1 cm.
+- **Never over a cut-off box:** a box touching the frame's top, left or right isn't accepted as
+  centred; the arm moves and looks again (run `092409` let go beside the bowl on such a box).
+- No new parameters: "cut off" is a box edge exactly on the frame's edge (the model returns 0
+  or 1 there).
+
+**Open:**
+
+- **Landings past ~21 cm stop high.** Both landings at 23.4 and 25.1 cm stopped 1.5-1.7 cm up
+  ("held up ~2 mm"); the 20/20 verification's landings were all at 16.1-21.2 cm. The search
+  takes sightings out to 24 cm, so its reach check lets through spots the landing can't do.
+- **The search's reach check takes cut-off sightings:** a brick boxed at the frame's bottom was
+  located nearer than it was and passed (run `091019`). The same "cut-off box" rule applies.
+- **A cut-off box reading "nearly there"** moves in small steps until the edge comes into view:
+  more looks, not a miss.
+- **A container's height:** skipped (owner, Nov 17). It's specific to a wrist-camera-only arm;
+  an arm with a stereo camera measures it.
+- **Name objects by their real colour:** the dark green brick was first asked for as the "light
+  green block" (the fast model found it anyway). The owner: describe colours correctly.

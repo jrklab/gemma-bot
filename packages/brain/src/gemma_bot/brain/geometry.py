@@ -385,6 +385,28 @@ def locate_from_one_view(geom: Geometry, c, h: float, height: float, roll_deg: f
     return geom.wrist_point(c, h, height, roll_deg)[:2] - under
 
 
+def opening_by_near_edge(geom: Geometry, box, h: float, rim: float, roll_deg: float = 0.0) -> np.ndarray | None:
+    """(dx, dy) in metres, as locate_from_one_view gives them, to a round opening's centre whose
+    far edge the image's top cuts off (the box's top at the frame's, 0), from its near edge and its width, both
+    located on the rim's plane: the near edge's middle, plus half the width at the box's top row
+    (the widest that shows while the centre is past the frame) on towards the far side. None
+    unless the far edge is cut off, both sides show, and the near edge ends above the held
+    object's bottom (grasp_box), below which the jaws hide it.
+    Nov 17: holding the brick over the paper bowl at the release height, the far edge plus half
+    the width (round_centre) stayed put for 3-5 looks a run while the bowl's far rim ran past the
+    frame, 3-7 cm short of where the arm let go; this is 0.2-0.7 cm off on the same looks (replay
+    of runs 20261117T082506, T085907, T090338). In image units, the near edge less half the width
+    was 1.1-1.6 cm off: the rim lies a few cm under the camera, where the view isn't linear."""
+    x0, y0, x1, y1 = box
+    if geom.grasp_box is None or y0 > 0 or x0 <= 0 or x1 >= 1 or y1 > geom.grasp_box[3]:
+        return None
+    xc = (x0 + x1) / 2
+    near = locate_from_one_view(geom, (xc, y1), h, rim, roll_deg)
+    far = locate_from_one_view(geom, (xc, y0), h, rim, roll_deg) - near
+    width = locate_from_one_view(geom, (x1, y0), h, rim, roll_deg) - locate_from_one_view(geom, (x0, y0), h, rim, roll_deg)
+    return near + np.linalg.norm(width) / 2 * far / np.linalg.norm(far)
+
+
 def view_half_width(geom: Geometry, h: float, height: float) -> float:
     """Half the wrist view's narrower side, in metres, on a plane `height` above the floor with
     the jaw tips h above it: anything located further off can't be in view."""
