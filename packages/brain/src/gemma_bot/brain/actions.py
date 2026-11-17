@@ -51,6 +51,7 @@ from gemma_bot.brain.goals import (
 from gemma_bot.brain.markers import face_top_z, find_markers, marker_ids
 from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import VERTICAL, Result, Skills
+from gemma_bot.models.so101_kinematics import tool_orientation
 
 
 def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[float, float] | None:
@@ -217,10 +218,12 @@ def allow_for_the_play(sk: Skills, room: float = 0.0) -> Result:
     T075812; picks T205534, T205718). Any shortfall the shift's own move leaves settles the same way."""
     settled = getattr(sk, "descent_lag", None)
     shift = np.zeros(2) if settled is None else (sk.tcp()[:2] - sk.cmd_tcp()[:2]) - settled
-    # room: back towards the arm (the fixed jaw is on the arm's side of the object, the teach's brick
-    # reaching forward from it), along the gripper's heading.
+    # room: towards the fixed jaw's side along the jaws' closing direction: at roll 0 back towards
+    # the arm (the teach's brick reaches forward from the fixed jaw), turned with the wrist's roll
+    # (Nov 16: along the heading, the squared jaws' rolls of 60-85 deg sent most of it along the
+    # brick, 6-12 mm off its middle, and a pick closed past its end).
     at = sk.cmd_tcp()[:2]
-    shift = shift - room * at / np.linalg.norm(at)
+    shift = shift + room * tool_orientation(float(at[0]), float(at[1]), VERTICAL, getattr(sk, "roll", 0.0))[:2, 0]
     sk.ev("allow_for_the_play", shift=[round(float(v), 4) for v in shift], room=round(room, 4),
           settled=None if settled is None else [round(float(v), 4) for v in settled])
     if np.linalg.norm(shift) <= prm.SERVO_TOL_M.value:

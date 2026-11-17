@@ -1112,5 +1112,12 @@ def test_the_desk_arm_lands_with_the_object_in_the_middle_of_the_open_jaws():
     sent = []
     sk.cmd_tcp = sk.tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
     sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]
+    sk.roll = 0.0
     assert actions.allow_for_the_play(sk, room=0.01).ok
     assert sent[0][0] == pytest.approx(-0.006) and sent[0][1] == pytest.approx(-0.008)
+    # Squared to a brick a quarter turn round, the jaws close across the heading: so does the room
+    # (Nov 16: along the heading it went along the brick, 6-12 mm off its middle).
+    sk.roll = 90.0
+    assert actions.allow_for_the_play(sk, room=0.01).ok
+    assert abs(sent[1][0] * 0.6 + sent[1][1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # nothing along the heading
+    assert np.hypot(*sent[1][:2]) == pytest.approx(0.01)
