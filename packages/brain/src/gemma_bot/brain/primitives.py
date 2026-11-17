@@ -611,6 +611,10 @@ class Skills:
             det = first if (k == 0 and first is not None) else self.find(obj, goal.cam, angle=angle, fast_ok=fast_ok)
             if det is None:
                 return Result(False, f"lost the {obj} in the {goal.cam} camera", {"looks": k})
+            if angle and det.angle_deg is None and det.by != "main":
+                # The fast model's box can be partial (Nov 17: the brick in a lamp's glare, its top
+                # quarter boxed, no outline to measure): the main model's once before giving up.
+                det = self.find(obj, goal.cam, angle=angle, fast_ok=False) or det
             if angle and det.angle_deg is None:
                 return Result(False, f"the {obj}'s angle couldn't be measured", {"looks": k + 1, "box": det.box})
             err = goal.error(det, self)

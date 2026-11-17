@@ -160,3 +160,36 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
 - **Next phase-3 step:** place into the bowl. LeKiwi measures heights such as a bowl's rim with
   its front camera, which the desk arm doesn't have. The 7 cm hover also leaves little room
   above a bowl.
+
+## Put-down, side-lying bricks, the gripper curve, and the first bowl place, Nov 17
+
+- **Put-down at 7.4 V** (`4afbb11`). The repo's `put_down` still let go early: its contact
+  watch fired 48–52 mm up, the brick fell, and it landed on its side. On the desk arm it now
+  descends freely to 3 cm above the release before the contact watch starts. Since then, five
+  put-downs out of five set the brick down.
+- **Bricks on their side are picked.** The miss that remained was the close's miss check
+  rejecting a real hold, for two reasons:
+  - the borrowed LeKiwi gripper curve read this arm's jaws 1–1.4 mm narrow;
+  - the slanted top view shows a side face too, so a brick on its side measures
+    11.6–12.1 mm for its 11.4 mm thickness.
+
+  The desk curve now comes from its own closes (`9b23fbc`): 1.80° on nothing, 7.50° on a
+  brick's 11.4 mm, 10.30° on its 15.8 mm (92 closes). Since then, 2 of 2 side picks held,
+  closing at 11.0–11.2 mm.
+- **The align's angle fails in glare.** In a lamp's glare the fast vision model boxed only
+  the brick's top quarter, so the angle couldn't be measured; this happened twice. The servo
+  now asks the main model once before giving up.
+- **First place into a container** (`b7f914c`): the owner's paper bowl, rim ~6.2 cm (the
+  owner's estimate; the desk arm can't measure heights yet).
+  - **How it goes:** the brick is held at the release height (its bottom 15 mm over the rim:
+    8.1 cm), the bowl found from there with the pick's search, the gripper brought over its
+    opening by the arm, then the brick let go and checked in the wrist image.
+  - **Reach:** at 8.1 cm pointing down the arm reaches only ~16–20 cm out. The first try saw
+    the bowl ~23 cm out and rejected it as out of reach.
+  - **Moved closer, it worked:** pick 25 s, place 53 s, the brick in the bowl's centre (run
+    `20261117T082506`).
+  - **Centring took 5 looks:** the bowl's box was cut off at the image edge at first.
+- **Open:**
+  - the desk arm needs a way to know a container's height (or a measurement of it);
+  - tall containers need a tilted place;
+  - a run's first move is now retried with fresh targets, logged, and still to be explained.
