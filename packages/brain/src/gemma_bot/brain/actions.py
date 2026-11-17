@@ -51,7 +51,6 @@ from gemma_bot.brain.goals import (
 from gemma_bot.brain.markers import face_top_z, find_markers, marker_ids
 from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import VERTICAL, Result, Skills
-from gemma_bot.models.so101_kinematics import tool_orientation
 
 
 def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[float, float] | None:
@@ -133,19 +132,6 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         r = sk.move("arm", height=look)
         if not r.ok:
             return r
-    # The desk arm only for now (the owner, Nov 16): LeKiwi's arm has the same play, but its picks
-    # (5/5, Nov 15) are rerun with these first.
-    if not body.has_base(getattr(sk, "robot", None)):
-        r = allow_for_the_play(sk, room=room_at_the_fixed_jaw(sk))
-        if not r.ok:
-            return r
-        # The play settles in a short free descent, still over the object's top, before the contact
-        # watch learns the arm (PLAY_SETTLE_M).
-        settle_to = max(sk.height() - prm.PLAY_SETTLE_M.value, sk.object_height(obj) + prm.LOOK_CLEARANCE_M.value / 2)
-        if settle_to < sk.height():
-            r = sk.move("arm", height=settle_to)
-            if not r.ok:
-                return r
     p = _plan(sk, obj)
     # The jaws as they are, not as commanded, before going down (LeKiwi open issue 16: a ball
     # landing stopping at 5-6 cm, its top quarter, which jaws 81 mm apart shouldn't touch).
@@ -169,11 +155,7 @@ def land(sk: Skills, obj: str | None = None) -> Result:
             sk.ev("land_contact", above_floor_m=round(above, 4), detector=r.data.get("detector"))
             return Result(False, f"met something {above:.3f} m above the floor, over the planned close", r.data)
         return r
-    # The desk arm touches the floor and backs up (below): the table model left its jaw tips ~5 mm
-    # higher than meant, closing on the brick's top half (the owner, Nov 16); LeKiwi's floor holds.
-    touch = not body.has_base(getattr(sk, "robot", None))
-    goal = prm.GRASP_LIFT_M.value - prm.LAND_SEARCH_M.value if touch else prm.GRASP_LIFT_M.value
-    r = sk.move("arm", height=goal, until_contact=True)
+    r = sk.move("arm", height=prm.GRASP_LIFT_M.value, until_contact=True)
     if not r.ok or not r.data.get("contact"):
         return r
     above = r.data["contact_z"] - r.data["floor"]
@@ -183,52 +165,6 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         return Result(False, f"met something {above:.3f} m above the floor", r.data)
     # The floor, a little higher than predicted: back up to the grasp lift above it.
     return sk.move("arm", delta=(0.0, 0.0, r.data["contact_z"] + prm.GRASP_LIFT_M.value - sk.tcp()[2]))
-
-
-def down_to_look(sk: Skills, obj: str) -> Result:
-    """Straight down to the last look height, and the arm's shortfall from its command noted
-    there (Skills.descent_lag): what the play settles to coming straight down, the state the
-    landing will end in (allow_for_the_play)."""
-    r = sk.move("arm", height=sk.final_look_height(obj))
-    if r.ok and getattr(sk, "arm", None) is not None:  # not on the offline tests' stand-ins
-        sk._settle()
-        sk.descent_lag = sk.tcp()[:2] - sk.cmd_tcp()[:2]
-    return r
-
-
-def room_at_the_fixed_jaw(sk: Skills) -> float:
-    """How far (m) to bring the gripper back before landing so the fixed jaw clears the object:
-    GRASP_ROOM_M, the aim's scatter across the jaws, at most half what the opening leaves beside it
-    (open_to_fit's opening less its measured width). The desk arm's jaws open wide (the owner,
-    Nov 16: even so the fixed jaw, which doesn't move, came down on the brick's edge; then, centred
-    in the opening, it landed too far from it). 0 unmeasured."""
-    open_mm, width = getattr(sk, "grasp_open_mm", None), getattr(sk, "grasp_width", None)
-    if open_mm is None or width is None:
-        return 0.0
-    return min(prm.GRASP_ROOM_M.value, max(0.0, (open_mm / MM_PER_M - width) / 2))
-
-
-def allow_for_the_play(sk: Skills, room: float = 0.0) -> Result:
-    """Before the landing: the command shifted so that, once the play has settled in the descent,
-    the gripper is where the encoders had it at the last look. The arm's shortfall from its command
-    depends on how it got there: straight down it settles to the same few mm (Skills.descent_lag,
-    noted on the way down to the last look), after the centring's sideways moves it is 2.5-5 mm more,
-    and in the first 6 mm of the landing it settles back, sliding the jaws that far: the fixed jaw on
-    the brick in the desk arm's picks, its successes too (Nov 16 descent probes, runs 20261116T075632,
-    T075812; picks T205534, T205718). Any shortfall the shift's own move leaves settles the same way."""
-    settled = getattr(sk, "descent_lag", None)
-    shift = np.zeros(2) if settled is None else (sk.tcp()[:2] - sk.cmd_tcp()[:2]) - settled
-    # room: towards the fixed jaw's side along the jaws' closing direction: at roll 0 back towards
-    # the arm (the teach's brick reaches forward from the fixed jaw), turned with the wrist's roll
-    # (Nov 16: along the heading, the squared jaws' rolls of 60-85 deg sent most of it along the
-    # brick, 6-12 mm off its middle, and a pick closed past its end).
-    at = sk.cmd_tcp()[:2]
-    shift = shift + room * tool_orientation(float(at[0]), float(at[1]), VERTICAL, getattr(sk, "roll", 0.0))[:2, 0]
-    sk.ev("allow_for_the_play", shift=[round(float(v), 4) for v in shift], room=round(room, 4),
-          settled=None if settled is None else [round(float(v), 4) for v in settled])
-    if np.linalg.norm(shift) <= prm.SERVO_TOL_M.value:
-        return Result(True)
-    return sk.move("arm", delta=(float(shift[0]), float(shift[1]), 0.0))
 
 
 def measure_width(sk: Skills, obj: str) -> dict | None:

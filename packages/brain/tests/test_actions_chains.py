@@ -604,6 +604,11 @@ def test_the_jaws_open_to_the_measured_width_before_landing(monkeypatch):
     sk, opened = _width_sk(monkeypatch, extent=0.050, short=0.03)
     r = actions.open_to_fit(sk, "red block")
     assert not r.ok and "wider than they open" in r.reason and opened == []
+    # The desk arm (no base) keeps the hover's wide opening: narrowed to the brick, a jaw landed on it
+    # in 2 of 4 grasps that reached it (Nov 16 ablation, run 20261116T231325).
+    sk, opened = _width_sk(monkeypatch, extent=0.0195, short=0.0182)
+    sk.robot = type("R", (), {"description": type("D", (), {"base": None})()})()
+    assert actions.open_to_fit(sk, "red block").ok and opened == [("open", pytest.approx(prm.OPEN_WIDTH.value))]
 
 
 def test_a_round_object_opens_by_the_side_cameras_error_up_to_the_widest(monkeypatch):
@@ -1061,65 +1066,3 @@ def test_the_line_up_scales_the_image_at_the_outline_the_wrist_camera_sees(monke
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == 0.042
     sk.widest = {}
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == pytest.approx(0.064)
-
-
-
-def test_the_landing_allows_for_the_play_settling_on_the_way_down():
-    # Nov 16, the desk arm: straight down to the last look it sat 2-4 mm short of its command; the
-    # low centring's sideways moves left it 2.5-5 mm more, which the landing's descent let go,
-    # sliding the jaws onto the brick. The command is shifted by the difference first.
-    sk = _height_sk({"block": 0.0114})
-    sent, at = [], {"cmd": np.array([0.200, 0.000, 0.03]), "lag": np.array([-0.003, 0.0, 0.0])}
-
-    def move(part, delta=None, height=None, **k):
-        if delta is not None:
-            sent.append(delta)
-            at["cmd"] = at["cmd"] + np.array(delta)
-        return Result(True, data={"contact": False})
-
-    sk.move, sk.height, sk.frame = move, lambda: 0.03, lambda *a, **k: None
-    sk.cmd_tcp = lambda: at["cmd"]
-    sk.tcp = lambda: at["cmd"] + at["lag"]
-    sk.final_look_height = lambda obj: 0.03
-    sk.arm, sk._settle = object(), lambda: None
-    sk.robot = type("R", (), {"description": type("D", (), {"base": None})()})()  # the desk arm: no base
-    assert actions.down_to_look(sk, "block").ok
-    at["lag"] = np.array([-0.007, -0.002, 0.0])  # after the low centring's sideways moves
-    assert actions.land(sk, "block").ok
-    assert sent[0][0] == pytest.approx(-0.004) and sent[0][1] == pytest.approx(-0.002)
-
-
-def test_the_desk_arm_opens_wide_and_lands_by_touching_the_table():
-    # The owner, Nov 16: the hover's wide opening before the close, and the jaws ~5 mm lower than
-    # the table model put them: the landing reaches past it, the contact stop finding the table.
-    desk = type("R", (), {"description": type("D", (), {"base": None})()})()
-    sk = _height_sk({"block": 0.0114})
-    sk.robot, sk.frame = desk, lambda *a, **k: None
-    sk.height, sk.final_look_height = (lambda: 0.031), (lambda obj: 0.031)
-    sk.tcp = sk.cmd_tcp = lambda: np.array([0.2, 0.0, 0.03])
-    goals = []
-    sk.move = lambda part, **k: (goals.append(k.get("height")), Result(True, data={"contact": False}))[1]
-    assert actions.land(sk, "block").ok
-    assert goals[-1] == pytest.approx(prm.GRASP_LIFT_M.value - prm.LAND_SEARCH_M.value)
-
-
-def test_the_desk_arm_lands_with_the_object_in_the_middle_of_the_open_jaws():
-    # The owner, Nov 16: the fixed jaw kept landing on the brick's edge; the gripper steps back
-    # by the aim's scatter (at most half the opening's spare), along the jaws' closing direction.
-    sk = _height_sk({"block": 0.0114})
-    sk.grasp_open_mm, sk.grasp_width = 44.5, 0.015
-    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(prm.GRASP_ROOM_M.value)  # the aim's scatter, not the middle
-    sk.grasp_open_mm = 20.0
-    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(0.0025)  # at most half the spare
-    sent = []
-    sk.cmd_tcp = sk.tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
-    sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]
-    sk.roll = 0.0
-    assert actions.allow_for_the_play(sk, room=0.01).ok
-    assert sent[0][0] == pytest.approx(-0.006) and sent[0][1] == pytest.approx(-0.008)
-    # Squared to a brick a quarter turn round, the jaws close across the heading: so does the room
-    # (Nov 16: along the heading it went along the brick, 6-12 mm off its middle).
-    sk.roll = 90.0
-    assert actions.allow_for_the_play(sk, room=0.01).ok
-    assert abs(sent[1][0] * 0.6 + sent[1][1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # nothing along the heading
-    assert np.hypot(*sent[1][:2]) == pytest.approx(0.01)
