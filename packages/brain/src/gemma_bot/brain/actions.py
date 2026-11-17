@@ -197,15 +197,15 @@ def down_to_look(sk: Skills, obj: str) -> Result:
 
 
 def room_at_the_fixed_jaw(sk: Skills) -> float:
-    """How far (m) to bring the gripper back towards the arm before landing so the object lies in
-    the middle of the open jaws rather than by the fixed jaw, as the teach has it: half what the
-    opening leaves beside it (open_to_fit's opening less its measured width). The desk arm's jaws
-    open wide (the owner, Nov 16: even so the fixed jaw, which doesn't move, came down on the
-    brick's edge; the moving jaw pushes it across as they close). 0 unmeasured."""
+    """How far (m) to bring the gripper back before landing so the fixed jaw clears the object:
+    GRASP_ROOM_M, the aim's scatter across the jaws, at most half what the opening leaves beside it
+    (open_to_fit's opening less its measured width). The desk arm's jaws open wide (the owner,
+    Nov 16: even so the fixed jaw, which doesn't move, came down on the brick's edge; then, centred
+    in the opening, it landed too far from it). 0 unmeasured."""
     open_mm, width = getattr(sk, "grasp_open_mm", None), getattr(sk, "grasp_width", None)
     if open_mm is None or width is None:
         return 0.0
-    return max(0.0, (open_mm / MM_PER_M - width) / 2)
+    return min(prm.GRASP_ROOM_M.value, max(0.0, (open_mm / MM_PER_M - width) / 2))
 
 
 def allow_for_the_play(sk: Skills, room: float = 0.0) -> Result:
@@ -570,14 +570,21 @@ def look_from_hover(sk: Skills, obj: str) -> Result:
     width = 2 * view_half_width(sk.geom, prm.HOVER_HEIGHT_M.value, sk.object_height(obj))
     step = np.degrees((1 - prm.LOOK_OVERLAP.value) * width / r_m)
     lo, hi = sk.arm.calib.limits("arm_shoulder_pan")
+    at = 0.0
     for a in [0.0] + [o for o in look_offsets(step) if o != 0.0]:
         if not lo <= a <= hi:  # past the pan's range (facing backwards among them)
             continue
-        if a != 0.0:
-            rad = np.radians(a)
-            r = sk.move("arm", xy=(r_m * np.cos(rad), r_m * np.sin(rad)), height=prm.HOVER_HEIGHT_M.value)
-            if not r.ok:
-                continue  # out of reach that way: the next heading
+        # Round the arc, a step at a time: one straight line from far left to the right cuts past
+        # the arm's base and is refused (Nov 16: the search never looked right of the start).
+        ok = True
+        for b in np.linspace(at, a, int(np.ceil(abs(a - at) / step)) + 1)[1:]:
+            rad = np.radians(b)
+            if not sk.move("arm", xy=(r_m * np.cos(rad), r_m * np.sin(rad)), height=prm.HOVER_HEIGHT_M.value).ok:
+                ok = False  # out of reach that way: the next heading
+                break
+            at = float(b)
+        if not ok:
+            continue
         det = sk.find(obj, "wrist")
         if det is not None:
             return Result(True, data={"pan_deg": a, "det": det})

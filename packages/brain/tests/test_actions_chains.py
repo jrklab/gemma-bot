@@ -1105,10 +1105,12 @@ def test_the_desk_arm_opens_wide_and_lands_by_touching_the_table():
 
 def test_the_desk_arm_lands_with_the_object_in_the_middle_of_the_open_jaws():
     # The owner, Nov 16: the fixed jaw kept landing on the brick's edge; the gripper steps back
-    # towards the arm by half the opening's spare, along its heading.
+    # by the aim's scatter (at most half the opening's spare), along the jaws' closing direction.
     sk = _height_sk({"block": 0.0114})
     sk.grasp_open_mm, sk.grasp_width = 44.5, 0.015
-    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(0.01475)
+    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(prm.GRASP_ROOM_M.value)  # the aim's scatter, not the middle
+    sk.grasp_open_mm = 20.0
+    assert actions.room_at_the_fixed_jaw(sk) == pytest.approx(0.0025)  # at most half the spare
     sent = []
     sk.cmd_tcp = sk.tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
     sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]

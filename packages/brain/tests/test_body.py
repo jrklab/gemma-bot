@@ -125,13 +125,15 @@ def test_without_a_base_the_pick_is_found_from_the_hover_and_reached_by_the_arm(
 
 
 class PanSkills:
-    """What look_from_hover reads: a geometry for the view's width, the pan's limits, arm moves,
-    a look that sees the object only once the hover has panned `found_at` deg."""
+    """What look_from_hover reads: a geometry for the view's width, the pan's limits, arm moves
+    (refused across more than `max_chord_deg` of heading, as a straight line past the arm's base
+    is), a look that sees the object only once the hover has panned `found_at` deg."""
 
-    def __init__(self, found_at):
+    def __init__(self, found_at, max_chord_deg=40.0):
         from helpers import geom
 
-        self.robot, self.geom, self.found_at, self.at, self.moves = Robot(described(base=None)), geom(-0.11), found_at, 0.0, []
+        self.robot, self.geom, self.found_at, self.at = Robot(described(base=None)), geom(-0.11), found_at, 0.0
+        self.max_chord, self.moves, self.looks = max_chord_deg, [], []
         self.arm = type("A", (), {"calib": type("C", (), {"limits": staticmethod(lambda j: (-110.0, 110.0))})()})()
 
     def object_height(self, obj):
@@ -140,26 +142,31 @@ class PanSkills:
     def move(self, part, xy=None, **kw):
         import math
 
-        self.at = math.degrees(math.atan2(xy[1], xy[0]))
-        self.moves.append(round(self.at, 1))
+        to = math.degrees(math.atan2(xy[1], xy[0]))
+        if abs(to - self.at) > self.max_chord:
+            return actions.Result(False, "can't move there")
+        self.at = to
+        self.moves.append(round(to, 1))
         return actions.Result(True)
 
     def find(self, obj, cam, **kw):
+        self.looks.append(round(self.at, 1))
         return Detection(box=[0.4, 0.4, 0.6, 0.6]) if abs(self.at - self.found_at) < 0.1 else None
 
 
 def test_from_the_hover_the_arm_pans_left_then_right_until_it_sees_the_object():
     sk = PanSkills(found_at=0.0)
     assert actions.look_from_hover(sk, "red brick").ok and sk.moves == []  # in view: no move
-    step = PanSkills(found_at=1000.0)
-    r = actions.look_from_hover(step, "red brick")
-    assert not r.ok and step.moves  # looked everywhere the pan reaches
-    lefts = [m for m in step.moves if m > 0]
-    assert lefts == sorted(lefts) and all(abs(m) <= 110.0 for m in step.moves)
-    assert step.moves.index(-lefts[0]) > step.moves.index(lefts[-1])  # left first, then right
-    sk = PanSkills(found_at=-lefts[0])
+    every = PanSkills(found_at=1000.0)
+    assert not actions.look_from_hover(every, "red brick").ok
+    lefts, rights = [a for a in every.looks if a > 0], [a for a in every.looks if a < 0]
+    assert lefts and rights and lefts == sorted(lefts) and all(abs(a) <= 110.0 for a in every.looks)
+    assert every.looks.index(rights[0]) > every.looks.index(lefts[-1])  # left first, then right
+    # Nov 16: from far left one straight line to the right was refused, and the right was never seen;
+    # round the arc it gets there.
+    sk = PanSkills(found_at=rights[-1])
     r = actions.look_from_hover(sk, "red brick")
-    assert r.ok and r.data["pan_deg"] == pytest.approx(-lefts[0], abs=0.1)
+    assert r.ok and r.data["pan_deg"] == pytest.approx(rights[-1], abs=0.1)
 
 
 def test_a_servo_move_turns_with_the_arm_heading():
