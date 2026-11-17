@@ -22,7 +22,7 @@ import cv2
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
-from gemma_bot.brain.common.arm import EE_ROT_STEP_DEG
+from gemma_bot.brain.common.arm import EE_ROT_STEP_DEG, PlanError, plan_ee_line
 from gemma_bot.brain.common.vision import ELONGATED_ASPECT, brick_angle, side_profile, snap_top
 from gemma_bot.brain.geometry import (
     BOTTOM_CENTRE,
@@ -499,16 +499,20 @@ def hover(sk: Skills) -> Result:
 
 def look_from_hover(sk: Skills, obj: str) -> Result:
     """Without a base (the desk arm): the wrist camera's look for `obj` from the hover; if it isn't
-    in view, the arm pans the hover round the shoulder, left then right, in steps of the view's
-    width less LOOK_OVERLAP, as far as the pan reaches. At the 7 cm hover the desk arm's view is
-    ~26 x 20 cm of table (Nov 15, its camera calibration)."""
+    in view, the arm pans the hover round the shoulder, nearest headings first, either side in turn,
+    in steps of the view's width less LOOK_OVERLAP, as far as the pan reaches. At the 7 cm hover the
+    desk arm's view is ~26 x 20 cm of table (Nov 15, its camera calibration). A sighting the arm
+    can't hover over (sighting_in_reach) isn't taken: Nov 16, searching left first, the floor mat's
+    green letters past the table's edge at +80 deg were taken for the light green block, the brick
+    lying 33 deg right; the reach then asked past the wrist's limit."""
     r_m = prm.REACH_POINT_X_M.value
     width = 2 * view_half_width(sk.geom, prm.HOVER_HEIGHT_M.value, sk.object_height(obj))
     step = np.degrees((1 - prm.LOOK_OVERLAP.value) * width / r_m)
     lo, hi = sk.arm.calib.limits("arm_shoulder_pan")
     at = 0.0
-    for a in [0.0] + [o for o in look_offsets(step) if o != 0.0]:
-        if not lo <= a <= hi:  # past the pan's range (facing backwards among them)
+    sides = [o for o in look_offsets(step) if 0.0 < o < hi]  # the left half (the list ends facing backwards)
+    for a in [0.0] + [h for o in sides for h in (o, -o)]:  # nearest first, either side in turn
+        if not lo <= a <= hi:  # past the pan's range
             continue
         # Round the arc, a step at a time: one straight line from far left to the right cuts past
         # the arm's base and is refused (Nov 16: the search never looked right of the start).
@@ -522,9 +526,27 @@ def look_from_hover(sk: Skills, obj: str) -> Result:
         if not ok:
             continue
         det = sk.find(obj, "wrist")
-        if det is not None:
+        if det is not None and sighting_in_reach(sk, obj, det):
             return Result(True, data={"pan_deg": a, "det": det})
-    return Result(False, f"no {obj} in the wrist camera's view from the hover, panned round")
+    return Result(False, f"no {obj} within reach in the wrist camera's view from the hover, panned round")
+
+
+def sighting_in_reach(sk: Skills, obj: str, det) -> bool:
+    """Whether the gripper can hover over a sighting: located on the table from this one look
+    (geometry.locate_from_one_view, in the gripper's heading, turned into the arm's frame) and the
+    hover there planned, nothing sent. Out of reach (past the table's edge, or the arm's limits):
+    noted, not taken."""
+    p = sk.cmd_tcp()
+    d = locate_from_one_view(sk.geom, det.center, sk.height(), sk.object_height(obj), sk.roll)
+    c, s_ = np.cos(np.arctan2(p[1], p[0])), np.sin(np.arctan2(p[1], p[0]))
+    x, y = p[0] + c * d[0] - s_ * d[1], p[1] + s_ * d[0] + c * d[1]
+    try:
+        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, sk.geom.floor(x, y) + prm.HOVER_HEIGHT_M.value],
+                     VERTICAL, sk.roll, prm.FREE_SPEED_MPS.value, sk.arm.z_min)
+    except PlanError as e:
+        sk.ev("sighting_out_of_reach", obj=obj, box=det.box, at=[round(float(x), 3), round(float(y), 3)], why=str(e)[:120])
+        return False
+    return True
 
 
 def reach(sk: Skills, obj: str) -> Result:

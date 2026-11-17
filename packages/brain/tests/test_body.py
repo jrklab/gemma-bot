@@ -154,14 +154,18 @@ class PanSkills:
         return Detection(box=[0.4, 0.4, 0.6, 0.6]) if abs(self.at - self.found_at) < 0.1 else None
 
 
-def test_from_the_hover_the_arm_pans_left_then_right_until_it_sees_the_object():
+def test_from_the_hover_the_arm_pans_nearest_first_until_it_sees_the_object(monkeypatch):
+    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det: True)
     sk = PanSkills(found_at=0.0)
     assert actions.look_from_hover(sk, "red brick").ok and sk.moves == []  # in view: no move
     every = PanSkills(found_at=1000.0)
     assert not actions.look_from_hover(every, "red brick").ok
     lefts, rights = [a for a in every.looks if a > 0], [a for a in every.looks if a < 0]
     assert lefts and rights and lefts == sorted(lefts) and all(abs(a) <= 110.0 for a in every.looks)
-    assert every.looks.index(rights[0]) > every.looks.index(lefts[-1])  # left first, then right
+    # nearest first, either side in turn (Nov 16: searching left first, a false sighting at the
+    # table's edge, +80 deg, beat the brick 33 deg right)
+    assert [abs(a) for a in every.looks] == sorted(abs(a) for a in every.looks)
+    assert every.looks[1] == -every.looks[2]
     # Nov 16: from far left one straight line to the right was refused, and the right was never seen;
     # round the arc it gets there.
     sk = PanSkills(found_at=rights[-1])
@@ -185,3 +189,13 @@ def test_a_servo_move_turns_with_the_arm_heading():
     sk.arm = type("A", (), {"calib": type("C", (), {"resolution": 4096})()})()
     sk.move_measured((0.01, 0.0))  # 1 cm "forward" as the camera sees it, the arm turned 45 deg left
     assert sent[0][0] == pytest.approx(0.01 / math.sqrt(2)) and sent[0][1] == pytest.approx(0.01 / math.sqrt(2))
+
+
+def test_a_sighting_the_arm_cant_hover_over_isnt_taken(monkeypatch):
+    # Nov 16: the floor mat past the table's edge, taken for the brick; the search goes on.
+    seen = []
+    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det: (seen.append(sk.at), sk.at < 0)[1])
+    sk = PanSkills(found_at=None)
+    sk.find = lambda obj, cam, **kw: Detection(box=[0.4, 0.4, 0.6, 0.6])  # something at every heading
+    r = actions.look_from_hover(sk, "light green block")
+    assert r.ok and r.data["pan_deg"] < 0 and seen[:2] == [0.0, seen[1]] and seen[1] > 0
