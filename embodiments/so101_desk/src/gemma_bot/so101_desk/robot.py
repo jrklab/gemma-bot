@@ -42,6 +42,10 @@ class SO101DeskConfig(LeKiwiConfig):
     port: str = "/dev/cu.usbmodem5B8F0877801"  # this Mac's USB serial port for the arm's board
     id: str = "so101_desk"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)  # the wrist camera, set by the server
+    # The servos' position gain (P_Coefficient) where it differs from LeRobot's 16 for the SO-101:
+    # the joints carrying the arm's weight. The owner's 7.4 V servos (on 7.4 V since Nov 16) held
+    # 8-11 mm short of their commands after moves against gravity (the descent probe).
+    p_coefficient: dict[str, int] = field(default_factory=lambda: {"arm_shoulder_lift": 24, "arm_elbow_flex": 24})
 
 
 class SO101Desk(LeKiwi):
@@ -65,6 +69,17 @@ class SO101Desk(LeKiwi):
         )
         self.arm_motors = list(self.bus.motors)
         self.base_motors = []
+
+    def configure(self) -> None:
+        """LeRobot's set-up (position mode; P 16, I 0, D 32 on every arm motor), then this arm's
+        own position gains (SO101DeskConfig.p_coefficient). Torque is off for a moment: the arm
+        should lie at rest."""
+        super().configure()
+        self.bus.disable_torque()
+        for name, p in self.config.p_coefficient.items():
+            self.bus.write("P_Coefficient", name, p)
+        self.bus.enable_torque()
+        logger.info(f"{self.name}: position gains {self.config.p_coefficient}, the other motors LeRobot's 16")
 
     @check_if_not_connected
     def get_observation(self) -> RobotObservation:

@@ -41,12 +41,13 @@ floor_z_m = 0.0
 [rest]
 # Where the arm lies folded on the bare table, set down by hand: the self-calibration's reference
 # (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write, shifted
-# by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06). The planner's rest holds
+# by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06; Nov 16, the board taped
+# flat: elbow -3.32, wrist flex +2.77, shoulder lift -1.25). The planner's rest holds
 # the elbow less folded, clear of the executor's table guard (common/arm.held_rest).
 arm_shoulder_pan = -1.14
-arm_shoulder_lift = -100.12
-arm_elbow_flex = 93.43
-arm_wrist_flex = 74.34
+arm_shoulder_lift = -101.37
+arm_elbow_flex = 90.11
+arm_wrist_flex = 77.11
 arm_wrist_roll = 88.42
 
 [calibration]

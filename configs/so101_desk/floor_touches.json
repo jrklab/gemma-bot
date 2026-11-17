@@ -1,6 +1,5 @@
 {
- "previous": [],
- "points": [
+ "previous": [
   {
    "x": 0.193,
    "y": 0.0,
@@ -21,6 +20,29 @@
    "z": -0.001,
    "how": "probe on the board",
    "run": "calibrate_all.py 2026-11-15"
+  }
+ ],
+ "points": [
+  {
+   "x": 0.16,
+   "y": 0.0,
+   "z": -0.0003,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-16"
+  },
+  {
+   "x": 0.2,
+   "y": 0.0,
+   "z": -0.0011,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-16"
+  },
+  {
+   "x": 0.24,
+   "y": 0.0,
+   "z": 0.0022,
+   "how": "probe on the board",
+   "run": "calibrate_all.py 2026-11-16"
   }
  ]
 }
