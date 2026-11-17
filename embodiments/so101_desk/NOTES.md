@@ -102,3 +102,61 @@ Both fixed in `fa9bfdb`:
 - **Reach-check each sighting** (`actions.sighting_in_reach`): it's located on the table from
   the one look, and the hover above it is planned without sending anything. If the planner
   refuses, the sighting is logged as out of reach and the search goes on.
+
+## Verification, Nov 16–17 (night)
+
+Two 20-run pick-and-place verifications with the trimmed landing and the new search:
+
+| Run | Landing | Held | Failures |
+|---|---|---|---|
+| `20261116T234243` | LeKiwi's + wide opening | 14 / 20 | 5 landings met the brick 8–10 mm up (the contact frames show the fixed jaw on its edge; 3 in a row at one spot); 1 refused at its first move |
+| `20261116T235512` | + room at the fixed jaw (5 mm along the jaws' closing direction) | **20 / 20** | none |
+
+The room step's ablation (4 of 4 held without it) had too few grasps. With 19 landings it
+showed it's needed, so it's back in `8b5772c` as its own small step.
+
+In the 20/20 run:
+
+- **Spots:** 15–21 cm out, from 10 cm right to 6 cm left of the arm.
+- **Time:** 17–27 s per pick.
+- **Along the brick:** the jaws closed 0.4–6.3 mm from its middle, mostly within 3 mm.
+- **Across:** the brick's edge sat within −0.039..+0.014 of the image from the taught spot,
+  with the fixed jaw clear every time.
+
+**The desk pick now:**
+
+- hover over the reach point (7 cm up, 20 cm out);
+- search nearest first, taking only sightings it can reach;
+- wrist servo over the brick, square the jaws to it, centre high and low;
+- open wide (44.5 mm), step 5 mm toward the fixed jaw's side along the jaws' closing
+  direction;
+- LeKiwi's landing, close, lift.
+
+What's left that the desk arm does differently from LeKiwi: the hover height and reach point
+(config), the reach by the arm instead of the base, the wide opening and the room step.
+
+## Open
+
+- **A run's first move is sometimes refused.** The executor says "segment 0 needs 63 deg/s
+  (max 60) -- does the first waypoint start near the current pose?". It happened twice, on
+  the first move after a fold. The brain plans from its copy of the arm's targets and the
+  executor checks against its own; after a fold they differ slightly, so a near-limit first
+  segment tips over. A retry runs.
+- **The wrist camera stalled twice** (Nov 16). The executor kept serving its last frame, and
+  only a restart in the owner's Terminal brought it back. The executor should notice a stalled
+  camera and reconnect it.
+- **The repo's `actions.put_down` releases early.** Its contact stop fires ~4 cm up (the
+  arm's shortfall settling as it descends), so the brick drops and can land on its side. The
+  trial script's placing (a free descent to 3 cm first, then the contact-watched one) set it
+  down every time. The same fix belongs in `put_down`.
+- **A brick on its side isn't picked:** a narrower top (11.4 mm) at a 2.8 aspect ratio, and
+  the pick assumes an upright brick's height.
+- **LeKiwi:** its pick now has the desk work's heading-turned servo steps (`e582921`, under 5°
+  on LeKiwi) and nothing else from the desk. Worth one 5-ball-pick run when it's next on.
+- **The camera puts the table ~4.5 mm higher than the touches do** (the touches agree with a
+  ruler to ~2 mm). Pinning the camera's board height to the touches doubled its fit error, so
+  the arm model differs between hanging free and pressing down. The pick uses the touches'
+  table, which matches the landing.
+- **Next phase-3 step:** place into the bowl. LeKiwi measures heights such as a bowl's rim with
+  its front camera, which the desk arm doesn't have. The 7 cm hover also leaves little room
+  above a bowl.
