@@ -733,17 +733,25 @@ def test_a_high_close_lands_there_and_refuses_any_contact_on_the_way(monkeypatch
     moves = []
     sk = _height_sk({"thing": 0.067})
     sk.grasp_plan = {"obj": "thing", "round": True, "close_m": 0.027, "outline_m": 0.043}
-    sk.height = lambda: 0.2
+    at = {"h": 0.2}
+    sk.height = lambda: at["h"]
+    sk.tcp = lambda: np.array([0.25, 0.0, -0.05])
     sk.final_look_height = lambda obj: 0.087
     contact = {"v": False}
     speeds = []
-    sk.move = lambda part, **k: (moves.append(k.get("height")), speeds.append(k.get("speed")),
-                                 Result(True, data={"contact": contact["v"], "contact_z": -0.06, "floor": -0.10}))[2]
-    assert actions.land(sk, "thing").ok and moves == [0.087, 0.027]
+
+    def move(part, **k):
+        moves.append(k.get("height"))
+        speeds.append(k.get("speed"))
+        at["h"] = k.get("height") or at["h"]
+        return Result(True, data={"contact": contact["v"], "contact_z": -0.06, "floor": -0.10})
+
+    sk.move = move
+    assert actions.land(sk, "thing").ok and moves == [0.087, 0.027]  # LeKiwi: no play settle yet
     # At the free speed (Nov 6: slow, the Pi's contact watch read its drifting droop as a touch;
     # Nov 15: at 8 cm/s it fired until it learnt the arm's lag at full speed, open issue 16)
     assert speeds[-1] == prm.FREE_SPEED_MPS.value
-    contact["v"] = True
+    contact["v"], at["h"] = True, 0.2
     r = actions.land(sk, "thing")
     assert not r.ok and "over the planned close" in r.reason
 
@@ -754,6 +762,7 @@ def test_a_high_landing_records_the_jaws_and_what_they_met(monkeypatch):
     sk = _height_sk({"thing": 0.067})
     sk.grasp_plan = {"obj": "thing", "round": True, "close_m": 0.027, "outline_m": 0.043}
     sk.height = lambda: 0.087
+    sk.tcp = lambda: np.array([0.25, 0.0, -0.05])
     sk.final_look_height = lambda obj: 0.087
     events, frames = [], []
     sk.ev = lambda name, **kw: events.append((name, kw))
@@ -1052,3 +1061,29 @@ def test_the_line_up_scales_the_image_at_the_outline_the_wrist_camera_sees(monke
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == 0.042
     sk.widest = {}
     assert actions.line_up(sk, "tennis ball").ok and goals[-1].plane_h == pytest.approx(0.064)
+
+
+
+def test_the_landing_allows_for_the_play_settling_on_the_way_down():
+    # Nov 16, the desk arm: straight down to the last look it sat 2-4 mm short of its command; the
+    # low centring's sideways moves left it 2.5-5 mm more, which the landing's descent let go,
+    # sliding the jaws onto the brick. The command is shifted by the difference first.
+    sk = _height_sk({"block": 0.0114})
+    sent, at = [], {"cmd": np.array([0.200, 0.000, 0.03]), "lag": np.array([-0.003, 0.0, 0.0])}
+
+    def move(part, delta=None, height=None, **k):
+        if delta is not None:
+            sent.append(delta)
+            at["cmd"] = at["cmd"] + np.array(delta)
+        return Result(True, data={"contact": False})
+
+    sk.move, sk.height, sk.frame = move, lambda: 0.03, lambda *a, **k: None
+    sk.cmd_tcp = lambda: at["cmd"]
+    sk.tcp = lambda: at["cmd"] + at["lag"]
+    sk.final_look_height = lambda obj: 0.03
+    sk.arm, sk._settle = object(), lambda: None
+    sk.robot = type("R", (), {"description": type("D", (), {"base": None})()})()  # the desk arm: no base
+    assert actions.down_to_look(sk, "block").ok
+    at["lag"] = np.array([-0.007, -0.002, 0.0])  # after the low centring's sideways moves
+    assert actions.land(sk, "block").ok
+    assert sent[0][0] == pytest.approx(-0.004) and sent[0][1] == pytest.approx(-0.002)

@@ -79,9 +79,15 @@ class _WristPointGoal:
         return self._carry(sk, require_grasp_target(sk.geom), height)  # the taught (right edge, middle)
 
     def _carry(self, sk, point, height: float) -> np.ndarray:
-        """A top-face image point seen at the taught height, as it appears at `height`."""
+        """A top-face image point seen at the taught height, as it appears at `height`. Where the
+        teach also saw the brick from the last look height (Geometry.look_target), from whichever
+        of its two heights is nearer: the camera model's carry from the grasp height up to the
+        look was off by 2-3 mm on the desk arm, its teach's room at the fixed jaw (Nov 16)."""
         g = sk.geom
         h_taught = g.grasp_target_height if g.grasp_target_height is not None else prm.GRASP_LIFT_M.value
+        if (g.look_target is not None and point is g.grasp_target
+                and abs(height - g.look_target_height) < abs(height - h_taught)):
+            point, h_taught = g.look_target, g.look_target_height
         if self.outline_h is not None:
             return g.carry_to_plane(point, prm.TAUGHT_OBJECT_HEIGHT_M.value, h_taught, height, self.outline_h)
         return g.carry(point, prm.TAUGHT_OBJECT_HEIGHT_M.value, h_taught, height)

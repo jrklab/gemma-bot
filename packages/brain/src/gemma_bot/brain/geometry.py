@@ -77,6 +77,8 @@ class Geometry:
     grasp_target: np.ndarray | None = None  # taught (u of the box's right edge, v of its middle)
     grasp_target_height: float | None = None  # jaw tips above the floor when it was taught
     grasp_box: list | None = None  # the whole taught box (x0, y0, x1, y1)
+    look_target: np.ndarray | None = None  # the same taught brick seen from the last look height
+    look_target_height: float | None = None  # jaw tips above the floor for it
     gripper_curve: list | None = None  # [[deg, mm], ...]: calibrate_gripper.py
     fixed_jaw_u: float | None = None  # the fixed jaw's inner edge in the wrist image (calibrate_jaws.py)
 
@@ -114,6 +116,12 @@ class Geometry:
             if "wrist_grasp_target" in calib
             else None,
             grasp_box=calib["wrist_grasp_target"].get("box") if "wrist_grasp_target" in calib else None,
+            look_target=np.array(calib["wrist_grasp_target"]["look"]["value"])
+            if "look" in calib.get("wrist_grasp_target", {})
+            else None,
+            look_target_height=calib["wrist_grasp_target"]["look"]["height_m"]
+            if "look" in calib.get("wrist_grasp_target", {})
+            else None,
             gripper_curve=calib["gripper_opening"]["value"]["curve"] if "gripper_opening" in calib else None,
             fixed_jaw_u=calib["wrist_jaws"]["value"]["fixed_inner_u"] if "wrist_jaws" in calib else None,
         )

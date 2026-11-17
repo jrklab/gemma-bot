@@ -132,6 +132,19 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         r = sk.move("arm", height=look)
         if not r.ok:
             return r
+    # The desk arm only for now (the owner, Nov 16): LeKiwi's arm has the same play, but its picks
+    # (5/5, Nov 15) are rerun with these first.
+    if not body.has_base(getattr(sk, "robot", None)):
+        r = allow_for_the_play(sk)
+        if not r.ok:
+            return r
+        # The play settles in a short free descent, still over the object's top, before the contact
+        # watch learns the arm (PLAY_SETTLE_M).
+        settle_to = max(sk.height() - prm.PLAY_SETTLE_M.value, sk.object_height(obj) + prm.LOOK_CLEARANCE_M.value / 2)
+        if settle_to < sk.height():
+            r = sk.move("arm", height=settle_to)
+            if not r.ok:
+                return r
     p = _plan(sk, obj)
     # The jaws as they are, not as commanded, before going down (LeKiwi open issue 16: a ball
     # landing stopping at 5-6 cm, its top quarter, which jaws 81 mm apart shouldn't touch).
@@ -165,6 +178,35 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         return Result(False, f"met something {above:.3f} m above the floor", r.data)
     # The floor, a little higher than predicted: back up to the grasp lift above it.
     return sk.move("arm", delta=(0.0, 0.0, r.data["contact_z"] + prm.GRASP_LIFT_M.value - sk.tcp()[2]))
+
+
+def down_to_look(sk: Skills, obj: str) -> Result:
+    """Straight down to the last look height, and the arm's shortfall from its command noted
+    there (Skills.descent_lag): what the play settles to coming straight down, the state the
+    landing will end in (allow_for_the_play)."""
+    r = sk.move("arm", height=sk.final_look_height(obj))
+    if r.ok and getattr(sk, "arm", None) is not None:  # not on the offline tests' stand-ins
+        sk._settle()
+        sk.descent_lag = sk.tcp()[:2] - sk.cmd_tcp()[:2]
+    return r
+
+
+def allow_for_the_play(sk: Skills) -> Result:
+    """Before the landing: the command shifted so that, once the play has settled in the descent,
+    the gripper is where the encoders had it at the last look. The arm's shortfall from its command
+    depends on how it got there: straight down it settles to the same few mm (Skills.descent_lag,
+    noted on the way down to the last look), after the centring's sideways moves it is 2.5-5 mm more,
+    and in the first 6 mm of the landing it settles back, sliding the jaws that far: the fixed jaw on
+    the brick in the desk arm's picks, its successes too (Nov 16 descent probes, runs 20261116T075632,
+    T075812; picks T205534, T205718). Any shortfall the shift's own move leaves settles the same way."""
+    settled = getattr(sk, "descent_lag", None)
+    if settled is None:
+        return Result(True)
+    shift = (sk.tcp()[:2] - sk.cmd_tcp()[:2]) - settled
+    sk.ev("allow_for_the_play", shift=[round(float(v), 4) for v in shift], settled=[round(float(v), 4) for v in settled])
+    if np.linalg.norm(shift) <= prm.SERVO_TOL_M.value:
+        return Result(True)
+    return sk.move("arm", delta=(float(shift[0]), float(shift[1]), 0.0))
 
 
 def measure_width(sk: Skills, obj: str) -> dict | None:

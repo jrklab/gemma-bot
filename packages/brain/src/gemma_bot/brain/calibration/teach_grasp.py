@@ -88,6 +88,22 @@ def main() -> None:
             target = [det.box[2], float(det.center[1])]
             print(f"box {det.box}  target (right edge u, middle v) {[round(v, 4) for v in target]}  at {1000 * h:.1f} mm")
             log.ev("teach_grasp", box=det.box, target=target, height_m=h)
+            # The same brick from the last look height, reached from above as a pick reaches it:
+            # straight up past it (the brick stays on the floor between the open jaws), back down.
+            look_h = prm.FINAL_LOOK_HEIGHT_M.value
+            look = None
+            for r in (sk.move(height=look_h + prm.LOOK_CLEARANCE_M.value), sk.move(height=look_h)):
+                if not r.ok:
+                    print("the look from above: stopped,", r.reason)
+                    break
+            else:
+                d2 = sk.find(args.what, "wrist")
+                if d2 is not None:
+                    look = {"value": [round(d2.box[2], 4), round(float(d2.center[1]), 4)], "height_m": round(sk.height(), 4),
+                            "box": d2.box}
+                    print(f"from the look height {1000 * look['height_m']:.1f} mm: target {look['value']}")
+                    log.ev("teach_grasp_look", **look)
+                actions.land(sk)  # back down around it, for the close check
             if args.close:
                 c = actions.close(sk)
                 lr = actions.lift(sk) if c.ok else c
@@ -101,6 +117,7 @@ def main() -> None:
                     "meaning": "where the brick sits just before closing when held by its middle (owner's teach)",
                     "method": f"teach_grasp.py: owner placed the {args.what} between the open jaws at the grasp height",
                     "box": det.box,
+                    **({"look": look} if look else {}),
                     "date": datetime.date.today().isoformat(),
                     "log": str(out.relative_to(paths.ROOT)),
                 }
