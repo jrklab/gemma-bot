@@ -3,6 +3,7 @@ the calibration puts it, and the front camera where the brain's model puts a flo
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -59,13 +60,16 @@ def test_the_front_camera_sees_a_floor_point_where_the_brains_model_projects_it(
     mujoco.mj_forward(m, d)
     front = model.base_of(CALIB)["front"]
     cam = _pose(m, d, "base") @ front["T_base_cam"]
-    renderer = mujoco.Renderer(m, model.HEIGHT, model.WIDTH)
-    for p in ([0.35, 0.0, 0.002], [0.5, 0.1, 0.002], [0.8, -0.1, 0.002]):
+    lens = model.lens(front["K"], front["dist"])  # the real lens: a wider pinhole render, remapped
+    renderer = mujoco.Renderer(m, lens["size"][1], lens["size"][0])
+    for p in ([0.35, 0.0, 0.002], [0.5, 0.1, 0.002], [0.8, -0.1, 0.002], [0.45, 0.2, 0.002]):
         d.mocap_pos[0] = p
         mujoco.mj_forward(m, d)
         renderer.update_scene(d, camera="front")
-        img = renderer.render().astype(int)
+        img = model.frame(renderer.render(), lens).astype(int)
         v, u = np.nonzero((img[..., 0] > 150) & (img[..., 1] < 80) & (img[..., 2] < 80))
-        pc = np.linalg.inv(cam) @ np.append(p, 1)
-        projected = (front["K"] @ (pc[:3] / pc[2]))[:2]
+        pc = (np.linalg.inv(cam) @ np.append(p, 1))[:3]
+        projected = cv2.projectPoints(pc.reshape(1, 3), np.zeros(3), np.zeros(3), front["K"], front["dist"])[0].ravel()
         assert np.hypot(u.mean() - projected[0], v.mean() - projected[1]) < 1.5  # px
+    pinhole = (front["K"] @ (pc / pc[2]))[:2]
+    assert np.linalg.norm(pinhole - projected) > 10  # the last point near the edge: the lens moves it

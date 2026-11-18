@@ -348,6 +348,88 @@ Phase 4, the sim-only failures (Nov 18, morning):
   `20261118T082403`), so it's not kept. Both biases may be the robot's too (its Nov 15 ball landings
   met the top at 5-6 cm): a question for the brain's round-object aim, not the sim.
 
+Step 2, the replay and the cameras (Nov 18, late morning):
+- **`tools/sim_replay.py`** replays a real run in the sim:
+  - **The commands:** every base move as asked, every arm goal (a landing as a contact-stop move),
+    the gripper opened for the landing, closed where the run closed it, opened after a release.
+    The wrist roll isn't logged, so it follows `AngleGoal`'s step.
+  - **The views:** at each of the run's frames, the sim's frame from that camera, boxed as `find`
+    boxes it (the same model and prompt; wrist boxes snapped), against the real box.
+  - **Anchored, by default:** before a look, the object is set down where the real box puts it.
+    The real frame's pixel is cast with the real lens from where the simulated camera is
+    (`/v1/sim/truth` now gives each camera's pose), and a brick is turned until its measured
+    angle is the real one. A box's offset is then the sim's camera, arm and rendering, not the
+    base's drift (`--open-loop` keeps that in).
+  - **Also compared:** the measured TCP at each servo step, each base move's odometry, each
+    close's width and load, each landing's contact, and each frame's light and colours.
+    `runs/<t>-sim-replay/`: `summary.md`, `replay.json`, and side-by-side frames.
+- **First replay, run `20261117T195617-plan`** (the red brick into the paper bowl; replay
+  `20261118T101906`):
+  - **Geometry and odometry:** brick boxes within 5-10 px; the base moves' odometry within
+    0.4 deg and 1 mm; the close 15.1 mm at load 400 (the robot's 15.7 at 496).
+  - **The light:** the sim's wrist frames were brighter (mean L* 54.5 vs 32.6), twice as
+    saturated, yellow where the real ones are slightly blue, and less noisy.
+  - **The bowl filling the wrist view:** boxes 35-45 px off.
+- **The real lenses** (`model.lens`):
+  - **How:** MuJoCo draws a pinhole, so each camera renders a wider pinhole view (about 870 x 650
+    px, the same focal lengths) and is remapped through the real distortion (k1 -0.42 to -0.45)
+    into the 640 x 480 frame. The corners move about 100 px.
+  - **The sim's `calib.json`s** now carry the real `dist`. The front camera's reach point is
+    projected again through the lens: u 0.549, v 0.7091 (0.5495 and 0.7129 by the pinhole).
+  - **Tests:** floor and table dots near the frame's edge land within 1.5 px of the brain's
+    projection, where the pinhole is 20-40 px off.
+  - **The bowl's boxes didn't move:** in the sim Gemma's rim box stops at the jaws where the real
+    one runs under them, and the real camera darkens the frame when the white bowl fills it.
+- **The sensor** (`camera.Sensor`, LeKiwi's cameras only): grey-world white balance, auto
+  exposure, noise, as the real cameras run with auto exposure and white balance on.
+  - **Measured over 414 front and 309 wrist frames** of LeKiwi's runs (Nov 14-17), against the
+    sim's 553 and 351 (Nov 17-18):
+
+    | | real front | sim front | real wrist | sim wrist |
+    |---|---|---|---|---|
+    | mean L* | 37.8 | 43.0 | 39.7 | 51.6 |
+    | saturation (HSV, 0-255) | 40.1 | 39.6 | 39.9 | 67.0 |
+    | b* (+ is yellow) | -1.4 | +6.3 | -3.4 | +7.6 |
+    | noise floor (the flattest tenth of 16 px tiles) | 0.66 | 0.0 | 0.82 | 0.66 |
+
+  - **The exposure's target** is the real median mean L* (37.8 front, 39.7 wrist). The noise
+    (sd 4 front, 3 wrist, before the executor's JPEG at quality 80) meets the real noise floor.
+  - **No saturation step:** the replayed frames' remaining gap (wrist 32 vs 26) is the floor's
+    colour, not the sensor's. The sim's red brick is already more saturated than the real one
+    (L*a*b* chroma 45 vs 37) and yellower (b* 25-32 vs 7-8): the materials, by eye so far.
+  - **Replayed again** (`20261118T104412`):
+    - Gemma found everything the robot found (front 7 of 7, wrist 11 of 11).
+    - The boxes' centres are within 3-5 px (median), the brick's 1-2 px once its angle is fitted.
+    - The front frames' light is within 4 L* and 2 saturation of the robot's.
+- **Two more replays:**
+  - **The tennis ball into the box** (`20261117T193723-plan`; replay `20261118T103901`):
+    - The front boxes sit 7-12 px high and about 10% small.
+    - The wrist boxes are 20% narrow: the colour snap cuts off the ball's shaded side.
+    - In the wrist frames the sim's ball reads L* 32-38 against the robot's 60-71: the sim's
+      floor is too light next to it, so the exposure darkens the ball with it.
+    - The close: 66.2 mm at load 419 (the robot's 64.5 at 500).
+  - **The brick into the bowl, the far-sighting run** (`20261117T194802-plan`; replay
+    `20261118T104002`):
+    - The robot found the brick or bowl in 17 of 34 front looks, and the sim found all 17.
+    - The sim also found 8 of the robot's 17 misses. In those the robot faced a cluttered corner
+      (cables, a power supply, a bag) with the brick out of view, while the sim's room is open,
+      its brick where it was last set down. A miss can't be anchored: it shows the room, not
+      Gemma.
+- **Next for the cameras: the materials and the light**, fitted on the replays' frames:
+  - The floor is too light next to the objects.
+  - The red brick is too yellow.
+  - The paper bowl is a straight cylinder; the real one is narrower at its base: the sim's boxes
+    come out 25% wider at the same height.
+  - The shadows are hard; the room's are soft.
+- **The arm: the robot's servos have hysteresis, the sim's don't.** By the measured joints at
+  the front approach's servo steps, LeKiwi's TCP ends 7.5 mm low after a move up (52 steps) and
+  2.9 mm after a move down (20); x -6.9 and -0.7 mm. The sim's is 4.2 low either way (x -0.9).
+  The first hover after a lift from the floor shows it most: the `sag` the carry measures is 12.0
+  mm on the robot (47 carries, the 2 g brick and the 57 g ball alike) and 5.6 in the sim (52). The
+  replay shows the effect: the carry's raised goal leaves the sim's TCP 8.5 mm over the robot's.
+  Next for the arm: the servos' dry friction (`world` `friction_nm`, the model's 0.052 N m) and
+  stiffness fitted together to the up and down errors.
+
 Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
 holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
 `make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),

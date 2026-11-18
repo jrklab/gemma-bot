@@ -20,8 +20,8 @@
      ]
     ],
     "dist": [
-     0.0,
-     0.0,
+     -0.42062333656098205,
+     0.16639725801109773,
      0.0,
      0.0,
      0.0
@@ -72,8 +72,8 @@
      ]
     ],
     "dist": [
-     0.0,
-     0.0,
+     -0.4531632390773735,
+     0.2176812091360835,
      0.0,
      0.0,
      0.0
@@ -112,7 +112,7 @@
    "floor_z": -0.10825853145355699
   },
   "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
-  "method": "the sim's own cameras: so101_sim/model.py renders LeKiwi's measured K, T_tcp_cam and T_base_cam (configs/lekiwi/calib.json, Nov 4) as pinholes, so no distortion; the turn centre and floor as measured",
+  "method": "the sim's own cameras: so101_sim/model.py renders LeKiwi's measured K, T_tcp_cam and T_base_cam (configs/lekiwi/calib.json, Nov 4) through their lenses (model.lens: pinhole renders remapped by their distortion), so the same dists (Nov 18); the turn centre and floor as measured",
   "date": "2026-11-18"
  },
  "floor_tcp_z_m": {
@@ -142,16 +142,16 @@
  "front_camera": {
   "value": {
    "u_per_deg": 0.0184,
-   "u_target": 0.5495,
+   "u_target": 0.549,
    "floor_v": 0.355,
    "range_k": 0.0583,
    "range_horizon_v": 0.335,
    "range_offset_m": 0.1,
-   "near_bottom": 0.7129,
+   "near_bottom": 0.7091,
    "mid_bottom": 0.559
   },
   "meaning": "front-camera geometry for scan/approach (skills.FRONT_*, RANGE_*)",
-  "method": "u_target, near_bottom: the reach point (robot.toml 0.25 m) on the floor projected through the sim's front camera (exact); the rest LeKiwi's (calibrate_front.py, Oct 27)",
+  "method": "u_target, near_bottom: the reach point (robot.toml 0.25 m) on the floor projected through the sim's front camera and its lens (exact; the pinhole put it at 0.5495, 0.7129); the rest LeKiwi's (calibrate_front.py, Oct 27)",
   "date": "2026-11-18"
  },
  "gripper_opening": {

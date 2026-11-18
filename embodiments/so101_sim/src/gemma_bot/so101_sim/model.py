@@ -11,6 +11,7 @@ World frame = the arm's base frame (so101_kinematics): x forward, z up, the tabl
 
 from __future__ import annotations
 
+import functools
 import json
 import re
 import urllib.request
@@ -49,11 +50,64 @@ def fetch(cache: Path = CACHE) -> Path:
 
 
 def wrist_camera(calib_path: Path) -> dict:
-    """The desk wrist camera's intrinsics and its pose in the TCP frame (calib.json, measured
-    Nov 16). The lens's distortion isn't rendered: MuJoCo's camera is a pinhole, and the sim's
-    own calibration says dist = 0."""
+    """The wrist camera's intrinsics, its lens's distortion and its pose in the TCP frame (the
+    robot's calib.json)."""
     cam = json.loads(Path(calib_path).read_text())["cameras"]["value"]["wrist"]
-    return {"K": np.array(cam["K"]), "T_tcp_cam": np.array(cam["T_tcp_cam"])}
+    return {"K": np.array(cam["K"]), "dist": np.array(cam["dist"], float), "T_tcp_cam": np.array(cam["T_tcp_cam"])}
+
+
+UNDISTORT_CRITERIA = (3, 50, 1e-10)  # convention: cv2 COUNT | EPS, to convergence (the brain's cameras.py)
+
+
+def lens(intr, dist) -> dict:
+    """How a camera with this lens is drawn: MuJoCo's camera is a pinhole, so it renders a wider
+    pinhole view (the same focal lengths, `size` big enough for every pixel of the lens's frame,
+    the principal point (its "K") moved by the margin), and `remap` (cv2.remap's map_x, map_y) takes
+    that render to the 640x480 frame the real lens makes: each frame pixel from where its ray
+    falls in the pinhole render. No distortion: the frame size, no remap. Nov 18: the replay of
+    LeKiwi's run 20261117T195617-plan put the bowl filling the wrist frame 35-45 px off where
+    the real lens (k1 -0.42) showed it; the corners move ~100 px."""
+    return _lens(tuple(np.asarray(intr, float).ravel()), tuple(np.asarray(dist, float).ravel()))
+
+
+@functools.lru_cache(maxsize=8)
+def _lens(k: tuple, d: tuple) -> dict:
+    import cv2
+
+    intr, dist = np.array(k).reshape(3, 3), np.array(d)
+    if not np.any(dist):
+        return {"K": intr, "dist": dist, "size": (WIDTH, HEIGHT), "remap": None}
+    u, v = np.meshgrid(np.arange(WIDTH, dtype=float), np.arange(HEIGHT, dtype=float))
+    px = np.stack([u.ravel(), v.ravel()], -1).reshape(-1, 1, 2)
+    if hasattr(cv2, "undistortPointsIter"):
+        n = cv2.undistortPointsIter(px, intr, dist, None, None, UNDISTORT_CRITERIA)
+    else:
+        n = cv2.undistortPoints(px, intr, dist, criteria=UNDISTORT_CRITERIA)
+    n = n.reshape(-1, 2)
+    x, y = intr[0, 0] * n[:, 0] + intr[0, 2], intr[1, 1] * n[:, 1] + intr[1, 2]
+    ox, oy = int(np.ceil(max(0.0, -x.min()))) + 1, int(np.ceil(max(0.0, -y.min()))) + 1  # convention: 1 px spare
+    size = (int(np.ceil(x.max())) + ox + 2, int(np.ceil(y.max())) + oy + 2)
+    wide = intr.copy()
+    wide[0, 2] += ox
+    wide[1, 2] += oy
+    remap = ((x + ox).reshape(HEIGHT, WIDTH).astype(np.float32), (y + oy).reshape(HEIGHT, WIDTH).astype(np.float32))
+    return {"K": wide, "dist": dist, "size": size, "remap": remap}
+
+
+def lenses(calib_path: Path) -> dict[str, dict]:
+    """Each camera's lens (lens()): the wrist's, and the front's on a robot with a base."""
+    value = json.loads(Path(calib_path).read_text())["cameras"]["value"]
+    return {name: lens(value[name]["K"], value[name]["dist"]) for name in ("wrist", "front") if name in value
+            and (name == "wrist" or "base_turn_centre" in value)}
+
+
+def frame(image: np.ndarray, lens_: dict) -> np.ndarray:
+    """A camera's frame from its pinhole render: through the lens's remap, if it has one."""
+    if lens_["remap"] is None:
+        return image
+    import cv2
+
+    return cv2.remap(image, *lens_["remap"], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 
 
 def _quat(rot: np.ndarray) -> str:
@@ -127,14 +181,16 @@ def _jaw_slices(xml: str) -> tuple[str, str]:
     return "\n".join(assets), geoms
 
 
-def _camera(name: str, pose: np.ndarray, intr: np.ndarray) -> str:
-    """A MuJoCo camera at `pose` (OpenCV's frame in its body) with OpenCV intrinsics."""
+def _camera(name: str, pose: np.ndarray, lens_: dict) -> str:
+    """A MuJoCo camera at `pose` (OpenCV's frame in its body) drawing a lens's pinhole render
+    (lens(): its K and size)."""
     rot_mj = pose[:3, :3] @ CV_TO_MJ
+    intr, (w, h) = lens_["K"], lens_["size"]
     # MuJoCo's principal point offset is the image centre minus OpenCV's (cx, cy) (Nov 17: the
     # other sign put a rendered ball twice the offset off, (+32, -11) px, at every pose).
     return (f'<camera name="{name}" pos="{" ".join(f"{v:.9g}" for v in pose[:3, 3])}" quat="{_quat(rot_mj)}" '
-            f'resolution="{WIDTH} {HEIGHT}" focalpixel="{intr[0, 0]:.6g} {intr[1, 1]:.6g}" '
-            f'principalpixel="{WIDTH / 2 - intr[0, 2]:.6g} {HEIGHT / 2 - intr[1, 2]:.6g}" sensorsize="{WIDTH} {HEIGHT}"/>')
+            f'resolution="{w} {h}" focalpixel="{intr[0, 0]:.6g} {intr[1, 1]:.6g}" '
+            f'principalpixel="{w / 2 - intr[0, 2]:.6g} {h / 2 - intr[1, 2]:.6g}" sensorsize="{w} {h}"/>')
 
 
 def base_of(calib_path: Path) -> dict | None:
@@ -144,7 +200,8 @@ def base_of(calib_path: Path) -> dict | None:
     if "base_turn_centre" not in value:
         return None
     return {"arm_height": -float(value["floor_z"]), "turn_centre": [float(v) for v in value["base_turn_centre"]],
-            "front": {"K": np.array(value["front"]["K"]), "T_base_cam": np.array(value["front"]["T_base_cam"])}}
+            "front": {"K": np.array(value["front"]["K"]), "dist": np.array(value["front"]["dist"], float),
+                      "T_base_cam": np.array(value["front"]["T_base_cam"])}}
 
 
 def jaw_rgba(calib_path: Path) -> str:
@@ -164,7 +221,6 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
     arm = (folder / ARM_XML).read_text()
     arm = arm.replace('meshdir="assets"', f'meshdir="{folder / "assets"}"')
     cam = wrist_camera(calib_path)
-    intr = cam["K"]
     base = base_of(calib_path)
     # The TCP in the gripper body: the brain's (so101_kinematics, the URDF's gripper_frame_link).
     # The MJCF's gripperframe site has the same origin but is turned 90 deg about y (Nov 17: the
@@ -174,7 +230,7 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
 
     body_tcp = so101_kinematics._TCP_TRANSFORM
     tcp = '<site group="3" name="gripperframe"'
-    camera = _camera("wrist", body_tcp @ cam["T_tcp_cam"], intr)
+    camera = _camera("wrist", body_tcp @ cam["T_tcp_cam"], lens(cam["K"], cam["dist"]))
     arm = arm.replace(tcp, camera + "\n                " + tcp, 1)
     # The desk arm lies folded at shoulder lift -101.4 deg (robot.toml [rest]), past the CAD's
     # +/-100: the real arm's calibration and the CAD differ by that much.
@@ -198,12 +254,14 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
     body = arm[arm.index("<mujoco"):]
     body = body[body.index(">") + 1: body.rindex("</mujoco>")]
     room = base is not None
-    xml = _world(body, excludes, objects, chassis_assets, room=room)
+    sizes = [v["size"] for v in lenses(calib_path).values()]
+    offscreen = (max(w for w, _ in sizes), max(h for _, h in sizes))  # every camera's pinhole render fits
+    xml = _world(body, excludes, objects, chassis_assets, room=room, offscreen=offscreen)
     assets, slices = _jaw_slices(xml)
     for _, mesh in JAWS:  # the hull off, the slices beside it in the same body
         hull = re.search(rf'<geom type="mesh" class="collision"[^>]*mesh="{mesh}"[^>]*/>', body).group(0)
         body = body.replace(hull, hull.replace("<geom ", '<geom contype="0" conaffinity="0" ', 1) + "".join(slices[mesh]), 1)
-    return _world(body, excludes, objects, chassis_assets + "\n" + assets, room=room)
+    return _world(body, excludes, objects, chassis_assets + "\n" + assets, room=room, offscreen=offscreen)
 
 
 # LeKiwi's chassis: the LeKiwi project's own parts (lekiwi_chassis.py), the owner's printed wheels
@@ -232,7 +290,7 @@ def _on_chassis(arm: str, base: dict) -> tuple[str, str]:
 
     tcx, tcy = base["turn_centre"]
     h = base["arm_height"]
-    front = _camera("front", base["front"]["T_base_cam"], base["front"]["K"])
+    front = _camera("front", base["front"]["T_base_cam"], lens(base["front"]["K"], base["front"]["dist"]))
     arm = re.sub(r'(<body name="base" pos=")[^"]+(")', rf'\g<1>{-tcx:.6f} {-tcy:.6f} {h:.6f}\2', arm, count=1)
     arm = re.sub(r'(<body name="base"[^>]*>)', lambda m: m.group(1) + "\n      " + front, arm, count=1)
     chassis = lekiwi_chassis.placed(base["turn_centre"], h)
@@ -271,7 +329,8 @@ ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
 ROOM_WALL_M = 1.0  # convention: tall enough to fill the front camera's horizon
 
 
-def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False) -> str:
+def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False,
+           offscreen: tuple[int, int] = (WIDTH, HEIGHT)) -> str:
     floor = ('<geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>' if not room else
              f'<geom name="floor" type="plane" size="{ROOM_HALF_M} {ROOM_HALF_M} 0.01" material="floor"/>\n' +
              "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" rgba="0.82 0.82 0.80 1"/>'
@@ -285,7 +344,7 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
   <option timestep="0.002" {GRIP_OPTION}/>
   <visual>
     <headlight diffuse="0.3 0.3 0.3" ambient="0.3 0.3 0.3" specular="0 0 0"/>
-    <global offwidth="{WIDTH}" offheight="{HEIGHT}"/>
+    <global offwidth="{offscreen[0]}" offheight="{offscreen[1]}"/>
   </visual>
   <asset>
     <texture name="table" type="2d" builtin="flat" rgb1="0.42 0.27 0.18" rgb2="0.36 0.22 0.14" mark="random" random="0.3" markrgb="0.48 0.32 0.22" width="512" height="512"/>

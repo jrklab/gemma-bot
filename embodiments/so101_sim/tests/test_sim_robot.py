@@ -4,6 +4,7 @@ calibrated (no prompt), and the executor's own joint and gripper commands move i
 import math
 import time
 
+import numpy as np
 import pytest
 
 mujoco = pytest.importorskip("mujoco")
@@ -170,5 +171,23 @@ def test_the_sim_routes_place_an_object_and_tell_where_it_is(executor):
     assert brick["tilt_deg"] == pytest.approx(0, abs=1)  # upright
     jaws = r.json()["jaws"]  # the TCP and the jaw tips, to judge a grasp by
     assert sorted(jaws) == ["fixed_tip", "moving_tip", "tcp"] and all(len(v) == 3 for v in jaws.values())
+    wrist = r.json()["cameras"]["wrist"]  # where the camera is, OpenCV's axes: to cast a real frame's pixel
+    assert len(wrist["pos"]) == 3 and np.allclose(np.array(wrist["R"]) @ np.array(wrist["R"]).T, np.eye(3), atol=1e-4)
     assert executor.get("/v1/sim/truth").json()["objects"]["grey paper bowl"]["kind"] == "bowl"
     assert executor.post("/v1/sim/place", json={"name": "no such thing", "x": 0, "y": 0}).status_code == 400
+
+
+def test_the_sensor_white_balances_exposes_and_adds_noise():
+    import cv2
+
+    from gemma_bot.so101_sim.camera import Sensor, develop
+
+    rng = np.random.default_rng(0)
+    yellow = np.zeros((120, 160, 3), np.uint8)
+    yellow[...] = (200, 180, 120)  # a bright, yellowish render
+    yellow[:, :40] = (60, 50, 30)
+    out = develop(yellow, Sensor(mean_l=40.0, noise_sd=3.0), rng)
+    lab = cv2.cvtColor(out, cv2.COLOR_RGB2LAB).astype(float)
+    assert lab[..., 0].mean() * 100 / 255 == pytest.approx(40.0, abs=1.5)  # exposed to the target
+    assert abs(out[..., 0].mean() - out[..., 2].mean()) < 3  # grey world: no colour cast left
+    assert np.std(out[60:, 100:, 1].astype(float)) == pytest.approx(3.0, abs=0.6)  # the noise

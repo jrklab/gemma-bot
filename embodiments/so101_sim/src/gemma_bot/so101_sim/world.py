@@ -62,6 +62,8 @@ class SimWorld:
         model.object_xml), each placed where it says."""
         self.objects = [dict(o) for o in objects or []]
         self.m = mujoco.MjModel.from_xml_string(model.world_xml(calib_path, objects=self.objects))
+        self.lenses = model.lenses(calib_path)  # each camera's lens: its pinhole render and remap (camera.py)
+        self.sensors: dict = {}  # each camera's camera.Sensor, where the robot has one (robot.py)
         if friction_nm is not None:
             for name in JOINTS:
                 self.m.dof_frictionloss[self.m.jnt_dofadr[self.m.joint(name).id]] = friction_nm
@@ -253,6 +255,16 @@ class SimWorld:
                 v = self.m.mesh_vert[adr:adr + n] @ self.d.geom_xmat[g].reshape(3, 3).T + self.d.geom_xpos[g]
                 out[key] = [round(float(x), 4) for x in v[np.argmin(v[:, 2])]]
             return out
+
+    def cameras(self) -> dict[str, dict]:
+        """Each camera's pose in the world's frame, OpenCV's way (z along the view, y down): its
+        position (m) and the rotation from the camera's axes to the world's, to cast a real
+        frame's pixel from where the simulated camera is (tools/sim_replay.py)."""
+        flip = np.diag([1.0, -1.0, -1.0])  # MuJoCo's camera looks along -z with y up
+        with self.lock:
+            return {self.m.camera(i).name: {"pos": [round(float(v), 5) for v in self.d.cam_xpos[i]],
+                                            "R": (self.d.cam_xmat[i].reshape(3, 3) @ flip).round(6).tolist()}
+                    for i in range(self.m.ncam)}
 
     # --- the servos ---
 

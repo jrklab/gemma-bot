@@ -3,6 +3,7 @@ forward kinematics, and where the wrist camera sees a point on the table."""
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 
@@ -47,14 +48,17 @@ def test_the_wrist_camera_sees_a_table_point_where_the_brains_camera_model_proje
     for _ in range(20):
         q = kin.inverse_kinematics(q, goal, orientation_weight=0.5, max_iters=200)
     d.qpos[:5] = q
-    renderer = mujoco.Renderer(m, model.HEIGHT, model.WIDTH)
+    lens = model.lens(cam["K"], cam["dist"])  # the real lens: a wider pinhole render, remapped
+    renderer = mujoco.Renderer(m, lens["size"][1], lens["size"][0])
     cam_pose = kin.forward_kinematics(q) @ cam["T_tcp_cam"]
-    for p in ([0.2, 0.0, 0.001], [0.23, 0.02, 0.001], [0.18, -0.03, 0.001]):
+    for p in ([0.2, 0.0, 0.001], [0.23, 0.02, 0.001], [0.18, -0.03, 0.001], [0.15, -0.06, 0.001]):
         d.mocap_pos[0] = p
         mujoco.mj_forward(m, d)
         renderer.update_scene(d, camera="wrist")
-        img = renderer.render().astype(int)
+        img = model.frame(renderer.render(), lens).astype(int)
         v, u = np.nonzero((img[..., 0] > 150) & (img[..., 1] < 60) & (img[..., 2] < 60))
-        pc = np.linalg.inv(cam_pose) @ np.append(p, 1)
-        projected = (cam["K"] @ (pc[:3] / pc[2]))[:2]
+        pc = (np.linalg.inv(cam_pose) @ np.append(p, 1))[:3]
+        projected = cv2.projectPoints(pc.reshape(1, 3), np.zeros(3), np.zeros(3), cam["K"], cam["dist"])[0].ravel()
         assert np.linalg.norm([u.mean() - projected[0], v.mean() - projected[1]]) < 1.5  # px
+    pinhole = (cam["K"] @ (pc / pc[2]))[:2]
+    assert np.linalg.norm(pinhole - projected) > 10  # the last point near the edge: the lens moves it

@@ -49,6 +49,8 @@ def render(out: Path) -> list[Path]:
     m = mujoco.MjModel.from_xml_string(model.world_xml(CALIB))
     d = mujoco.MjData(m)
     r = mujoco.Renderer(m, model.HEIGHT, model.WIDTH)
+    lens = model.lenses(CALIB)["wrist"]
+    rw = mujoco.Renderer(m, lens["size"][1], lens["size"][0])  # the wrist's pinhole render, remapped by its lens
     outside = mujoco.MjvCamera()
     outside.lookat[:], outside.distance, outside.azimuth, outside.elevation = [0.12, 0, 0.08], 0.65, 135, -25
     out.mkdir(parents=True, exist_ok=True)
@@ -58,9 +60,11 @@ def render(out: Path) -> list[Path]:
         d.qpos[5] = 0.5  # the gripper a little open
         mujoco.mj_forward(m, d)
         for view, cam in (("wrist", "wrist"), ("outside", outside)):
-            r.update_scene(d, camera=cam)
+            ren = rw if view == "wrist" else r
+            ren.update_scene(d, camera=cam)
+            img = ren.render()
             f = out / f"{name}_{view}.png"
-            Image.fromarray(r.render()).save(f)
+            Image.fromarray(model.frame(img, lens) if view == "wrist" else img).save(f)
             files.append(f)
     return files
 

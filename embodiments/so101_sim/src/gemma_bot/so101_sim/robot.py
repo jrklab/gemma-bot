@@ -24,7 +24,7 @@ from lerobot.robots.lekiwi.lekiwi import LeKiwi
 
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 from gemma_bot.so101_sim.bus import ADDR, RESOLUTION, ZERO_TICK, SimBus
-from gemma_bot.so101_sim.camera import SimCamera, SimCameraConfig
+from gemma_bot.so101_sim.camera import Sensor, SimCamera, SimCameraConfig
 from gemma_bot.so101_sim.world import SimWorld
 
 logger = logging.getLogger(__name__)
@@ -128,6 +128,12 @@ LEKIWI_CALIB = REPO / "configs" / "lekiwi" / "calib.json"
 # shortfall (5.5 / 4.9 mm x / z at the hover, 561 looks over 15 runs, Nov 15-17) by
 # tools/sim_servo_fit.py --robot lekiwi, Nov 18: RMS 0.66 mm. The desk's 7.4 V ones: world.STIFFNESS.
 LEKIWI_STIFFNESS = 0.025
+# LeKiwi's cameras' sensors (camera.Sensor), Nov 18. mean_l: the real frames' median mean L* (414
+# front, 309 wrist frames of its runs Nov 14-17; the sim's were 43.0 and 51.6 without one).
+# noise_sd: the real frames' noise floor (the flattest tenth of 16 px tiles: 0.66 front, 0.82
+# wrist) met after the executor's JPEG (quality 80) by the sim's frames of tools/sim_replay.py's
+# run 20261118T102642 redeveloped (sd 4: 0.66; sd 3: 0.82).
+LEKIWI_SENSORS = {"front": Sensor(mean_l=37.8, noise_sd=4.0), "wrist": Sensor(mean_l=39.7, noise_sd=3.0)}
 LEKIWI_REST_DEG = {"shoulder_pan": -1.23, "shoulder_lift": -99.77, "elbow_flex": 94.4, "wrist_flex": 52.65,
                    "wrist_roll": 88.25}
 
@@ -153,3 +159,4 @@ class LeKiwiSim(Simulated, LeKiwi):
         start = {k: math.radians(v) for k, v in LEKIWI_REST_DEG.items()} | {"gripper": 0.0}
         self._simulate(world or SimWorld(LEKIWI_CALIB, start=start, objects=scene_objects(config.scene),
                                          stiffness=LEKIWI_STIFFNESS))
+        self.world.sensors = dict(LEKIWI_SENSORS)
