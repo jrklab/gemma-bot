@@ -280,8 +280,84 @@ textures and lights, and Phase 3 measures this before anything else is built on 
 
 # LeKiwi in simulation (plan, Nov 17)
 
-Status: phase 1 done (Nov 17). The desk arm's sim (above) is the template: the same seam,
-tools and judging, plus a base and a front camera.
+Status: phases 1-3 done, phase 4 started (Nov 17-18). The desk arm's sim (above) is the template:
+the same seam, tools and judging, plus a base and a front camera.
+
+Phase 4, first runs (Nov 18, night; the owner away):
+- **LeKiwi's servos fitted** to its own centring looks (`tools/sim_servo_fit.py --robot lekiwi`,
+  561 looks over 15 runs: 5.5 / 4.9 mm short in x / z at the hover): stiffness 0.025 of the model's
+  (`robot.LEKIWI_STIFFNESS`), RMS 0.66 mm; about twice the desk's (7.4 V against 12 V).
+- **The floor** by `calibrate_floor.py` again: TCP -0.1002 m at contact (the robot's -0.1014).
+- **The gripper curve** now to 70 mm (the ball needs 66). An 81.1 mm box stalled at the 70 mm
+  box's angle: it caught on the gripper's body, so it isn't a measurement.
+- **`run-skills pick "tennis ball"`, driven:** approach, line-up, plan (round, 63.7 mm), align,
+  centring, land, close, lift: held.
+- **`plan-brain "grab the tennis ball and put it into the box"`** (run `20261118T002843-plan`): the
+  pick held, the marker approach drove 19 cm and backed off 1.5 cm (the wheels' 6%, as on the
+  robot), the box measured 11.3 cm by its marker. Then the ball fell from the jaws as the arm rose
+  and tilted to the place's hover, landed in front of the marker, and the place stopped: "lost the
+  box's marker". That pick had closed at 48.7 deg (68.6 mm by the curve), wider than the ball;
+  the robot's own close on the ball reads 44.0 deg, its 64.5 mm. A bench grasp with the ball
+  centred closes at 46.6 deg and holds through a lift (the fixed jaw at the ball's equator, the
+  moving jaw 13 mm above it). Open: why that pick met the ball off centre, and whether a quick
+  tilt with the moving jaw above the equator should drop it. The ball then rolled 1.6 m: MuJoCo had
+  no rolling resistance (fixed: condim 6, 1 mm).
+- **`run-skills trials "red brick" --n 5 --back 0.40`** (run `20261118T003257-skills-trials`): 3 of
+  5 (the robot: 5 of 5). After trial 3's put-down the brick lay on its side, and trials 4 and 5
+  closed past it: the desk's open item "a brick on its side isn't picked", reproduced; but the
+  sim's put-down tipping it over isn't the robot's (5 of 5 stayed upright). Open.
+- **`plan-brain "pick the red brick and put it into the paper bowl"`** (run `20261118T003840-plan`):
+  placed, 8 mm from the bowl's centre by the truth. On the way a base move timed out ("wheels
+  slipping or blocked?") and the retry placed it: the CAD chassis likely touched the bowl. Open.
+
+Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
+holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
+`make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),
+the red and dark green bricks, the paper bowl (6.3 cm tall, 9.5 cm), a white box and a dark bag.
+- **The marker:** the brain's own detection finds it from 0.48 to 0.93 m; its centre within
+  1.7-9.2 mm of the truth, the face's heading within 6 deg, and the box's height from the face's
+  top 11.40-11.48 cm (true 11.5; the real LeKiwi reads 12.1). The far wall's shelf had to be wood,
+  not black: against black, the box's top couldn't be found.
+- **Gemma through the front camera** (36 trials, run `20261118T001929-sim-front-find`, the room
+  cleared but for the object asked for):
+
+  | | 0.3-0.6 m | 0.6-0.9 m | 0.9-1.2 m |
+  |---|---|---|---|
+  | tennis ball, boxed right (first sight / tracked) | 4/4, 4/4 | 4/4, 4/4 | 4/4, 3/4 |
+  | paper bowl | 4/4, 4/4 | 4/4, 4/4 | 4/4, 3/4 |
+  | red brick | 4/4, 4/4 | 0/4 | 0/4 |
+  | range from the box's bottom, error (mm) | -58 to +33 | ball +53, bowl -51 to -159, brick -118 to -182 | ball -56 to -115, brick -216 to -262 |
+
+  Beyond 0.6 m the red brick is ~20 px across, and Gemma's box lands about its own size off (below
+  and beside it), so the range from its bottom comes out 12-26 cm short. Far ranges drift 5-16 cm
+  for the ball and the bowl too. That is LeKiwi's far-sighting problem (the two models' boxes of
+  the far brick disagreeing; a bowl seen from ~1 m 11-12 cm off its remembered spot), reproduced.
+  The front camera's boxes aren't snapped to the object's colour, as the wrist camera's are: a
+  fix to judge here first.
+- A first run had the marked box straight ahead hiding the objects; the measurement now clears
+  the room but for the object asked for.
+
+Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `so101_sim/robot.py`; `configs/lekiwi_sim/`):
+- **The chassis is LeKiwi's own CAD** (`lekiwi_chassis.py`: SIGRobotics-UIUC/LeKiwi's URDF,
+  Apache-2.0, pinned; 24 parts, its wheels left out), placed by the pan axis and the wheel shafts
+  one wheel radius (54 mm) over the floor. Its camera then lands 0.3 mm from the calibrated front
+  camera's height (4 and 10 mm across). The arm's mounting face as the reference had put
+  everything 15 mm high.
+- **The CAD's wheels centre 36 mm ahead of the measured turn centre.** Its back wheel's shaft is
+  19 mm further out than the others (0.119 against 0.100 m), and LeRobot's wheel matrix drives all
+  three as if equally far out, so a turn also shifts the base. The sim turns about the measured
+  centre (`calib.json` `base_turn_centre`).
+- **The wheels on the simulated bus:** ids 7-9 in LeRobot's raw velocity, through LeRobot's own
+  wheel matrix. The base moves on the true 53.1 mm wheels, and the executor's odometry reads 50.
+  Through the executor (the brain's `Robot.base`): forward 0.30 m ends by odometry at 0.29 (its
+  1 cm tolerance) and truly 309 mm; left 0.20 gives 0.19 and 203 mm; a 90 deg turn gives 88.2 and
+  94.2. Every true move is 1.062 times the odometry, turns too (not yet measured on the robot).
+- **The floor measured** by `calibrate_floor.py`: TCP -0.0998 m at contact (the real LeKiwi
+  -0.1014). The gripper curve is the desk sim's (the same arm and jaws).
+- **The front camera's reach point** is exact in the sim (u 0.549, v 0.713). LeKiwi's own
+  `u_target` reads 0.451 (Oct 27, before the Nov 4 camera calibration); only `near_bottom` is used.
+- The free-air sag during the touches, 6-11 mm, is the desk's servo fit; LeKiwi's 12 V servos
+  hold 4-5 mm. Phase 4 fits them.
 
 Phase 1 (`so101_sim/model.py`, `tests/test_lekiwi_model.py`): `world_xml` builds either robot from
 its own `calib.json`. One whose calibration has a base turn centre (LeKiwi's) gets the chassis on

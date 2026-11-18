@@ -1,0 +1,41 @@
+# The simulated LeKiwi (embodiments/so101_sim: LeKiwiSim, MuJoCo; executor: lekiwi-sim-server on :8004).
+# LeKiwi's own values (configs/lekiwi/robot.toml, copied Nov 18); the sim measures its own where it can.
+
+[executor]
+url = "http://127.0.0.1:8004"  # lekiwi-sim-server, on this computer
+
+# LeKiwi (SO-101 arm on an omni base, front and wrist cameras): the values the brain's skills use
+# that belong to this robot, not to a skill. gemma_bot/brain/params.py reads them (the robot by
+# GEMMA_BOT_ROBOT, default lekiwi) and says where each comes from; a value missing here stops the
+# brain at start. What the executor itself enforces (joint limits, base move limits and where it
+# ends a drive or a turn) isn't here: the brain reads it from the robot's /v1/describe.
+# Its measured calibration is beside this file: calib.json (written by gemma_bot.brain.calibration).
+
+[arm]
+reach_point_x_m = 0.25     # where an object is picked from, arm x (reach at 10 cm: 0.14-0.28 m)
+hover_height_m = 0.10      # jaw tips over the floor for the line-up and the first servo
+free_speed_mps = 0.08      # straight-line speed in free air
+near_speed_mps = 0.02      # the last centimetres to the floor (the Pi's contact watch reads it)
+roll_from_rest_deg = 90.0  # the wrist roll stays this close to its rest angle (cabling)
+fold_clear_m = 0.165       # jaw tips above the floor beyond which a fold can't catch a target
+
+[gripper]
+jaw_depth_m = 0.063        # from the jaw tips to the palm (SO-101 jaws)
+empty_max_mm = 5.0         # a close that stops wider holds something
+close_speed_dps = 39.0     # slow enough for the Pi's stall detection to stop on the object
+jaw_colour = "blue"        # the jaws' colour in the wrist camera (vision.jaw_geometry)
+
+[base]
+speed_mps = 0.12           # drive speed (the Pi's limit 0.15)
+turn_dps = 40.0            # turn speed (the Pi's limit 45)
+min_turn_deg = 3.0         # the smallest turn that moves
+
+[body]
+# The arm planner's keep-out: points past the elbow may not come back over the robot (x below
+# front_x_m in the arm's base frame) lower than top_z_m. Observed (Oct 31): the front camera at the
+# base's front, 8.5 cm out; floor touches at 18 cm reaching the floor.
+front_x_m = 0.10
+top_z_m = 0.03
+# The floor (jaw tips at contact) in the arm's base frame before a floor calibration: the floor
+# touches' TCP at contact (-0.1046 m, Oct 30, calibrate_all) less JAW_TIP_OFFSET_M (6.3 mm).
+floor_z_m = -0.1109

@@ -19,6 +19,8 @@ from pathlib import Path
 from lerobot.cameras import CameraConfig
 from lerobot.motors import MotorCalibration
 from lerobot.robots.config import RobotConfig
+from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
+from lerobot.robots.lekiwi.lekiwi import LeKiwi
 
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 from gemma_bot.so101_sim.bus import ADDR, RESOLUTION, ZERO_TICK, SimBus
@@ -54,6 +56,9 @@ def ideal_calibration(world: SimWorld, motors) -> dict[str, MotorCalibration]:
     """Each motor's range: its joint's limits in ticks around ZERO_TICK, no homing offset."""
     out = {}
     for name, motor in motors.items():
+        if name.startswith("base_"):  # a wheel: a full turn, as LeKiwi.calibrate() records them
+            out[name] = MotorCalibration(id=motor.id, drive_mode=0, homing_offset=0, range_min=0, range_max=RESOLUTION - 1)
+            continue
         lo, hi = world.m.jnt_range[world.m.joint(name.removeprefix("arm_")).id]
         span = max(abs(lo), abs(hi)) * RESOLUTION / (2 * math.pi)
         if name == "arm_gripper":  # RANGE_0_100: closed (its lower limit) to open
@@ -64,18 +69,17 @@ def ideal_calibration(world: SimWorld, motors) -> dict[str, MotorCalibration]:
     return out
 
 
-class SO101Sim(SO101Desk):
-    config_class = SO101SimConfig
-    name = "so101_sim"
+class Simulated:
+    """What makes a LeRobot robot class simulated (mixed in before it): its world, an ideal
+    calibration (written once), its bus answered by the world (SimBus), a camera for each of the
+    world's (SimCamera), the world's clock running while connected."""
 
-    def __init__(self, config: SO101SimConfig, world: SimWorld | None = None):
-        super().__init__(config)  # the desk's: a Feetech bus on no port, replaced below
-        objects = tomllib.loads(Path(config.scene).read_text()).get("object", []) if config.scene else []
-        self.world = world or SimWorld(CAMERA_CALIB, start=rest_pose(), objects=objects)
+    def _simulate(self, world: SimWorld) -> None:
+        self.world = world
         if not self.calibration:
             self.calibration = ideal_calibration(self.world, self.bus.motors)
             self._save_calibration()
-            logger.info("so101_sim: an ideal calibration written to %s", self.calibration_fpath)
+            logger.info("%s: an ideal calibration written to %s", self.name, self.calibration_fpath)
         self.bus = SimBus(self.world, self.bus.motors, calibration=self.calibration)
         # The motors as calibrated (their registers hold it), so connect() asks nothing.
         for name, cal in self.calibration.items():
@@ -83,7 +87,8 @@ class SO101Sim(SO101Desk):
             regs[ADDR["Min_Position_Limit"]], regs[ADDR["Max_Position_Limit"]] = cal.range_min, cal.range_max
             regs[ADDR["Homing_Offset"]] = cal.homing_offset
         SimCamera.world = self.world  # a camera remade after a stall (robot_bridge) finds it too
-        self.cameras = {"wrist": SimCamera(SimCameraConfig(name="wrist"), self.world)}
+        names = [self.world.m.camera(i).name for i in range(self.world.m.ncam)]
+        self.cameras = {n: SimCamera(SimCameraConfig(name=n), self.world) for n in names}
 
     @property
     def _cameras_ft(self) -> dict[str, tuple]:
@@ -98,3 +103,53 @@ class SO101Sim(SO101Desk):
     def disconnect(self) -> None:
         super().disconnect()
         self.world.stop()
+
+
+def scene_objects(scene: str | None) -> list[dict]:
+    return tomllib.loads(Path(scene).read_text()).get("object", []) if scene else []
+
+
+class SO101Sim(Simulated, SO101Desk):
+    config_class = SO101SimConfig
+    name = "so101_sim"
+
+    def __init__(self, config: SO101SimConfig, world: SimWorld | None = None):
+        super().__init__(config)  # the desk's: a Feetech bus on no port, replaced below
+        self._simulate(world or SimWorld(CAMERA_CALIB, start=rest_pose(), objects=scene_objects(config.scene)))
+
+
+# --- LeKiwi ---
+
+# LeKiwi's own measurements: its cameras, base turn centre and floor (calib.json), its jaws' colour.
+LEKIWI_CALIB = REPO / "configs" / "lekiwi" / "calib.json"
+# Where LeKiwi's arm lies folded (common/arm.py NAMED_POSES "rest", the elbow where it lies:
+# REST_HOLD_ELBOW_DEG's 94.4), degrees; the gripper closed.
+# LeKiwi's 12 V servos (all at P 16) as a share of the model's gains: fitted to its centring looks'
+# shortfall (5.5 / 4.9 mm x / z at the hover, 561 looks over 15 runs, Nov 15-17) by
+# tools/sim_servo_fit.py --robot lekiwi, Nov 18: RMS 0.66 mm. The desk's 7.4 V ones: world.STIFFNESS.
+LEKIWI_STIFFNESS = 0.025
+LEKIWI_REST_DEG = {"shoulder_pan": -1.23, "shoulder_lift": -99.77, "elbow_flex": 94.4, "wrist_flex": 52.65,
+                   "wrist_roll": 88.25}
+
+
+@RobotConfig.register_subclass("lekiwi_sim")
+@dataclass
+class LeKiwiSimConfig(LeKiwiConfig):
+    port: str = "sim"
+    id: str = "lekiwi_sim"
+    cameras: dict[str, CameraConfig] = field(default_factory=dict)  # made by LeKiwiSim (its world)
+    scene: str | None = str(REPO / "configs" / "lekiwi_sim" / "scenes" / "room.toml")  # the objects
+
+
+class LeKiwiSim(Simulated, LeKiwi):
+    """LeRobot's LeKiwi, its nine motors (the arm's six, the three wheels) and two cameras
+    simulated: the arm on its chassis in a room (model.py, lekiwi_chassis.py)."""
+
+    config_class = LeKiwiSimConfig
+    name = "lekiwi_sim"
+
+    def __init__(self, config: LeKiwiSimConfig, world: SimWorld | None = None):
+        super().__init__(config)  # LeKiwi's: a Feetech bus on no port, replaced below
+        start = {k: math.radians(v) for k, v in LEKIWI_REST_DEG.items()} | {"gripper": 0.0}
+        self._simulate(world or SimWorld(LEKIWI_CALIB, start=start, objects=scene_objects(config.scene),
+                                         stiffness=LEKIWI_STIFFNESS))

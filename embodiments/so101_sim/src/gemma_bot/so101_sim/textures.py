@@ -1,0 +1,78 @@
+"""Textures for the simulated room, made once into ~/.cache/gemma-bot/textures/:
+- the shoe box's ArUco markers, as make_markers.py prints them (DICT_5X5_100, ids 90 and 91, a
+  60 mm black square with its 10 mm white margin), so the brain's marker detection reads them;
+- the tennis ball: optic yellow with a little fuzz and its white seam (the classic two-lobed
+  curve), as a cube map: MuJoCo wraps a cube texture onto a sphere without seams of its own.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+
+CACHE = Path.home() / ".cache" / "gemma-bot" / "textures"
+MARKER_MM, MARGIN_MM = 60.0, 10.0  # make_markers.py
+MARKER_PX_PER_MM = 8  # convention: sharp at the front camera's closest look
+BALL_FACE_PX = 256  # convention: each cube face; the ball is ~60 px across in the front camera at 30 cm
+BALL_RGB = (205, 222, 95)  # LeKiwi's front frames: the ball's optic yellow (Nov 17), by eye
+SEAM_RGB = (235, 235, 225)
+SEAM_HALF_WIDTH_RAD = 0.06  # convention: a ~4 mm seam on the 64.5 mm ball
+
+
+def marker_png(marker_id: int) -> Path:
+    """The marker with its white margin, as printed (make_markers.py)."""
+    import cv2
+
+    out = CACHE / f"aruco_5x5_100_id{marker_id}.png"
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        side = int(MARKER_MM * MARKER_PX_PER_MM)
+        m = int(MARGIN_MM * MARKER_PX_PER_MM)
+        img = cv2.aruco.generateImageMarker(cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_100), marker_id, side, borderBits=1)
+        cv2.imwrite(str(out), cv2.copyMakeBorder(img, m, m, m, m, cv2.BORDER_CONSTANT, value=255))
+    return out
+
+
+def _seam(n: int = 720) -> np.ndarray:
+    """Points along a tennis ball's seam (unit vectors): the classic two-lobed curve."""
+    t = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    a, b = 0.75, 0.25  # convention: the usual lobe shape
+    p = np.stack([a * np.cos(t) + b * np.cos(3 * t), a * np.sin(t) - b * np.sin(3 * t), 2 * np.sqrt(a * b) * np.sin(2 * t)], axis=1)
+    return p / np.linalg.norm(p, axis=1, keepdims=True)
+
+
+def ball_png() -> Path:
+    """The ball's cube map, one image laid out as MuJoCo's gridlayout ".U..LFRB.D.." (3 x 4)."""
+    from PIL import Image
+
+    out = CACHE / "tennis_ball_cube.png"
+    if out.exists():
+        return out
+    out.parent.mkdir(parents=True, exist_ok=True)
+    n = BALL_FACE_PX
+    seam = _seam()
+    rng = np.random.default_rng(64)
+    u = (np.arange(n) + 0.5) / n * 2 - 1
+    uu, vv = np.meshgrid(u, -u)
+    ones = np.ones_like(uu)
+    # Each face's outward directions (MuJoCo's cube faces: +x right, -x left, +y up... as a skybox).
+    faces = {"R": (ones, vv, -uu), "L": (-ones, vv, uu), "U": (uu, ones, -vv), "D": (uu, -ones, vv),
+             "F": (uu, vv, ones), "B": (-uu, vv, -ones)}
+    grid = Image.new("RGB", (4 * n, 3 * n))
+    where = {"U": (1, 0), "L": (0, 1), "F": (1, 1), "R": (2, 1), "B": (3, 1), "D": (1, 2)}
+    for face, (x, y, z) in faces.items():
+        d = np.stack([x, y, z], axis=-1).reshape(-1, 3)
+        d /= np.linalg.norm(d, axis=1, keepdims=True)
+        near = np.zeros(len(d))
+        for k in range(0, len(d), 8192):  # the angle to the nearest seam point, in chunks
+            near[k:k + 8192] = np.arccos(np.clip((d[k:k + 8192] @ seam.T).max(axis=1), -1, 1))
+        img = np.empty((len(d), 3))
+        img[:] = BALL_RGB
+        img *= rng.uniform(0.9, 1.06, (len(d), 1))  # the felt's fuzz
+        on = near < SEAM_HALF_WIDTH_RAD
+        img[on] = SEAM_RGB
+        gx, gy = where[face]
+        grid.paste(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8).reshape(n, n, 3)), (gx * n, gy * n))
+    grid.save(out)
+    return out

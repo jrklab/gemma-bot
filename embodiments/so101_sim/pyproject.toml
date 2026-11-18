@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gemma-bot-so101-sim"
 version = "0.1.0"
-description = "A simulated SO-101 desk arm (MuJoCo) behind gemma-bot's executor"
+description = "Simulated robots (MuJoCo) behind gemma-bot's executor: the SO-101 desk arm, LeKiwi"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = ["gemma-bot-so101-desk", "gemma-bot-models", "mujoco>=3.2"]
 
 [project.scripts]
 so101-sim-server = "gemma_bot.so101_sim.server:main"
+lekiwi-sim-server = "gemma_bot.so101_sim.server:lekiwi_main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

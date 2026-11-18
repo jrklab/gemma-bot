@@ -9,6 +9,13 @@ The servo's rules emulated (STS3215, LeRobot's feetech tables):
 - Actual tick 2047 is the joint's zero (the URDF's, as robot_bridge.HOMING_TICK), 4096 a turn.
 - Present_Load: 0..1000 (a thousandth of full torque), the sign in bit 10.
 - Torque_Enable, P_Coefficient and Torque_Limit change the joint's actuator (world.py).
+- LeKiwi's wheels (base_left/back/right_wheel, ids 7-9, velocity mode): Goal_Velocity in LeRobot's
+  raw steps/s (sign bit 15), turned into the base's body velocity by LeRobot's own wheel matrix
+  (LeKiwi._body_to_wheel_raw: wheels at 240, 0, 120 deg less 90; base radius 0.125 m; wheel radius
+  0.05 m). The base then moves TRUE_WHEEL_RADIUS_M / 0.05 times that: the owner's printed wheels
+  are bigger than LeRobot's formula. Present_Velocity is the wheels' spin from the base's true
+  motion, so the executor's odometry reads what LeKiwi's does (~6% short), and a blocked base
+  reads still.
 Other registers keep what's written and answer it back.
 """
 
@@ -16,6 +23,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 from lerobot.motors import Motor
 from lerobot.motors.feetech import FeetechMotorsBus
 from lerobot.motors.feetech.tables import STS_SMS_SERIES_CONTROL_TABLE as TABLE
@@ -31,6 +39,17 @@ LOAD_SIGN_BIT, HOMING_SIGN_BIT, POSITION_SIGN_BIT = 10, 11, 15
 DEFAULTS = {"Model_Number": 777, "Min_Position_Limit": 0, "Max_Position_Limit": RESOLUTION - 1,
             "Max_Torque_Limit": 1000, "Torque_Limit": 1000, "P_Coefficient": 32, "D_Coefficient": 32,
             "Present_Voltage": 74, "Present_Temperature": 25, "Max_Temperature_Limit": 70}
+
+
+# LeRobot's LeKiwi wheel matrix (lekiwi.py _body_to_wheel_raw / _wheel_raw_to_body), rows: the
+# left, back and right wheels; a wheel's rim speed from the body's (vx, vy, w).
+WHEELS = ("base_left_wheel", "base_back_wheel", "base_right_wheel")
+FORMULA_WHEEL_RADIUS_M, FORMULA_BASE_RADIUS_M = 0.05, 0.125
+WHEEL_MATRIX = np.array([[np.cos(a), np.sin(a), FORMULA_BASE_RADIUS_M] for a in np.radians(np.array([240, 0, 120]) - 90)])
+# The owner's wheels' rolling radius: the box's marker against the odometry over four drives
+# (1.054-1.069; docs/simulation.md "LeKiwi's wheels"), the printed wheel's outer 54 mm a little more.
+TRUE_WHEEL_RADIUS_M = 0.0531
+STEPS_PER_RAD = RESOLUTION / (2 * math.pi)
 
 
 def _signed(raw: int, bit: int) -> int:
@@ -57,6 +76,7 @@ class SimBus(FeetechMotorsBus):
         self._joint = joints or {m: m.removeprefix("arm_") for m in motors}
         self._regs = {m.id: {ADDR[k]: v for k, v in DEFAULTS.items()} for m in motors.values()}
         self._name = {m.id: name for name, m in motors.items()}
+        self._wheel_goal = dict.fromkeys(WHEELS, 0)  # raw steps/s
         self._open = False
 
     # --- the port ---
@@ -81,8 +101,26 @@ class SimBus(FeetechMotorsBus):
     def _homing(self, id_: int) -> int:
         return _signed(self._regs[id_].get(ADDR["Homing_Offset"], 0), HOMING_SIGN_BIT)
 
+    def _wheel_speed(self, name: str) -> int:
+        """A wheel's spin (raw steps/s) from the base's true motion."""
+        rim = WHEEL_MATRIX @ self.world.base_velocity()  # m/s at the true wheel's rim
+        return int(round(rim[WHEELS.index(name)] / TRUE_WHEEL_RADIUS_M * STEPS_PER_RAD))
+
+    def _drive(self) -> None:
+        """The wheels' goals as the base's body velocity: LeRobot's matrix, then the true wheels."""
+        spin = np.array([self._wheel_goal[w] for w in WHEELS]) / STEPS_PER_RAD  # rad/s
+        body = np.linalg.solve(WHEEL_MATRIX, spin * FORMULA_WHEEL_RADIUS_M)
+        self.world.set_base_velocity(*(body * TRUE_WHEEL_RADIUS_M / FORMULA_WHEEL_RADIUS_M))
+
     def _get(self, id_: int, addr: int) -> int:
-        j = self._joint[self._name[id_]]
+        name = self._name[id_]
+        if name in WHEELS:
+            if addr == ADDR["Present_Velocity"]:
+                return _sign_magnitude(self._wheel_speed(name), POSITION_SIGN_BIT)
+            if addr == ADDR["Present_Position"]:
+                return 0
+            return self._regs[id_].get(addr, 0)
+        j = self._joint[name]
         if addr == ADDR["Present_Position"]:
             return max(0, ticks(self.world.angle(j)) - self._homing(id_))
         if addr == ADDR["Goal_Position"]:
@@ -96,8 +134,15 @@ class SimBus(FeetechMotorsBus):
         return self._regs[id_].get(addr, 0)
 
     def _set(self, id_: int, addr: int, value: int) -> None:
-        j = self._joint[self._name[id_]]
+        name = self._name[id_]
         regs = self._regs[id_]
+        if name in WHEELS:
+            regs[addr] = value
+            if addr == ADDR["Goal_Velocity"]:
+                self._wheel_goal[name] = _signed(value, POSITION_SIGN_BIT)
+                self._drive()
+            return
+        j = self._joint[name]
         if addr == ADDR["Goal_Position"]:
             lo, hi = regs[ADDR["Min_Position_Limit"]], regs[ADDR["Max_Position_Limit"]]
             present = min(max(_signed(value, POSITION_SIGN_BIT), lo), hi)  # the servo holds a goal within its limits

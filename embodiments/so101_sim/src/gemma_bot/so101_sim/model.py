@@ -184,10 +184,13 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
                       f'joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
     # No contacts between the arm's own links: each collides as its mesh's convex hull, and folded
     # the hulls overlap (the real arm never leans on itself; the executor keeps it apart).
+    chassis_assets = ""
     if base is not None:
-        arm = _on_chassis(arm, base)
+        arm, chassis_assets = _on_chassis(arm, base)
     bodies = re.findall(r'<body name="([^"]+)"', arm)
     excludes = "\n".join(f'    <exclude body1="{a}" body2="{b}"/>' for i, a in enumerate(bodies) for b in bodies[i + 1:])
+    if base is not None:  # the chassis rides on the floor through its joints, not its parts' contacts
+        excludes += '\n    <exclude body1="world" body2="chassis"/>'
     # The desk arm's jaws are red (robot.toml jaw_colour), the model's yellow: the wrist camera sees
     # mostly them.
     for part in ("moving_jaw_so101_v1_material", "wrist_roll_follower_so101_v1_material"):
@@ -195,48 +198,73 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
     body = arm[arm.index("<mujoco"):]
     body = body[body.index(">") + 1: body.rindex("</mujoco>")]
     room = base is not None
-    xml = _world(body, excludes, objects, room=room)
+    xml = _world(body, excludes, objects, chassis_assets, room=room)
     assets, slices = _jaw_slices(xml)
     for _, mesh in JAWS:  # the hull off, the slices beside it in the same body
         hull = re.search(rf'<geom type="mesh" class="collision"[^>]*mesh="{mesh}"[^>]*/>', body).group(0)
         body = body.replace(hull, hull.replace("<geom ", '<geom contype="0" conaffinity="0" ', 1) + "".join(slices[mesh]), 1)
-    return _world(body, excludes, objects, assets, room=room)
+    return _world(body, excludes, objects, chassis_assets + "\n" + assets, room=room)
 
 
-# LeKiwi's chassis, primitives (its cameras see little of it): a deck under the arm's base, its
-# front edge just behind the front camera, and three wheels where LeRobot's wheel matrix puts
-# them (LeKiwi._body_to_wheel_raw: at 240, 0, 120 deg less 90, 0.125 m from the centre, 0.05 m
-# radius). Arm-frame x of the deck's front edge: the front camera sits at 0.085 (convention).
-DECK = {"centre_x": -0.04, "radius": 0.12, "bottom": 0.035, "rgba": "0.15 0.15 0.15 1"}  # convention: by eye
-WHEELS = {"angles_deg": (150.0, -90.0, 30.0), "base_radius": 0.125, "radius": 0.05, "width": 0.03,
-          "rgba": "0.1 0.1 0.1 1"}
+# LeKiwi's chassis: the LeKiwi project's own parts (lekiwi_chassis.py), the owner's printed wheels
+# drawn as cylinders at its wheel shafts. Every part collides (its mesh's hull) with the scene but
+# not the floor or the arm.
+CHASSIS_RGBA = {"plate": "0.85 0.85 0.85 1", "motor": "0.1 0.1 0.1 1", "other": "0.25 0.25 0.25 1"}  # convention: by eye
+WHEEL_WIDTH_M = 0.045  # the printed wheel's depth (its README)
+WHEEL_OUT_M = 0.02  # convention: the wheel's middle this far out along its shaft from the CAD's joint
 
 
-def _on_chassis(arm: str, base: dict) -> str:
+def _z_to(axis) -> str:
+    """A quaternion turning +z onto `axis`."""
+    import mujoco
+
+    a = np.asarray(axis, float) / np.linalg.norm(axis)
+    q = np.zeros(4)
+    mujoco.mju_quatZ2Vec(q, a)
+    return " ".join(f"{v:.6g}" for v in q)
+
+
+def _on_chassis(arm: str, base: dict) -> tuple[str, str]:
     """The arm's base body inside a chassis body on the floor (z = 0): x, y slides and a yaw
     hinge about the measured turn centre, the arm's base where the calibration puts it, the front
-    camera in the arm's base at T_base_cam."""
+    camera in the arm's base at T_base_cam, the chassis's parts around it. (arm, mesh assets)."""
+    from gemma_bot.so101_sim import lekiwi_chassis
+
     tcx, tcy = base["turn_centre"]
     h = base["arm_height"]
     front = _camera("front", base["front"]["T_base_cam"], base["front"]["K"])
     arm = re.sub(r'(<body name="base" pos=")[^"]+(")', rf'\g<1>{-tcx:.6f} {-tcy:.6f} {h:.6f}\2', arm, count=1)
     arm = re.sub(r'(<body name="base"[^>]*>)', lambda m: m.group(1) + "\n      " + front, arm, count=1)
-    dx = DECK["centre_x"] - tcx
-    wheels = "\n".join(
-        f'      <geom type="cylinder" size="{WHEELS["radius"]} {WHEELS["width"] / 2}" '
-        f'pos="{WHEELS["base_radius"] * np.cos(np.radians(a)):.4f} {WHEELS["base_radius"] * np.sin(np.radians(a)):.4f} {WHEELS["radius"]}" '
-        f'euler="0 {np.pi / 2:.5f} {np.radians(a):.5f}" rgba="{WHEELS["rgba"]}" contype="0" conaffinity="0"/>'
-        for a in WHEELS["angles_deg"])
-    chassis = f"""<worldbody>
+    chassis = lekiwi_chassis.placed(base["turn_centre"], h)
+    to_chassis = np.eye(4)
+    to_chassis[:3, 3] = (-tcx, -tcy, h)  # the arm's frame in the chassis's (its origin the turn centre, on the floor)
+    assets, geoms = [], []
+    for k, (path, pose, scale) in enumerate(chassis["parts"]):
+        t = to_chassis @ pose
+        kind = "plate" if "plate" in path else "motor" if "Servo_Motor" in path else "other"
+        assets.append(f'    <mesh name="lekiwi_part{k}" file="{path}" scale="{scale} {scale} {scale}"/>')
+        geoms.append(f'      <geom type="mesh" mesh="lekiwi_part{k}" pos="{" ".join(f"{v:.6f}" for v in t[:3, 3])}" '
+                     f'quat="{_quat(t[:3, :3])}" rgba="{CHASSIS_RGBA[kind]}"/>')
+    for centre, axis in chassis["wheels"]:
+        c = (to_chassis @ np.append(centre, 1))[:3] + WHEEL_OUT_M * np.asarray(axis) / np.linalg.norm(axis)
+        geoms.append(f'      <geom type="cylinder" size="{lekiwi_chassis.WHEEL_RADIUS_M} {WHEEL_WIDTH_M / 2}" '
+                     f'pos="{c[0]:.5f} {c[1]:.5f} {c[2]:.5f}" quat="{_z_to(axis)}" rgba="0.92 0.92 0.92 1" contype="0" conaffinity="0"/>')
+    body = f"""<worldbody>
     <body name="chassis" pos="0 0 0">
       <joint name="base_x" type="slide" axis="1 0 0"/>
       <joint name="base_y" type="slide" axis="0 1 0"/>
       <joint name="base_yaw" type="hinge" axis="0 0 1"/>
-      <inertial pos="{dx:.4f} {-tcy:.4f} {h / 2:.4f}" mass="2.0" diaginertia="0.02 0.02 0.03"/>
-      <geom name="deck" type="cylinder" size="{DECK['radius']} {(h - DECK['bottom']) / 2:.4f}" pos="{dx:.4f} {-tcy:.4f} {(h + DECK['bottom']) / 2:.4f}" rgba="{DECK['rgba']}"/>
-{wheels}"""
-    arm = arm.replace("<worldbody>", chassis, 1)
-    return arm.replace("</worldbody>", "    </body>\n  </worldbody>", 1)
+      <inertial pos="{0.03 - tcx:.4f} {-tcy:.4f} {h / 2:.4f}" mass="2.0" diaginertia="0.02 0.02 0.03"/>
+{chr(10).join(geoms)}"""
+    arm = arm.replace("<worldbody>", body, 1)
+    arm = arm.replace("</worldbody>", "    </body>\n  </worldbody>", 1)
+    # The base's motion: velocity actuators on its three joints (world.py turns the wheels' body
+    # velocity into them each step). Stiff and strong enough to follow a command within a few ms
+    # and push a box (convention: LeKiwi's ~2 kg chassis).
+    drives = "\n".join(f'    <velocity name="{j}" joint="{j}" kv="{kv}" forcerange="-{f} {f}"/>'
+                        for j, kv, f in (("base_x", 400, 40), ("base_y", 400, 40), ("base_yaw", 20, 4)))
+    arm = arm.replace("<actuator>", "<actuator>\n" + drives, 1)
+    return arm, "\n".join(assets)
 
 
 ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
@@ -249,8 +277,9 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
              "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" rgba="0.82 0.82 0.80 1"/>'
                        for sx, sy, px, py in ((0.01, ROOM_HALF_M, ROOM_HALF_M, 0), (0.01, ROOM_HALF_M, -ROOM_HALF_M, 0),
                                               (ROOM_HALF_M, 0.01, 0, ROOM_HALF_M), (ROOM_HALF_M, 0.01, 0, -ROOM_HALF_M))) +
-             # a dark bookshelf and white drawers on the far wall, as the front camera sees in LeKiwi's room
-             f'\n    <geom type="box" size="0.02 0.45 0.45" pos="{ROOM_HALF_M - 0.03} 0.25 0.45" rgba="0.12 0.12 0.14 1"/>'
+             # a wooden bookshelf and white drawers on the far wall, as the front camera sees in LeKiwi's room (not black:
+             # the marked box's top is found against what's behind it, and a black shelf hid it)
+             f'\n    <geom type="box" size="0.02 0.45 0.45" pos="{ROOM_HALF_M - 0.03} 0.25 0.45" rgba="0.33 0.24 0.17 1"/>'
              f'\n    <geom type="box" size="0.2 0.25 0.35" pos="{ROOM_HALF_M - 0.21} -0.6 0.35" rgba="0.92 0.92 0.92 1"/>')
     return f"""<mujoco model="so101_sim">
   <option timestep="0.002" {GRIP_OPTION}/>
@@ -264,6 +293,7 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
     <!-- LeKiwi's room: light, greyish wood, a little sheen (its front frames, Nov 17) -->
     <texture name="floor" type="2d" builtin="flat" rgb1="0.64 0.59 0.53" rgb2="0.58 0.53 0.47" mark="random" random="0.25" markrgb="0.70 0.65 0.58" width="512" height="512"/>
     <material name="floor" texture="floor" texrepeat="12 12" reflectance="0.02"/>
+{object_assets(objects or [])}
 {extra_assets}
   </asset>
   <worldbody>
@@ -286,6 +316,7 @@ BRICK = {"size": (0.0318, 0.0158, 0.0096), "stud_r": 0.0024, "stud_h": 0.0018, "
 # frames (convention: not measured). Off-white with a green stripe, as it looks in the frames.
 BOWL = {"diameter": 0.11, "height": 0.025, "wall": 0.0015, "segments": 32, "mass": 0.006}
 COLOURS = {"dark green": "0.02 0.40 0.20 1", "red": "0.80 0.06 0.05 1", "light green": "0.45 0.80 0.25 1",
+           "white": "0.92 0.92 0.90 1", "black": "0.07 0.07 0.07 1", "dark blue": "0.12 0.13 0.22 1",
            "bowl": "0.78 0.77 0.73 1", "stripe": "0.20 0.45 0.25 1"}
 
 
@@ -302,8 +333,10 @@ def brick_xml(name: str, colour: str = "dark green") -> str:
     </body>"""
 
 
-def bowl_xml(name: str) -> str:
-    r, h, t, n = BOWL["diameter"] / 2, BOWL["height"], BOWL["wall"], BOWL["segments"]
+def bowl_xml(name: str, diameter: float | None = None, height: float | None = None) -> str:
+    """A thin-walled bowl, BOWL's unless the scene gives its size (LeKiwi's paper bowl: 6.3 cm
+    tall, 9.5 cm across)."""
+    r, h, t, n = (diameter or BOWL["diameter"]) / 2, height or BOWL["height"], BOWL["wall"], BOWL["segments"]
     seg = 2 * np.pi * r / n
     walls = []
     for k in range(n):
@@ -323,13 +356,97 @@ def body_name(name: str) -> str:
     return name.replace(" ", "_")
 
 
-def object_xml(obj: dict) -> str:
-    """One scene object ({kind: brick | bowl, name, colour}), placed later (SimWorld.place)."""
+# LeKiwi's tennis ball: 64.5 mm (its grasp measured it, Nov 17), ~57 g (a regulation ball).
+# Its felt's rolling resistance, as MuJoCo's length (a rolling-resistance coefficient ~0.03 times
+# its radius; convention): without it (condim 3 has none), a dropped ball rolled 1.6 m to the wall.
+BALL = {"diameter": 0.0645, "mass": 0.057, "rolling_m": 0.001}
+# The marked shoe box: black, open at the top, 11.5 cm tall (a tape, Nov 11), its markers mid-height
+# on the long sides (markers.py ids 90, 91); its length and width by eye from the front frames.
+BOX = {"size": (0.32, 0.18, 0.115), "wall": 0.003, "rgba": "0.07 0.07 0.07 1", "markers": (90, 91), "mass": 0.25}  # convention: L, W by eye
+
+
+def ball_xml(name: str, diameter: float | None = None) -> str:
+    r = (diameter or BALL["diameter"]) / 2
+    return f"""    <body name="{name}" pos="0.3 0 {r}">
+      <freejoint name="{name}"/>
+      <geom type="sphere" size="{r}" material="tennis_ball" mass="{BALL['mass']}" condim="6" friction="1 0.005 {BALL['rolling_m']}" {GRIP_CONTACT}/>
+    </body>"""
+
+
+def box_xml(name: str, size=None, rgba: str | None = None, markers=None) -> str:
+    """An open-topped box (a bottom and four walls), its markers on the long sides' outside,
+    printed with their white margins (textures.marker_png), the black square's middle at mid-height."""
+    lx, ly, lz = size or BOX["size"]
+    t, rgba, markers = BOX["wall"], rgba or BOX["rgba"], BOX["markers"] if markers is None else markers
+    m = BOX["mass"]
+    walls = [(lx / 2, ly / 2, t / 2, 0, 0, t / 2), (t / 2, ly / 2, lz / 2, lx / 2 - t / 2, 0, lz / 2),
+             (t / 2, ly / 2, lz / 2, -lx / 2 + t / 2, 0, lz / 2), (lx / 2, t / 2, lz / 2, 0, ly / 2 - t / 2, lz / 2),
+             (lx / 2, t / 2, lz / 2, 0, -ly / 2 + t / 2, lz / 2)]
+    geoms = "\n".join(f'      <geom type="box" size="{sx:.4f} {sy:.4f} {sz:.4f}" pos="{px:.4f} {py:.4f} {pz:.4f}" rgba="{rgba}" '
+                      f'mass="{m / 5:.4f}" {GRIP_CONTACT}/>' for sx, sy, sz, px, py, pz in walls)
+    half = (MARKER_M / 2 + MARKER_MARGIN_M)
+    decals = "\n".join(
+        f'      <geom type="box" size="{half:.4f} 0.0002 {half:.4f}" pos="0 {side * (ly / 2 + 0.0003):.4f} {lz / 2:.4f}" '
+        f'euler="0 0 {0 if side < 0 else np.pi:.5f}" material="aruco_{mid}" mass="0" contype="0" conaffinity="0"/>'
+        for mid, side in zip(markers, (-1, 1), strict=False))
+    return f"""    <body name="{name}" pos="0.6 0 0">
+      <freejoint name="{name}"/>
+{geoms}
+{decals}
+    </body>"""
+
+
+def block_xml(name: str, size, rgba: str, mass: float = 0.3) -> str:
+    """A plain solid (a distractor: a white box, a dark bag), its bottom at the body's origin."""
+    lx, ly, lz = size
+    return f"""    <body name="{name}" pos="0.6 0 0">
+      <freejoint name="{name}"/>
+      <geom type="box" size="{lx / 2} {ly / 2} {lz / 2}" pos="0 0 {lz / 2}" rgba="{rgba}" mass="{mass}"/>
+    </body>"""
+
+
+MARKER_M, MARKER_MARGIN_M = 0.060, 0.010  # markers.py MARKER_SIZE_M, MARGIN_M
+
+
+def object_assets(objects) -> str:
+    """The textures and materials the scene's objects need (textures.py makes the images)."""
+    from gemma_bot.so101_sim import textures
+
+    out = []
+    if any(o["kind"] == "ball" for o in objects):
+        out.append(f'    <texture name="tennis_ball" type="cube" file="{textures.ball_png()}" gridsize="3 4" gridlayout=".U..LFRB.D.."/>')
+        out.append('    <material name="tennis_ball" texture="tennis_ball" specular="0.05" shininess="0.05"/>')
+    ids = {mid for o in objects if o["kind"] == "box" for mid in o.get("markers", BOX["markers"])}
+    for mid in sorted(ids):
+        out.append(f'    <texture name="aruco_{mid}" type="2d" file="{textures.marker_png(mid)}"/>')
+        out.append(f'    <material name="aruco_{mid}" texture="aruco_{mid}" specular="0" shininess="0"/>')
+    return "\n".join(out)
+
+
+def rest_z(obj: dict) -> float:
+    """How high a scene object's body origin sits when it rests on the floor."""
     if obj["kind"] == "brick":
-        return brick_xml(body_name(obj["name"]), obj.get("colour", "dark green"))
-    if obj["kind"] == "bowl":
-        return bowl_xml(body_name(obj["name"]))
-    raise ValueError(f"no such scene object kind: {obj['kind']}")
+        return BRICK["size"][2] / 2
+    if obj["kind"] == "ball":
+        return (obj.get("diameter") or BALL["diameter"]) / 2
+    return 0.0  # bowls, boxes, blocks: their origin at their bottom
+
+
+def object_xml(obj: dict) -> str:
+    """One scene object ({kind: brick | bowl | ball | box | block, name, ...}), placed later
+    (SimWorld.place)."""
+    kind, name = obj["kind"], body_name(obj["name"])
+    if kind == "brick":
+        return brick_xml(name, obj.get("colour", "dark green"))
+    if kind == "bowl":
+        return bowl_xml(name, obj.get("diameter"), obj.get("height"))
+    if kind == "ball":
+        return ball_xml(name, obj.get("diameter"))
+    if kind == "box":
+        return box_xml(name, obj.get("size"), COLOURS.get(obj.get("colour", ""), obj.get("rgba")), obj.get("markers"))
+    if kind == "block":
+        return block_xml(name, obj["size"], COLOURS.get(obj.get("colour", ""), obj.get("rgba", "0.9 0.9 0.9 1")))
+    raise ValueError(f"no such scene object kind: {kind}")
 
 
 def load(calib_path: Path):

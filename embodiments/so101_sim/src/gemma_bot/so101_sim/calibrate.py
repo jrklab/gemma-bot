@@ -28,7 +28,10 @@ from gemma_bot.so101_sim.world import JOINTS
 SIM_CALIB = REPO / "configs" / "so101_sim" / "calib.json"
 # What the desk's curve was measured on (calibrate_gripper.py, calib.json): nothing, a 2x4 brick
 # on its side (11.4), across (15.8) and along (31.8), a 2x6's length (47.8), and wider.
-WIDTHS_MM = (0.0, 11.4, 15.8, 31.8, 47.8, 61.9)
+# To 70: LeKiwi's tennis ball needs 66 mm. An 81.1 mm box (LeKiwi's widest point) stalled at the
+# 70 mm box's angle (49.6 deg, Nov 18): it caught on the gripper's body before the jaw, so it
+# isn't measured here.
+WIDTHS_MM = (0.0, 11.4, 15.8, 31.8, 47.8, 61.9, 70.0)
 CLOSE_S = 3.0  # the servo's close, then still
 
 

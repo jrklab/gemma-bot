@@ -1,0 +1,194 @@
+{
+ "cameras": {
+  "value": {
+   "wrist": {
+    "K": [
+     [
+      544.8612126713338,
+      0.0,
+      304.61875235348504
+     ],
+     [
+      0.0,
+      545.1669499822643,
+      273.4847671234466
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "dist": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "T_tcp_cam": [
+     [
+      0.9917053184673057,
+      0.12196085479133735,
+      0.040572296240489546,
+      -0.016419645795101075
+     ],
+     [
+      -0.12795387407608352,
+      0.9068533710507863,
+      0.40155294734660657,
+      -0.0595146428185231
+     ],
+     [
+      0.012180617085413932,
+      -0.4034135760139849,
+      0.9149366749972522,
+      -0.08954644692887814
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    ]
+   },
+   "front": {
+    "K": [
+     [
+      549.5446432908502,
+      0.0,
+      331.7868203001048
+     ],
+     [
+      0.0,
+      547.9617961456456,
+      236.81784140240043
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "dist": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "T_base_cam": [
+     [
+      -0.0007847357839480724,
+      -0.15876879218047887,
+      0.9873154788715213,
+      0.08458098817318646
+     ],
+     [
+      -0.9999289518426989,
+      0.011868061500223723,
+      0.0011137248260851768,
+      0.005668926194711646
+     ],
+     [
+      -0.011894345568828978,
+      -0.9872444579463482,
+      -0.15876682524290292,
+      -0.04791295618486062
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    ]
+   },
+   "base_turn_centre": [
+    -0.06423590080423541,
+    0.009113575517995864
+   ],
+   "floor_z": -0.10825853145355699
+  },
+  "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
+  "method": "the sim's own cameras: so101_sim/model.py renders LeKiwi's measured K, T_tcp_cam and T_base_cam (configs/lekiwi/calib.json, Nov 4) as pinholes, so no distortion; the turn centre and floor as measured",
+  "date": "2026-11-18"
+ },
+ "floor_tcp_z_m": {
+  "value": -0.1002,
+  "unit": "m",
+  "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
+  "method": "calibrate_floor.py: touch the floor in 4 mm steps; contact = measured-vs-commanded gap growth",
+  "date": "2026-11-18",
+  "probes": [
+   {
+    "x": 0.22,
+    "floor_tcp_z": -0.1006,
+    "free_air_sag_mm": 3.2
+   },
+   {
+    "x": 0.25,
+    "floor_tcp_z": -0.0998,
+    "free_air_sag_mm": 4.7
+   },
+   {
+    "x": 0.28,
+    "floor_tcp_z": -0.1003,
+    "free_air_sag_mm": 6.4
+   }
+  ]
+ },
+ "front_camera": {
+  "value": {
+   "u_per_deg": 0.0184,
+   "u_target": 0.5495,
+   "floor_v": 0.355,
+   "range_k": 0.0583,
+   "range_horizon_v": 0.335,
+   "range_offset_m": 0.1,
+   "near_bottom": 0.7129,
+   "mid_bottom": 0.559
+  },
+  "meaning": "front-camera geometry for scan/approach (skills.FRONT_*, RANGE_*)",
+  "method": "u_target, near_bottom: the reach point (robot.toml 0.25 m) on the floor projected through the sim's front camera (exact); the rest LeKiwi's (calibrate_front.py, Oct 27)",
+  "date": "2026-11-18"
+ },
+ "gripper_opening": {
+  "value": {
+   "curve": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     6.48,
+     11.4
+    ],
+    [
+     9.88,
+     15.8
+    ],
+    [
+     22.29,
+     31.8
+    ],
+    [
+     35.15,
+     47.8
+    ],
+    [
+     44.8,
+     61.9
+    ],
+    [
+     49.52,
+     70.0
+    ]
+   ]
+  },
+  "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
+  "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo on a box of each width held against the fixed jaw at the tips, the angle where they stalled; the desk sim's: LeKiwi's simulated arm and jaws are the same model (only the jaws' colour differs)",
+  "date": "2026-11-18"
+ }
+}

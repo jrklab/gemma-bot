@@ -1,0 +1,60 @@
+# The simulated LeKiwi's room (3 x 3 m, so101_sim/model.py): where each object starts (the room's
+# frame, m: the robot starts at its origin facing +x; yaw in degrees). Laid out as LeKiwi's room
+# looked on Nov 17 (its front frames): the marked shoe box ahead to the left, a marked long side
+# to the robot; the tennis ball; the bricks; the paper bowl; a white box and a dark bag as things
+# that look like others. lekiwi-sim-server --scene <file>; POST /v1/sim/place moves an object or,
+# by the name "robot", the robot.
+
+[[object]]
+kind = "box"
+name = "box"
+x = 0.70
+y = 0.12
+yaw_deg = 90   # its long sides face the robot (+/- x); marker 91 on the near side, 90 on the far
+
+[[object]]
+kind = "ball"
+name = "tennis ball"
+x = 0.42
+y = -0.10
+
+[[object]]
+kind = "brick"
+name = "red brick"
+colour = "red"
+x = 0.55
+y = -0.18
+yaw_deg = 30
+
+[[object]]
+kind = "brick"
+name = "dark green brick"
+colour = "dark green"
+x = 0.35
+y = -0.25
+yaw_deg = -50
+
+[[object]]
+kind = "bowl"
+name = "paper bowl"
+diameter = 0.095  # LeKiwi measured it, Nov 17 (run 20261117T195617-plan): 9.3-9.7 cm across
+height = 0.063    # and 6.3 cm tall
+x = 0.75
+y = -0.30
+
+[[object]]
+kind = "block"
+name = "white box"
+colour = "white"
+size = [0.25, 0.20, 0.15]
+x = 1.10
+y = -0.65
+
+[[object]]
+kind = "block"
+name = "dark bag"
+colour = "dark blue"
+size = [0.40, 0.25, 0.10]
+x = 1.15
+y = 0.30
+yaw_deg = 20

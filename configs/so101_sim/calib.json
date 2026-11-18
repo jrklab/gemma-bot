@@ -109,11 +109,15 @@
     [
      44.8,
      61.9
+    ],
+    [
+     49.52,
+     70.0
     ]
    ]
   },
   "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
   "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo on a box of each width held against the fixed jaw at the tips, the angle where they stalled",
-  "date": "2026-11-17"
+  "date": "2026-11-18"
  }
 }

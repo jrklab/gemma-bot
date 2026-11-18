@@ -1,19 +1,22 @@
-"""The simulated SO-101's executor: LeKiwi's (gemma_bot.lekiwi.server: /v1, auto mode, the web
-page) on robot.SO101Sim, as the desk arm's is on SO101Desk. On port 8001, so it can run beside
-the desk arm's executor (8000):
+"""The simulated robots' executors: LeKiwi's (gemma_bot.lekiwi.server: /v1, auto mode, the web
+page) on robot.SO101Sim (the desk arm) or robot.LeKiwiSim, as the real ones run on SO101Desk and
+LeKiwi. On their own ports, beside the desk arm's executor (8000):
 
     uv run so101-sim-server                    # http://127.0.0.1:8001
-    GEMMA_BOT_ROBOT=so101_sim uv run run-skills ...
+    uv run lekiwi-sim-server                   # http://127.0.0.1:8004
+    GEMMA_BOT_ROBOT=so101_sim uv run run-skills ...      # or lekiwi_sim
 """
 
 import argparse
+import math
 
 from fastapi import Body, HTTPException
 
 from gemma_bot.lekiwi import server
-from gemma_bot.so101_sim.robot import SO101Sim, SO101SimConfig
+from gemma_bot.so101_sim.robot import LeKiwiSim, LeKiwiSimConfig, SO101Sim, SO101SimConfig
 
 PORT = 8001  # the web server's (the desk arm's executor is on 8000)
+LEKIWI_PORT = 8004  # (8003: the desk sim's trials)
 
 
 def _make_robot(args: argparse.Namespace) -> SO101Sim:
@@ -36,21 +39,34 @@ def _world():
     return world
 
 
+def _truth(world) -> dict:
+    out = {"objects": world.truth()}
+    if world.has_base:
+        x, y, th = world.base_pose()
+        out["robot"] = {"xy": [round(float(x), 4), round(float(y), 4)], "heading_deg": round(math.degrees(th), 2)}
+    return out
+
+
 @server.app.get("/v1/sim/truth")
 def sim_truth():
-    """Every scene object's true pose (m, arm base frame; yaw in degrees)."""
-    return {"objects": _world().truth()}
+    """Every scene object's true pose (m, the world's frame: the desk arm's base, or LeKiwi's
+    room; yaw in degrees); with a base, the robot's: its turn centre and heading."""
+    return _truth(_world())
 
 
 @server.app.post("/v1/sim/place")
 def sim_place(body: dict = Body(...)):
-    """{name, x, y, yaw_deg}: a scene object set down there, still."""
+    """{name, x, y, yaw_deg}: a scene object set down there, still; name "robot" (with a base):
+    the robot, its turn centre at (x, y), heading yaw_deg."""
     world = _world()
     try:
-        world.place(body["name"], float(body["x"]), float(body["y"]), float(body.get("yaw_deg", 0.0)))
+        if body["name"] == "robot" and world.has_base:
+            world.set_base_pose(float(body["x"]), float(body["y"]), math.radians(float(body.get("yaw_deg", 0.0))))
+        else:
+            world.place(body["name"], float(body["x"]), float(body["y"]), float(body.get("yaw_deg", 0.0)))
     except (KeyError, ValueError) as e:
         raise HTTPException(400, f"can't place it: {e}") from e
-    return {"objects": world.truth()}
+    return _truth(world)
 
 
 SO101_SIM = server.Embodiment(
@@ -63,13 +79,40 @@ SO101_SIM = server.Embodiment(
 )
 
 
-def main(argv: list[str] | None = None) -> None:
+def _make_lekiwi(args: argparse.Namespace) -> LeKiwiSim:
+    return LeKiwiSim(LeKiwiSimConfig(id=args.robot_id, scene=args.scene or None))
+
+
+def _add_lekiwi_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--scene", default=LeKiwiSimConfig.scene,
+                        help="the room's objects (a toml, configs/lekiwi_sim/scenes/); '' for none")
+
+
+LEKIWI_SIM = server.Embodiment(
+    name="lekiwi_sim",
+    camera_mounts={"front": "body", "wrist": "arm"},
+    has_base=True,
+    make_robot=_make_lekiwi,
+    defaults={"robot_id": "lekiwi_sim", "port_name": "sim"},
+    add_args=_add_lekiwi_args,
+)
+
+
+def _run(argv, embodiment, port) -> None:
     import sys
 
     argv = list(sys.argv[1:] if argv is None else argv)
     if not any(a == "--port" or a.startswith("--port=") for a in argv):
-        argv += ["--port", str(PORT)]
-    server.main(argv, embodiment=SO101_SIM)
+        argv += ["--port", str(port)]
+    server.main(argv, embodiment=embodiment)
+
+
+def main(argv: list[str] | None = None) -> None:
+    _run(argv, SO101_SIM, PORT)
+
+
+def lekiwi_main(argv: list[str] | None = None) -> None:
+    _run(argv, LEKIWI_SIM, LEKIWI_PORT)
 
 
 if __name__ == "__main__":
