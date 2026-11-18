@@ -57,7 +57,7 @@ from gemma_bot.lekiwi.auto_control import (
     MAX_BASE_XY_SPEED,
     CommandRefusedError,
 )
-from gemma_bot.lekiwi.camera_controls import CameraControls
+from gemma_bot.lekiwi.camera_controls import STORE as CAMERA_CONTROLS_STORE, CameraControls
 from gemma_bot.lekiwi.episode_recorder import EpisodeRecorder
 from gemma_bot.lekiwi.gamepad_input import GamepadInput
 from gemma_bot.lekiwi.robot_bridge import (
@@ -598,6 +598,27 @@ def _handle_message(raw: str) -> dict | None:
         logger.warning("Dropping WS message with unknown type: %s", msg_type)
 
 
+def _camera_controls(cams: dict, robot_name: str) -> CameraControls | None:
+    """The cameras' image controls on this computer, kept per robot (LeKiwi's at
+    ~/.config/lekiwi/, as before): v4l2-ctl on Linux; on macOS UVC requests over USB
+    (camera_controls_uvc.py, the desk arm's wrist camera, Nov 17); else none."""
+    if not cams:
+        return None
+    store = CAMERA_CONTROLS_STORE.parent.parent / robot_name / CAMERA_CONTROLS_STORE.name
+    if sys.platform == "linux":
+        return CameraControls({name: str(c.index_or_path) for name, c in cams.items()}, store=store)
+    if sys.platform == "darwin":
+        try:
+            from gemma_bot.lekiwi.camera_controls_uvc import UvcUsb
+
+            uvc = UvcUsb.for_cameras(cams)
+        except Exception as e:  # no pyusb/libusb here (only the desk arm's package brings them)
+            logger.info("camera controls: none on this Mac (%s)", e)
+            return None
+        return None if uvc is None else CameraControls(uvc.devices(), store=store, backend=uvc)
+    return None
+
+
 def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mock", action="store_true", help="Use a mocked robot (no hardware required).")
@@ -677,8 +698,8 @@ def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
     # The cameras' kept image controls, now and after the camera watchdog reconnects them (a
     # reconnect can reset a UVC camera to its defaults).
     cams = getattr(getattr(robot, "config", None), "cameras", None) or {}
-    if sys.platform == "linux":  # v4l2-ctl: Linux's camera controls
-        camera_controls = CameraControls({name: str(c.index_or_path) for name, c in cams.items()})
+    camera_controls = _camera_controls(cams, embodiment.name)
+    if camera_controls is not None:
         camera_controls.apply_saved()
         bridge.after_camera_reconnect = camera_controls.apply_saved
         # And whenever a camera comes back on its defaults unseen by the watchdog (replugged, a

@@ -13,7 +13,8 @@
 # limitations under the License.
 
 """The cameras' image controls (exposure, brightness, ...) set from the web page, through
-v4l2-ctl, saved on the Pi and applied again at startup and after a camera reconnects.
+v4l2-ctl on Linux (or another backend: camera_controls_uvc.py on macOS), saved on the computer
+running the executor and applied again at startup and after a camera reconnects.
 
 Nothing set them before (Nov 11): both Innomaker U20CAM cameras ran on their defaults, auto
 exposure in aperture-priority mode, which exposes for the whole frame. In daylight the wrist
@@ -92,10 +93,13 @@ def parse_ctrls(text: str) -> dict[str, dict]:
 
 
 class CameraControls:
-    """The cameras' controls by camera name ("front", "wrist") and device path."""
+    """The cameras' controls by camera name ("front", "wrist") and device path. backend: the
+    device access where v4l2-ctl isn't there (camera_controls_uvc.UvcUsb on macOS), an object
+    with read(cam) -> {control: as parse_ctrls gives} and write(cam, control, value); None,
+    v4l2-ctl."""
 
-    def __init__(self, devices: dict[str, str], store: Path = STORE, run=subprocess.run):
-        self.devices, self.store, self._run = dict(devices), store, run
+    def __init__(self, devices: dict[str, str], store: Path = STORE, run=subprocess.run, backend=None):
+        self.devices, self.store, self._run, self._backend = dict(devices), store, run, backend
         # One change at a time: the watch must not read a value the page just set before it's
         # kept, and put the old one back.
         self._lock = threading.RLock()
@@ -113,7 +117,15 @@ class CameraControls:
         return r.stdout
 
     def read(self, cam: str) -> dict[str, dict]:
+        if self._backend is not None:
+            return self._backend.read(cam)
         return parse_ctrls(self._v4l2(cam, "--list-ctrls-menus"))
+
+    def _set_one(self, cam: str, name: str, value: int) -> None:
+        if self._backend is not None:
+            self._backend.write(cam, name, value)
+        else:
+            self._v4l2(cam, f"--set-ctrl={name}={value}")
 
     def _saved(self) -> dict[str, dict[str, int]]:
         try:
@@ -127,7 +139,7 @@ class CameraControls:
 
     def _write(self, cam: str, values: dict[str, int], now: dict[str, dict]) -> dict[str, int]:
         """Each value clamped to the camera's range (a menu's to its entries), in CONTROLS
-        order, one v4l2-ctl call each: a failure names its control. An inactive control is
+        order, one call each: a failure names its control. An inactive control is
         left alone: the camera refuses it, "Permission denied" (Nov 11: the reset set the
         exposure time under auto exposure). The controls are read again after one that turns
         others on or off (TOGGLES), so the exposure time set with manual mode takes."""
@@ -141,7 +153,7 @@ class CameraControls:
             v = min(max(int(values[name]), c["min"]), c["max"])
             if c.get("menu") and v not in c["menu"]:
                 v = c["value"]  # not one of its entries (auto_exposure has 1 and 3): unchanged
-            self._v4l2(cam, f"--set-ctrl={name}={v}")
+            self._set_one(cam, name, v)
             done[name] = v
             if name in TOGGLES:
                 now = self.read(cam)

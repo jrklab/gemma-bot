@@ -347,3 +347,15 @@ opposite sides, ~10 runs in all.
 - **A bowl right under the jaws is mostly hidden** by the held brick and the jaws: two looks 2.5 cm
   apart gave the same box (not stale frames: consecutive frames differ), so two centring steps were
   wasted (run 3).
+
+## Camera controls on the page, on the Mac, Nov 17 (night)
+
+The page's camera panel (exposure, brightness, gain, ...) was LeKiwi-only: it drives
+`v4l2-ctl`, which macOS doesn't have. `camera_controls_uvc.py` (lekiwi package) sends the same
+UVC requests over USB (pyusb + libusb-package, macOS-only dependencies of this package), a
+backend for the same `CameraControls`, so the page and routes are unchanged. Probed on the wrist
+camera (Innomaker U20CAM, 0c45:6366, LeKiwi's wrist model): every control reads and sets while
+OpenCV streams, frames unaffected; values match LeKiwi's v4l2 listing. The executor offers the
+controls when it has one camera and finds one UVC USB device; kept in
+`~/.config/so101_desk/camera_controls.json`, applied at start, after a reconnect, and when the
+camera comes back on its defaults.
