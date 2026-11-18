@@ -60,10 +60,60 @@
   "date": "2026-11-17"
  },
  "floor_tcp_z_m": {
-  "value": 0.0,
+  "value": 0.0084,
   "unit": "m",
   "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
-  "method": "the sim's table is the plane z = 0 of the arm base frame; to be measured by touches in the sim (phase 4)",
+  "method": "calibrate_floor.py: touch the floor in 4 mm steps; contact = measured-vs-commanded gap growth",
+  "date": "2026-11-17",
+  "probes": [
+   {
+    "x": 0.16,
+    "floor_tcp_z": 0.0078,
+    "free_air_sag_mm": 2.4
+   },
+   {
+    "x": 0.2,
+    "floor_tcp_z": 0.0094,
+    "free_air_sag_mm": 3.7
+   },
+   {
+    "x": 0.24,
+    "floor_tcp_z": 0.0079,
+    "free_air_sag_mm": 5.7
+   }
+  ]
+ },
+ "gripper_opening": {
+  "value": {
+   "curve": [
+    [
+     0.0,
+     0.0
+    ],
+    [
+     6.48,
+     11.4
+    ],
+    [
+     9.88,
+     15.8
+    ],
+    [
+     22.29,
+     31.8
+    ],
+    [
+     35.15,
+     47.8
+    ],
+    [
+     44.8,
+     61.9
+    ]
+   ]
+  },
+  "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
+  "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo on a box of each width held against the fixed jaw at the tips, the angle where they stalled",
   "date": "2026-11-17"
  }
 }

@@ -1,0 +1,17 @@
+# The simulated desk's scene: the owner's dark green 2x4 brick and grey paper bowl
+# (so101_sim/model.py BRICK, BOWL), where each starts (arm base frame, m; yaw in degrees).
+# so101-sim-server --scene <file>; POST /v1/sim/place moves one.
+
+[[object]]
+kind = "brick"
+name = "dark green brick"
+colour = "dark green"
+x = 0.20
+y = 0.05
+yaw_deg = 20
+
+[[object]]
+kind = "bowl"
+name = "grey paper bowl"
+x = 0.17
+y = -0.09

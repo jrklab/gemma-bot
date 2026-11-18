@@ -1,7 +1,60 @@
 # gemma-bot in simulation: the SO-101 first
 
-Branch `sim-so101`. Status: phases 1 and 2 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
+Branch `sim-so101`. Status: phases 1-4 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
 checked against the brain's models (`embodiments/so101_sim`: `model.py`, `render.py`, tests).
+
+Phase 3 done (Nov 17): Gemma finds the rendered brick as it finds the real one
+(`tools/sim_find_rates.py`, 20 seeded scenes from the hover, run `20261117T214052-sim-find`, on
+its own executor at :8003 so the page's driving couldn't move the arm):
+
+| | Sim (20 scenes) | Desk today (all wrist looks, searches included) |
+|---|---|---|
+| Brick, first sight (main) | 20 of 20, every box on the true centre | 45 of 53 found |
+| Brick, tracked (fast) | 20 of 20 right | 288 tracked looks |
+| Bowl in view | 3 of 8: all 3 clear of the jaws; missed all 5 under them | 13 of 17 found |
+| Bowl out of view | 0 false sightings in 12 | |
+
+The bowl's misses: in each, it lay under the jaws, which hid most of it (the desk's run 3 tonight,
+`20261117T192731-plan`, showed the same). Clear of them, it was found every time. The scene's
+look is good enough to build on; the bowl under the jaws is a limit the desk shares.
+
+Phase 4 done (Nov 17): the whole task in the sim, 4 of 4 by the truth.
+
+| Run | Brick -> bowl (m) | Result (truth) | Time |
+|---|---|---|---|
+| `20261117T212902-plan` | (0.21, 0.06) -> (0.17, -0.09) | in, 43 mm from the bowl's centre | 55 s |
+| `20261117T213028-plan` | (0.18, -0.03) -> (0.19, 0.08) | in, 32 mm | 40 s |
+| `20261117T213108-plan` | (0.23, 0.03) -> (0.16, -0.08) | in, 8 mm | 51 s |
+| `20261117T213200-plan` | (0.16, 0.07) -> (0.22, -0.05) | in, 21 mm | 53 s |
+
+`GEMMA_BOT_ROBOT=so101_sim uv run plan-brain "put the dark green block in the grey paper bowl"
+--height "grey paper bowl=0.025"`, as on the desk (56-63 s there). Gemma found the rendered brick
+and bowl with both models; the pick held on its first close every time.
+
+What it took:
+- **The servos fitted to the desk** (`tools/sim_servo_fit.py`, `world.STIFFNESS`): the model's
+  gains were ~77x stiffer than the desk's servos (0.4 mm short against 4-7). One number, the
+  stiffness at 0.013 of the model's (its damping with it), matches the desk's I = 0 probe (run
+  `20261117T162352`) to 1.1 mm RMS over 15 numbers. The joints' friction changed the fit by under
+  0.05 mm, so it's the model's. Not reproduced: the desk's extra shortfall arriving from below.
+- **The table measured by touches**, the desk's `calibrate_floor.py` through the executor's
+  contact watch: TCP 8.4 mm at contact (the CAD's fixed jaw tip is 6.3 mm below the URDF's TCP;
+  on the desk the fitted joint zeros put the tips near it, -0.9 mm).
+- **The jaws' collision shapes**: each jaw's mesh hull filled the space between the jaws (the
+  fixed jaw's mesh is the whole gripper body), 13.6 mm into each other at every opening. Each jaw
+  now collides as 5 mm convex slices along the approach axis.
+- **Grip contacts**: MuJoCo's soft contacts scale with mass, and the 2.3 g brick went through the
+  fixed jaw under the servo's squeeze. Stiffer contacts (solref 0.004) on the jaws and objects,
+  elliptic cones: it stalls on the brick (bench test).
+- **The gripper curve measured in the sim** (`so101_sim/calibrate.py`, closing on held boxes):
+  11.4 mm at 6.5 deg, 15.8 at 9.9, 31.8 at 22.3, 47.8 at 35.2, 61.9 at 44.8; the desk's 7.5, 10.3,
+  22.9, 34.7, 42.4. Empty, the sim's jaws close to their stop (0 deg; the desk's touch at 1.8).
+- **The scene**: a 2x4 brick with studs and a thin-walled bowl (2.5 cm tall; 11 cm across by eye,
+  not measured), red jaws, softer lights; `configs/so101_sim/scenes/brick_bowl.toml`; sim-only
+  routes `GET /v1/sim/truth`, `POST /v1/sim/place`.
+
+Open: the fixed jaw's image position (`wrist_jaws`, calibrate_jaws.py) needs 10 sim frames of its
+tags (4 so far); the bowl's real diameter; the from-below shortfall.
 
 Phase 2 done (Nov 17): `so101-sim-server` (port 8001) is LeKiwi's executor on `SO101Sim`, the
 desk robot class with `SimBus` (LeRobot's FeetechMotorsBus, its four transfers answered by six

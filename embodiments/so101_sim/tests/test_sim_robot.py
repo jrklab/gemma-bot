@@ -49,7 +49,9 @@ def test_a_goal_moves_the_joint_only_with_the_torque_on_and_within_its_limits(bu
     bus.write("Torque_Enable", "arm_elbow_flex", 1, normalize=False)
     bus.write("Goal_Position", "arm_elbow_flex", ZERO_TICK + 1000, normalize=False)  # past the limit
     world.step(1.0)
-    assert abs(bus.read("Present_Position", "arm_elbow_flex", normalize=False) - (ZERO_TICK + 400)) <= 3
+    assert bus.read("Goal_Position", "arm_elbow_flex", normalize=False) == ZERO_TICK + 400  # held at the limit
+    # There within the fitted servo's give under the arm's weight (world.STIFFNESS; 13 ticks, Nov 17).
+    assert abs(bus.read("Present_Position", "arm_elbow_flex", normalize=False) - (ZERO_TICK + 400)) <= 25
     bus.write("Torque_Enable", "arm_elbow_flex", 0, normalize=False)
     assert world.m.actuator_gainprm[world.m.actuator("elbow_flex").id, 0] == 0.0  # no force: it hangs
 
@@ -97,6 +99,53 @@ def test_the_executor_starts_calibrated_on_the_rest_pose_and_moves_the_arm(execu
     done = _wait(executor)
     assert done["command"]["state"] == "done", done["command"]
     st = executor.get(protocol.STATUS).json()
-    assert st["joints"]["arm_shoulder_lift"] == pytest.approx(-60.0, abs=1.0)
-    assert st["joints"]["arm_elbow_flex"] == pytest.approx(60.0, abs=1.0)
+    # Short of the command under the arm's weight, as the desk's servos are (world.STIFFNESS).
+    assert st["joints"]["arm_shoulder_lift"] == pytest.approx(-60.0, abs=3.0)
+    assert st["joints"]["arm_elbow_flex"] == pytest.approx(60.0, abs=3.0)
     assert executor.get("/v1/frame/wrist").headers["content-type"] == "image/jpeg"
+
+
+def test_the_jaws_hold_a_free_brick_where_the_gripper_curve_says():
+    """A brick between the open jaws at their tips, closed on by the gripper's servo at the
+    executor's closing speed: it stalls on the brick's 15.8 mm (the sim's own curve: 9.9 deg),
+    not through it (the jaws' slices and grip contacts, model.py)."""
+    from gemma_bot.so101_sim import calibrate
+    from gemma_bot.so101_sim.world import STIFFNESS
+
+    m = mujoco.MjModel.from_xml_string(model.world_xml(CAMERA_CALIB, objects=[{"kind": "brick", "name": "brick"}]))
+    d = mujoco.MjData(m)
+    for a in range(m.nu):
+        m.actuator_gainprm[a, 0] *= STIFFNESS
+        m.actuator_biasprm[a, 1:3] *= STIFFNESS
+    calibrate._pose(m, d)
+    grip = m.jnt_qposadr[m.joint("gripper").id]
+    lo = m.jnt_range[m.joint("gripper").id][0]
+    d.qpos[grip] = lo + math.radians(30)
+    mujoco.mj_forward(m, d)
+    fixed = calibrate._lowest_vertex(m, d, calibrate._mesh_geom(m, "gripper", "wrist_roll_follower_so101_v1"))
+    moving = calibrate._lowest_vertex(m, d, calibrate._mesh_geom(m, "moving_jaw_so101_v1", "moving_jaw_so101_v1"))
+    across = moving - fixed
+    yaw = math.atan2(across[1], across[0]) + math.pi / 2  # its 15.8 mm across the jaws
+    mid = (fixed + moving) / 2
+    adr = m.jnt_qposadr[m.joint("brick").id]
+    d.qpos[adr:adr + 7] = [mid[0], mid[1], fixed[2] + 0.0088, math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+    mujoco.mj_forward(m, d)
+    for j in ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll"):
+        d.ctrl[m.actuator(j).id] = d.qpos[m.jnt_qposadr[m.joint(j).id]]
+    m.opt.gravity[:] = 0  # the hold alone
+    target = d.qpos[grip]
+    for _ in range(2000):  # 4 s at the executor's 39 deg/s close (robot.toml close_speed_dps)
+        target = max(lo, target - math.radians(39.0) * m.opt.timestep)
+        d.ctrl[m.actuator("gripper").id] = target
+        mujoco.mj_step(m, d)
+    assert math.degrees(d.qpos[grip] - lo) == pytest.approx(9.9, abs=1.5)
+
+
+def test_the_sim_routes_place_an_object_and_tell_where_it_is(executor):
+    import gemma_bot.so101_sim.server  # noqa: F401  (registers the /v1/sim routes)
+
+    r = executor.post("/v1/sim/place", json={"name": "dark green brick", "x": 0.18, "y": -0.02, "yaw_deg": 30})
+    brick = r.json()["objects"]["dark green brick"]
+    assert brick["xyz"][:2] == pytest.approx([0.18, -0.02], abs=1e-3) and brick["yaw_deg"] == pytest.approx(30, abs=0.5)
+    assert executor.get("/v1/sim/truth").json()["objects"]["grey paper bowl"]["kind"] == "bowl"
+    assert executor.post("/v1/sim/place", json={"name": "no such thing", "x": 0, "y": 0}).status_code == 400

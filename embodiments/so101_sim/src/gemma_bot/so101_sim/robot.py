@@ -39,6 +39,7 @@ class SO101SimConfig(SO101DeskConfig):
     port: str = "sim"
     id: str = "so101_sim"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)  # made by SO101Sim (its world)
+    scene: str | None = str(REPO / "configs" / "so101_sim" / "scenes" / "brick_bowl.toml")  # the objects
     # The servos' gains as on the desk (SO101DeskConfig): the same configure() writes them.
 
 
@@ -69,7 +70,8 @@ class SO101Sim(SO101Desk):
 
     def __init__(self, config: SO101SimConfig, world: SimWorld | None = None):
         super().__init__(config)  # the desk's: a Feetech bus on no port, replaced below
-        self.world = world or SimWorld(CAMERA_CALIB, start=rest_pose())
+        objects = tomllib.loads(Path(config.scene).read_text()).get("object", []) if config.scene else []
+        self.world = world or SimWorld(CAMERA_CALIB, start=rest_pose(), objects=objects)
         if not self.calibration:
             self.calibration = ideal_calibration(self.world, self.bus.motors)
             self._save_calibration()

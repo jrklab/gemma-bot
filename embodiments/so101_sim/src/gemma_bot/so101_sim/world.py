@@ -2,7 +2,8 @@
 shared by the motor bus (bus.py) and the camera (camera.py) behind one lock.
 
 Each joint is the model's position actuator, standing in for an STS3215 at LeRobot's P = 16
-(TheRobotStudio's fit: kp 998.22, kv 2.731, +/-2.94 N m). What the servo's registers change is
+(TheRobotStudio's fit: kp 998.22, kv 2.731, +/-2.94 N m), its gain scaled to the desk's servos
+(STIFFNESS). What the servo's registers change is
 applied here: the torque on or off (off: no force, the joint hangs), the position gain scaled by
 P_Coefficient / 16, the force limit by Torque_Limit / 1000.
 """
@@ -23,21 +24,37 @@ logger = logging.getLogger(__name__)
 
 JOINTS = ("shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper")
 P_REFERENCE = 16  # the servo P the model's gains stand for (LeRobot's SO-101 default)
+# The servos' stiffness as a share of the model's fit (kp 998 N m/rad at P 16, far stiffer than the
+# desk's servos): fitted to the desk's probe shortfalls (run 20261117T162352: 7.4 V, P 24 on the
+# lift and elbow, I = 0) by tools/sim_servo_fit.py, Nov 17: RMS 1.1 mm over its five poses (x y z).
+# The joints' friction left the model's: 0.05-0.2 N m changed the fit by under 0.05 mm. Not
+# reproduced: the desk's extra shortfall arriving from below (6.3 mm z against 1.8 from above).
+STIFFNESS = 0.013
 MAX_CATCH_UP_S = 0.1  # a stall longer than this is dropped, not raced through
 STEP_PERIOD_S = 0.002  # the physics thread wakes this often (the model's timestep)
 
 
 class SimWorld:
-    def __init__(self, calib_path: Path, start: dict[str, float] | None = None):
-        """start: joint angles (rad) by joint name, the arm placed there at rest."""
-        self.m = mujoco.MjModel.from_xml_string(model.world_xml(calib_path))
+    def __init__(self, calib_path: Path, start: dict[str, float] | None = None,
+                 stiffness: float = STIFFNESS, friction_nm: float | None = None, objects: list[dict] | None = None):
+        """start: joint angles (rad) by joint name, the arm placed there at rest. stiffness: the
+        servos' position gain as a share of the model's (STIFFNESS); friction_nm: each joint's friction
+        (N m; None: the model's 0.052). objects: the scene's ({kind, name, x, y, yaw_deg, ...},
+        model.object_xml), each placed where it says."""
+        self.objects = [dict(o) for o in objects or []]
+        self.m = mujoco.MjModel.from_xml_string(model.world_xml(calib_path, objects=self.objects))
+        if friction_nm is not None:
+            for name in JOINTS:
+                self.m.dof_frictionloss[self.m.jnt_dofadr[self.m.joint(name).id]] = friction_nm
         self.d = mujoco.MjData(self.m)
         self.lock = threading.RLock()
         self._act = {name: self.m.actuator(name).id for name in JOINTS}
         self._qpos = {name: self.m.jnt_qposadr[self.m.joint(name).id] for name in JOINTS}
         self._dof = {name: self.m.jnt_dofadr[self.m.joint(name).id] for name in JOINTS}
-        self._kp0 = {n: float(self.m.actuator_gainprm[a, 0]) for n, a in self._act.items()}
-        self._kv0 = {n: float(-self.m.actuator_biasprm[a, 2]) for n, a in self._act.items()}
+        self._kp0 = {n: stiffness * float(self.m.actuator_gainprm[a, 0]) for n, a in self._act.items()}
+        # The damping with it: the model's kv/kp, its response time, kept (unscaled, the softened
+        # servo was overdamped, ~14 deg behind the executor's trajectories).
+        self._kv0 = {n: stiffness * float(-self.m.actuator_biasprm[a, 2]) for n, a in self._act.items()}
         self._force0 = {n: self.m.actuator_forcerange[a].copy() for n, a in self._act.items()}
         self._torque = dict.fromkeys(JOINTS, False)
         self._p = dict.fromkeys(JOINTS, P_REFERENCE)
@@ -47,6 +64,8 @@ class SimWorld:
         for name in JOINTS:
             self.d.ctrl[self._act[name]] = self.d.qpos[self._qpos[name]]
             self._apply(name)
+        for o in self.objects:
+            self.place(o["name"], o.get("x", 0.2), o.get("y", 0.0), o.get("yaw_deg", 0.0))
         mujoco.mj_forward(self.m, self.d)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -83,6 +102,31 @@ class SimWorld:
         """Advance by hand (tests, no thread)."""
         with self.lock:
             mujoco.mj_step(self.m, self.d, nstep=max(1, int(round(seconds / self.m.opt.timestep))))
+
+    # --- the scene ---
+
+    def place(self, name: str, x: float, y: float, yaw_deg: float = 0.0) -> None:
+        """A scene object set down at (x, y) on the table (arm base frame), turned yaw_deg, still."""
+        with self.lock:
+            j = self.m.joint(model.body_name(name))
+            adr, dof = self.m.jnt_qposadr[j.id], self.m.jnt_dofadr[j.id]
+            kind = next(o["kind"] for o in self.objects if o["name"] == name)
+            z = 0.0005 + (model.BRICK["size"][2] / 2 if kind == "brick" else 0.0)  # convention: 0.5 mm up, dropped
+            yaw = np.radians(yaw_deg)
+            self.d.qpos[adr:adr + 7] = [x, y, z, np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+            self.d.qvel[dof:dof + 6] = 0.0
+            mujoco.mj_forward(self.m, self.d)
+
+    def truth(self) -> dict[str, dict]:
+        """Every scene object's pose: position (m, arm base frame) and its yaw (deg)."""
+        out = {}
+        with self.lock:
+            for o in self.objects:
+                b = self.m.body(model.body_name(o["name"])).id
+                q = self.d.xquat[b]
+                yaw = np.degrees(np.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)))
+                out[o["name"]] = {"kind": o["kind"], "xyz": [round(float(v), 4) for v in self.d.xpos[b]], "yaw_deg": round(float(yaw), 1)}
+        return out
 
     # --- the servos ---
 
