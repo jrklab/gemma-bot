@@ -65,6 +65,26 @@ def test_the_position_gain_follows_p_coefficient(bus):
     assert world.m.actuator_gainprm[a, 0] == pytest.approx(kp16 * 24 / 16)
 
 
+
+def test_the_gripper_holds_at_half_torque_and_its_measured_gain():
+    """As the robots' grippers: Max_Torque_Limit 500 (LeRobot's SO-101 setup), so Present_Load
+    stops at 500; and 46.6 load per range unit of error (152 stalled grips, world.py)."""
+    from gemma_bot.so101_sim.bus import GRIPPER_TORQUE_LIMIT
+    from gemma_bot.so101_sim.world import GRIPPER_LOAD_PER_UNIT
+
+    world = SimWorld(CAMERA_CALIB)
+    b = SimBus(world, {"gripper": Motor(6, "sts3215", MotorNormMode.RANGE_0_100)})
+    b.connect()
+    assert b.read("Torque_Limit", "gripper", normalize=False) == GRIPPER_TORQUE_LIMIT == 500
+    assert b.read("Max_Torque_Limit", "gripper", normalize=False) == 500
+    b.write("Torque_Enable", "gripper", 1, normalize=False)
+    a, j = world.m.actuator("gripper").id, world.m.joint("gripper").id
+    full = 2 * float(world.m.actuator_forcerange[a][1])  # the half it's limited to, doubled
+    lo, hi = world.m.jnt_range[j]
+    per_unit = 1000 * world.m.actuator_gainprm[a, 0] * (hi - lo) / 100 / full
+    assert per_unit == pytest.approx(GRIPPER_LOAD_PER_UNIT, rel=1e-6)
+
+
 @pytest.fixture
 def executor(monkeypatch, tmp_path):
     robot = SO101Sim(SO101SimConfig(calibration_dir=tmp_path))
@@ -147,5 +167,8 @@ def test_the_sim_routes_place_an_object_and_tell_where_it_is(executor):
     r = executor.post("/v1/sim/place", json={"name": "dark green brick", "x": 0.18, "y": -0.02, "yaw_deg": 30})
     brick = r.json()["objects"]["dark green brick"]
     assert brick["xyz"][:2] == pytest.approx([0.18, -0.02], abs=1e-3) and brick["yaw_deg"] == pytest.approx(30, abs=0.5)
+    assert brick["tilt_deg"] == pytest.approx(0, abs=1)  # upright
+    jaws = r.json()["jaws"]  # the TCP and the jaw tips, to judge a grasp by
+    assert sorted(jaws) == ["fixed_tip", "moving_tip", "tcp"] and all(len(v) == 3 for v in jaws.values())
     assert executor.get("/v1/sim/truth").json()["objects"]["grey paper bowl"]["kind"] == "bowl"
     assert executor.post("/v1/sim/place", json={"name": "no such thing", "x": 0, "y": 0}).status_code == 400

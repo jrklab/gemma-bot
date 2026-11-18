@@ -310,6 +310,44 @@ Phase 4, first runs (Nov 18, night; the owner away):
   placed, 8 mm from the bowl's centre by the truth. On the way a base move timed out ("wheels
   slipping or blocked?") and the retry placed it: the CAD chassis likely touched the bowl. Open.
 
+Phase 4, the sim-only failures (Nov 18, morning):
+- **The truth tells more:** each object's tilt (deg from upright; on its side 90), and the TCP and
+  both jaw tips (`/v1/sim/truth` "jaws"), to judge a grasp against the object. A base that goes
+  under 30% of its command for 0.5 s logs what the robot touches (`world.robot_contacts`).
+- **The brick's put-down doesn't tip it:** 20 more trials (runs `20261118T072508`, `T073036`), 20
+  of 20, the brick never over 4 deg on the floor. Last night's brick on its side (frames: trials 4
+  and 5) wasn't seen again; the put-down lets go with its bottom ~12 mm up and it lands flat.
+- **The gripper as the robots' own:** it held at full load (917-1000) where the robot's read
+  492-496. LeRobot's SO-101 setup writes Max_Torque_Limit 500 to the gripper ("to avoid
+  burnout"), and both robots' loads stop at 500 (the ball at 45 units). Below it the load is 46.6
+  per range unit of error over 152 stalled grips in 40 runs (IQR 46.6-46.7); the arm's fit had
+  given the gripper 74 (desk) and 143 (LeKiwi). Now `bus.GRIPPER_TORQUE_LIMIT` and
+  `world.GRIPPER_LOAD_PER_UNIT`: the brick held at load 399-400, 15.0 mm (the robot 15.7), 5 of 5
+  (run `20261118T074211`). The gripper curve re-measured with them (`calibrate.py`, within 0.3 deg).
+- **The jaws open as wide as the robot's:** the sim's curve stopped at 70 mm (an 81.1 mm box
+  caught under the moving jaw's arc), so the brain opened 70 mm for the 64.5 mm ball (the robot:
+  81.1), a jaw landed on it, the close stalled at 69.5 mm, and the ball rode on the jaw's edge until
+  the base's turn flung it (run `20261118T074747`). Widths from 61.9 mm are now spheres held as the
+  pick holds a ball (61.9: the box 45.1 deg, the sphere 45.9): 81.1 mm at 61.2 deg.
+- **The base "blocked" with the ball** (run `20261118T075404`): the ball had fallen out on the turn
+  and the chassis pushed it against the box (11-15 N, the new log). Not the chassis on the bowl
+  either, probably; small sideways moves in open space all finish (0.3-1.2 s).
+- **Open: the ball's aim.** With the truth at the landing (`grasp_track`, 5 picks from 5 spots,
+  runs `20261118T081039`-`T081336`): the jaws 86.6 mm apart, the ball's centre 27-34 mm from the
+  fixed tip along their line (centred: 43) and 10-14 mm across it; 4 of 5 the fixed jaw landed on
+  the ball (4.0-5.0 cm up), the fifth closed off centre (55.5 mm). Two causes, measured with the ball
+  set in place by the truth and boxed by Gemma at the last look:
+  - the sim's arm sags as fitted to the robot's (TCP 5.6 mm back, 5 mm low, 1.9 deg tilted at the
+    look): with no teach the brain aims by the camera model (no sag), and Gemma's box sits ~25 px
+    from where the model projects the true ball;
+  - across, the aim depends on the outline's height: right at the ball's middle (32 mm), 4.5 mm off
+    at the robot's 42 mm, 7 mm at the sim's 46 mm (the sim's front profile reads 43-51 mm, the
+    robot's 40-43). Along, it aims 4-5 mm into the fixed jaw at any outline height.
+  A teach in the sim (teach_grasp.py, the brick set between the jaws by the truth) improved the
+  ball's across (4.6-8.9 mm) but put the bricks under the fixed jaw: 0 of 5 (run
+  `20261118T082403`), so it's not kept. Both biases may be the robot's too (its Nov 15 ball landings
+  met the top at 5-6 cm): a question for the brain's round-object aim, not the sim.
+
 Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
 holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
 `make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),

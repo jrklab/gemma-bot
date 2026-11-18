@@ -40,7 +40,7 @@ def _world():
 
 
 def _truth(world) -> dict:
-    out = {"objects": world.truth()}
+    out = {"objects": world.truth(), "jaws": world.jaws()}
     if world.has_base:
         x, y, th = world.base_pose()
         out["robot"] = {"xy": [round(float(x), 4), round(float(y), 4)], "heading_deg": round(math.degrees(th), 2)}
@@ -50,7 +50,8 @@ def _truth(world) -> dict:
 @server.app.get("/v1/sim/truth")
 def sim_truth():
     """Every scene object's true pose (m, the world's frame: the desk arm's base, or LeKiwi's
-    room; yaw in degrees); with a base, the robot's: its turn centre and heading."""
+    room; yaw in degrees); the gripper's TCP and jaw tips; with a base, the robot's: its turn
+    centre and heading."""
     return _truth(_world())
 
 

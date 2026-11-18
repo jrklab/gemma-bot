@@ -7,7 +7,8 @@ stall, the angle recorded (degrees open from the closed end, as the executor rep
 --write stores the curve as "gripper_opening" in configs/so101_sim/calib.json.
 
 Each width is a box held still against the fixed jaw's inner face, at the jaw tips, its width
-along the moving jaw's closing direction; "nothing" closes on the other jaw, as on the desk.
+along the moving jaw's closing direction; "nothing" closes on the other jaw, as on the desk. The
+widths only round things need (ROUND_WIDTHS_MM) are spheres held as the pick holds the tennis ball.
 """
 
 from __future__ import annotations
@@ -22,16 +23,22 @@ import numpy as np
 
 from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.so101_sim import model
+from gemma_bot.so101_sim.bus import GRIPPER_TORQUE_LIMIT
 from gemma_bot.so101_sim.robot import CAMERA_CALIB, REPO
-from gemma_bot.so101_sim.world import JOINTS
+from gemma_bot.so101_sim.world import JOINTS, gripper_gains
 
 SIM_CALIB = REPO / "configs" / "so101_sim" / "calib.json"
 # What the desk's curve was measured on (calibrate_gripper.py, calib.json): nothing, a 2x4 brick
 # on its side (11.4), across (15.8) and along (31.8), a 2x6's length (47.8), and wider.
-# To 70: LeKiwi's tennis ball needs 66 mm. An 81.1 mm box (LeKiwi's widest point) stalled at the
-# 70 mm box's angle (49.6 deg, Nov 18): it caught on the gripper's body before the jaw, so it
-# isn't measured here.
-WIDTHS_MM = (0.0, 11.4, 15.8, 31.8, 47.8, 61.9, 70.0)
+WIDTHS_MM = (0.0, 11.4, 15.8, 31.8, 47.8)
+# And wider, to LeKiwi's widest (81.1 mm, its calib.json): spheres, centred ROUND_CLOSE_BELOW_M
+# (params.py, 7.5 mm) over the jaw tips. Boxes this wide reach under the moving jaw's arc and it
+# lands on their top: 75 and 81.1 mm both stalled at 50.9 deg (Nov 18). Up to 62 mm the two agree
+# within a degree (61.9 mm: the box 45.1, the sphere 45.9). With the curve stopping at 70, the
+# brain opened the sim's jaws 70 mm for the 64.5 mm ball (the robot: 81.1), a jaw landed on the
+# ball, and it was carried on the jaw's edge until it fell (Nov 18, run 20261118T074747).
+ROUND_WIDTHS_MM = (61.9, 70.0, 81.1)
+ROUND_CENTRE_ABOVE_TIPS_M = 0.0075  # params.ROUND_CLOSE_BELOW_M
 CLOSE_S = 3.0  # the servo's close, then still
 
 
@@ -71,16 +78,22 @@ def _lowest_vertex(m, d, g: int) -> np.ndarray:
     return v[np.argmin(v[:, 2])]
 
 
-def _stall_deg(width_mm: float) -> float:
-    """Close on a box of this width (0: on nothing) and return the gripper's angle when still."""
+def _stall_deg(width_mm: float, round_: bool = False) -> float:
+    """Close on a box of this width (0: on nothing; round_: a sphere) and return the gripper's
+    angle when still."""
+    shape = f'type="sphere" size="{width_mm / 2000:.5f}"' if round_ else f'type="box" size="{width_mm / 2000:.5f} 0.02 0.004"'
     extra = "" if width_mm == 0 else (
-        f'<body name="probe" mocap="true" pos="0.2 0 0.05"><geom name="probe" type="box" '
-        f'size="{width_mm / 2000:.5f} 0.02 0.004" rgba="0 0 1 1"/></body>')
+        f'<body name="probe" mocap="true" pos="0.2 0 0.05"><geom name="probe" {shape} rgba="0 0 1 1"/></body>')
     m = mujoco.MjModel.from_xml_string(model.world_xml(CAMERA_CALIB).replace('<geom name="table"', extra + '\n    <geom name="table"', 1))
     d = mujoco.MjData(m)
     _pose(m, d)
     grip, act = m.joint("gripper").id, m.actuator("gripper").id
     lo, hi = m.jnt_range[grip]
+    # The gripper's servo as the world runs it (world.gripper_gains, bus.GRIPPER_TORQUE_LIMIT): the
+    # robot's own calibration closes its servo as it holds things.
+    kp, kv = gripper_gains(m)
+    m.actuator_gainprm[act, 0], m.actuator_biasprm[act, 1:3] = kp, (-kp, -kv)
+    m.actuator_forcerange[act] *= GRIPPER_TORQUE_LIMIT / 1000
     fixed_g = _mesh_geom(m, "gripper", "wrist_roll_follower_so101_v1")
     moving_g = _mesh_geom(m, "moving_jaw_so101_v1", "moving_jaw_so101_v1")
     if width_mm > 0:
@@ -97,7 +110,8 @@ def _stall_deg(width_mm: float) -> float:
         quat = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
         # At the tips (4 mm above the fixed jaw's), slid along the closing direction from the
         # fixed jaw's side until it no longer touches the fixed jaw's inner face.
-        centre = _lowest_vertex(m, d, fixed_g) + np.array([0, 0, 0.004 + 0.004])  # convention: held just inside the tips
+        above = ROUND_CENTRE_ABOVE_TIPS_M if round_ else 0.004 + 0.004  # convention: a box held just inside the tips
+        centre = _lowest_vertex(m, d, fixed_g) + np.array([0, 0, above])
         fixed = _slices(m, "wrist_roll_follower_so101_v1")
         inside = False
         for s in np.linspace(0.06, -0.06, 2401):  # from beyond the fixed jaw, towards the moving one
@@ -118,7 +132,7 @@ def _stall_deg(width_mm: float) -> float:
 
 
 def gripper_curve() -> list[list[float]]:
-    return [[round(_stall_deg(w), 2), w] for w in WIDTHS_MM]
+    return [[round(_stall_deg(w), 2), w] for w in WIDTHS_MM] + [[round(_stall_deg(w, round_=True), 2), w] for w in ROUND_WIDTHS_MM]
 
 
 def main() -> None:
@@ -132,7 +146,7 @@ def main() -> None:
         calib["gripper_opening"] = {
             "value": {"curve": sorted(curve)},
             "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
-            "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo on a box of each width held against the fixed jaw at the tips, the angle where they stalled",
+            "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo (the gripper's own gain, half torque) on a box of each width held against the fixed jaw at the tips (from 61.9 mm: a sphere held as the pick holds a ball), the angle where they stalled",
             "date": datetime.date.today().isoformat(),
         }
         SIM_CALIB.write_text(json.dumps(calib, indent=1) + "\n")

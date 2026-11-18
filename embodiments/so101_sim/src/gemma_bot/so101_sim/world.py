@@ -31,8 +31,26 @@ P_REFERENCE = 16  # the servo P the model's gains stand for (LeRobot's SO-101 de
 # The joints' friction left the model's: 0.05-0.2 N m changed the fit by under 0.05 mm. Not
 # reproduced: the desk's extra shortfall arriving from below (6.3 mm z against 1.8 from above).
 STIFFNESS = 0.013
+# The gripper's servo by its own measure: Present_Load per range unit of its error (the close
+# drives it to 0 and stalls on the object, so the error is its position): 46.6 over 152 stalled
+# grips in 40 runs of both robots (IQR 46.6-46.7, Nov 6-17, P 16). The arm's fit (STIFFNESS)
+# gave it 74 (the desk) and 143 (LeKiwi): it squeezed a brick to full load, 1.5 deg further shut
+# than the robot (9.1 against 10.6 units).
+GRIPPER_LOAD_PER_UNIT = 46.6
 MAX_CATCH_UP_S = 0.1  # a stall longer than this is dropped, not raced through
 STEP_PERIOD_S = 0.002  # the physics thread wakes this often (the model's timestep)
+# A base told to move that goes under this share of its command for this long is blocked: what it
+# touches is logged (the bowl run's base move timed out with no cause known, Nov 18).
+BLOCKED_SHARE, BLOCKED_S = 0.3, 0.5  # convention
+
+
+def gripper_gains(m) -> tuple[float, float]:
+    """The gripper servo's (kp, kv) at P_REFERENCE: GRIPPER_LOAD_PER_UNIT thousandths of its full
+    force per hundredth of its range (RANGE_0_100); its damping in the model's ratio to kp."""
+    a, j = m.actuator("gripper").id, m.joint("gripper").id
+    lo, hi = m.jnt_range[j]
+    kp = GRIPPER_LOAD_PER_UNIT / 1000 * float(m.actuator_forcerange[a][1]) / ((hi - lo) / 100)
+    return kp, kp * float(-m.actuator_biasprm[a, 2]) / float(m.actuator_gainprm[a, 0])
 
 
 class SimWorld:
@@ -57,6 +75,7 @@ class SimWorld:
         # servo was overdamped, ~14 deg behind the executor's trajectories).
         self._kv0 = {n: stiffness * float(-self.m.actuator_biasprm[a, 2]) for n, a in self._act.items()}
         self._force0 = {n: self.m.actuator_forcerange[a].copy() for n, a in self._act.items()}
+        self._kp0["gripper"], self._kv0["gripper"] = gripper_gains(self.m)
         self._torque = dict.fromkeys(JOINTS, False)
         self._p = dict.fromkeys(JOINTS, P_REFERENCE)
         self._limit = dict.fromkeys(JOINTS, 1000)
@@ -72,6 +91,7 @@ class SimWorld:
         # velocity it's told to move at (vx, vy m/s; w rad/s), held until told otherwise.
         self.has_base = self.m.njnt > 0 and "base_x" in [self.m.joint(i).name for i in range(self.m.njnt)]
         self._base_cmd = np.zeros(3)
+        self._blocked_since: float | None = None
         if self.has_base:
             self._base_q = [self.m.jnt_qposadr[self.m.joint(j).id] for j in BASE_JOINTS]
             self._base_v = [self.m.jnt_dofadr[self.m.joint(j).id] for j in BASE_JOINTS]
@@ -106,7 +126,42 @@ class SimWorld:
                 with self.lock:
                     self._drive_base()
                     mujoco.mj_step(self.m, self.d, nstep=n)
+                    self._watch_blocked()
             time.sleep(STEP_PERIOD_S)
+
+    def _watch_blocked(self) -> None:
+        """Log, once per stall, what a base that doesn't follow its command is touching."""
+        if not self.has_base or not np.any(self._base_cmd):
+            self._blocked_since = None
+            return
+        cmd, v = self._base_cmd, self.base_velocity()
+        if np.linalg.norm(v[:2]) + 0.1 * abs(v[2]) >= BLOCKED_SHARE * (np.linalg.norm(cmd[:2]) + 0.1 * abs(cmd[2])):  # convention: 10 cm per rad
+            self._blocked_since = None
+            return
+        if self._blocked_since is None:
+            self._blocked_since = self.d.time
+        elif self.d.time - self._blocked_since > BLOCKED_S:
+            logger.warning("the base is blocked: commanded %s, moving %s; touching %s", np.round(cmd, 3), np.round(v, 3),
+                           self.robot_contacts() or "nothing")
+            self._blocked_since = float("inf")  # once per stall
+
+    def robot_contacts(self) -> list[str]:
+        """The robot's contacts with anything not the robot ("its geom/body -> other body", the
+        force's normal in N), the floor included."""
+        root = self.m.body_rootid[self.m.body("base").id]  # the chassis, or the desk arm's base
+        robot = {b for b in range(self.m.nbody) if self.m.body_rootid[b] == root}
+        out = []
+        f = np.zeros(6)
+        for i in range(self.d.ncon):
+            c = self.d.contact[i]
+            b1, b2 = self.m.geom_bodyid[c.geom1], self.m.geom_bodyid[c.geom2]
+            if (b1 in robot) == (b2 in robot):
+                continue
+            mine, other = (c.geom1, b2) if b1 in robot else (c.geom2, b1)
+            mujoco.mj_contactForce(self.m, self.d, i, f)
+            name = self.m.geom(mine).name or self.m.body(self.m.geom_bodyid[mine]).name
+            out.append(f"{name} -> {self.m.body(other).name or 'world'} ({f[0]:.1f} N)")
+        return out
 
     def step(self, seconds: float) -> None:
         """Advance by hand (tests, no thread)."""
@@ -172,15 +227,32 @@ class SimWorld:
             mujoco.mj_forward(self.m, self.d)
 
     def truth(self) -> dict[str, dict]:
-        """Every scene object's pose: position (m, arm base frame) and its yaw (deg)."""
+        """Every scene object's pose: position (m, arm base frame), its yaw (deg) and its tilt (deg:
+        its own up axis from the vertical; a brick on its side reads 90)."""
         out = {}
         with self.lock:
             for o in self.objects:
                 b = self.m.body(model.body_name(o["name"])).id
                 q = self.d.xquat[b]
                 yaw = np.degrees(np.arctan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)))
-                out[o["name"]] = {"kind": o["kind"], "xyz": [round(float(v), 4) for v in self.d.xpos[b]], "yaw_deg": round(float(yaw), 1)}
+                out[o["name"]] = {"kind": o["kind"], "xyz": [round(float(v), 4) for v in self.d.xpos[b]], "yaw_deg": round(float(yaw), 1),
+                                   "tilt_deg": round(float(np.degrees(np.arccos(np.clip(self.d.xmat[b][8], -1, 1)))), 1)}
         return out
+
+    def jaws(self) -> dict[str, list[float]]:
+        """The gripper's TCP (the model's gripperframe site) and each jaw's tip (its mesh's lowest
+        point), m in the world's frame: to judge a grasp against the object's truth."""
+        with self.lock:
+            out = {"tcp": [round(float(v), 4) for v in self.d.site_xpos[self.m.site("gripperframe").id]]}
+            for key, body, mesh in (("fixed_tip", "gripper", "wrist_roll_follower_so101_v1"),
+                                    ("moving_tip", "moving_jaw_so101_v1", "moving_jaw_so101_v1")):
+                b = self.m.body(body).id
+                g = next(i for i in range(self.m.ngeom) if self.m.geom_bodyid[i] == b and self.m.geom_dataid[i] >= 0
+                         and self.m.mesh(self.m.geom_dataid[i]).name == mesh)
+                adr, n = self.m.mesh_vertadr[self.m.geom_dataid[g]], self.m.mesh_vertnum[self.m.geom_dataid[g]]
+                v = self.m.mesh_vert[adr:adr + n] @ self.d.geom_xmat[g].reshape(3, 3).T + self.d.geom_xpos[g]
+                out[key] = [round(float(x), 4) for x in v[np.argmin(v[:, 2])]]
+            return out
 
     # --- the servos ---
 

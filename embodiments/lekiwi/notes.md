@@ -71,6 +71,13 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
    limit of seeing at that range, not a rule; maybe drive closer before trusting one.
 3. The marker reads ~6% more travel than the wheel odometry (the ~1.5 cm back-off). Owner:
    fine; a tape-measure check would show which is off.
+4. The brain's round-object aim (found in the sim, Nov 18; `docs/simulation.md`, "Phase 4, the
+   sim-only failures"). Without a grasp teach the aim puts a ball's near side 4-5 mm into the
+   fixed jaw (the camera model has no arm sag; the sim's sag is the robot's), and across the
+   jaws the aim depends on the outline's height: right at the ball's middle (32 mm), 4.5 mm off
+   at the robot's 42 mm. In the sim 4 of 5 ball landings met a jaw on the ball. May be why the
+   robot's Nov 15 ball landings met the top at 5-6 cm. Owner: noted, look after the sim's
+   step 2 (replay, camera matching).
 
 ## The wheels: 108 mm, LeRobot assumes 100 (Nov 18)
 

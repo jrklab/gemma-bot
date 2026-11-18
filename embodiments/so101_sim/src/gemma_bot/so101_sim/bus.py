@@ -39,6 +39,10 @@ LOAD_SIGN_BIT, HOMING_SIGN_BIT, POSITION_SIGN_BIT = 10, 11, 15
 DEFAULTS = {"Model_Number": 777, "Min_Position_Limit": 0, "Max_Position_Limit": RESOLUTION - 1,
             "Max_Torque_Limit": 1000, "Torque_Limit": 1000, "P_Coefficient": 32, "D_Coefficient": 32,
             "Present_Voltage": 74, "Present_Temperature": 25, "Max_Temperature_Limit": 70}
+# The gripper's servo holds half torque: LeRobot's SO-101 setup writes Max_Torque_Limit 500 to it
+# ("to avoid burnout", so_follower.py), which the servo takes as its Torque_Limit at power-on. Both
+# robots' grips read it: Present_Load stops at 500 (the tennis ball at 45 units, Nov 15-17).
+GRIPPER_TORQUE_LIMIT = 500
 
 
 # LeRobot's LeKiwi wheel matrix (lekiwi.py _body_to_wheel_raw / _wheel_raw_to_body), rows: the
@@ -76,6 +80,10 @@ class SimBus(FeetechMotorsBus):
         self._joint = joints or {m: m.removeprefix("arm_") for m in motors}
         self._regs = {m.id: {ADDR[k]: v for k, v in DEFAULTS.items()} for m in motors.values()}
         self._name = {m.id: name for name, m in motors.items()}
+        for name, m in motors.items():
+            if self._joint.get(name) == "gripper":
+                self._regs[m.id][ADDR["Max_Torque_Limit"]] = self._regs[m.id][ADDR["Torque_Limit"]] = GRIPPER_TORQUE_LIMIT
+                world.set_torque_limit("gripper", GRIPPER_TORQUE_LIMIT)
         self._wheel_goal = dict.fromkeys(WHEELS, 0)  # raw steps/s
         self._open = False
 
