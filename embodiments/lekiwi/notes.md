@@ -71,3 +71,13 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
    limit of seeing at that range, not a rule; maybe drive closer before trusting one.
 3. The marker reads ~6% more travel than the wheel odometry (the ~1.5 cm back-off). Owner:
    fine; a tape-measure check would show which is off.
+
+## The wheels: 108 mm, LeRobot assumes 100 (Nov 18)
+
+The wheels are printed: "Easy Omniwheel for ST3215 Servo" by teknoman117,
+https://www.thingiverse.com/thing:7079216 (CC BY-SA): effective 108 mm diameter (core 100 mm,
+18 rollers of 20 mm). LeRobot's `LeKiwi._body_to_wheel_raw` / `_wheel_raw_to_body` use
+`wheel_radius=0.05`, so the base travels ~6% further than commanded and than its odometry says
+(the marker against the odometry: 1.054-1.069 over four drives, a rolling radius of ~53.1 mm; the
+marker agrees with the front camera's floor geometry, so it's the wheels). That's the marker
+approach's ~1.5 cm back-off. Fix, not made (the owner: fine for now): `wheel_radius=0.053`.

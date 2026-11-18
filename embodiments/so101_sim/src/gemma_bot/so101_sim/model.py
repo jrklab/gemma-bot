@@ -23,7 +23,8 @@ COMMIT = "a758567c3978dfeefe282ede0500085a48fe8f78"  # Oct 6 2026, read Nov 17
 ARM_XML = "so101_new_calib.xml"
 CACHE = Path.home() / ".cache" / "gemma-bot" / "so101_model" / COMMIT
 WIDTH, HEIGHT = 640, 480
-JAW_RGBA = "0.80 0.10 0.15 1"  # convention: the red of the desk arm's jaws in its wrist frames
+# The jaws' colours (robot.toml jaw_colour): the desk arm's red, LeKiwi's blue, as in their frames.
+JAW_COLOURS = {"red": "0.80 0.10 0.15 1", "blue": "0.12 0.22 0.75 1"}  # convention: by eye
 SHOULDER_LIFT_LIMIT = 1.8326  # rad, 105 deg (world_xml)  # the wrist camera's frames, as the desk's (so101_desk/server.py)
 
 
@@ -126,14 +127,45 @@ def _jaw_slices(xml: str) -> tuple[str, str]:
     return "\n".join(assets), geoms
 
 
+def _camera(name: str, pose: np.ndarray, intr: np.ndarray) -> str:
+    """A MuJoCo camera at `pose` (OpenCV's frame in its body) with OpenCV intrinsics."""
+    rot_mj = pose[:3, :3] @ CV_TO_MJ
+    # MuJoCo's principal point offset is the image centre minus OpenCV's (cx, cy) (Nov 17: the
+    # other sign put a rendered ball twice the offset off, (+32, -11) px, at every pose).
+    return (f'<camera name="{name}" pos="{" ".join(f"{v:.9g}" for v in pose[:3, 3])}" quat="{_quat(rot_mj)}" '
+            f'resolution="{WIDTH} {HEIGHT}" focalpixel="{intr[0, 0]:.6g} {intr[1, 1]:.6g}" '
+            f'principalpixel="{WIDTH / 2 - intr[0, 2]:.6g} {HEIGHT / 2 - intr[1, 2]:.6g}" sensorsize="{WIDTH} {HEIGHT}"/>')
+
+
+def base_of(calib_path: Path) -> dict | None:
+    """A robot's base from its calibration (LeKiwi's): the arm base's height over the floor and
+    the turn centre in the arm's frame; None for an arm on a table (the desk's)."""
+    value = json.loads(Path(calib_path).read_text())["cameras"]["value"]
+    if "base_turn_centre" not in value:
+        return None
+    return {"arm_height": -float(value["floor_z"]), "turn_centre": [float(v) for v in value["base_turn_centre"]],
+            "front": {"K": np.array(value["front"]["K"]), "T_base_cam": np.array(value["front"]["T_base_cam"])}}
+
+
+def jaw_rgba(calib_path: Path) -> str:
+    """The jaws' colour (the robot's robot.toml jaw_colour, beside its calib.json)."""
+    import tomllib
+
+    toml = Path(calib_path).parent / "robot.toml"
+    colour = tomllib.loads(toml.read_text()).get("gripper", {}).get("jaw_colour", "red") if toml.exists() else "red"
+    return JAW_COLOURS[colour]
+
+
 def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] | None = None) -> str:
-    """The world: the arm (its meshes from fetch()), a table plane at z = 0, lights, and the
-    wrist camera in the gripper body at the brain's TCP times T_tcp_cam."""
+    """The world: the arm (its meshes from fetch()), lights, the wrist camera in the gripper body
+    at the brain's TCP times T_tcp_cam; on a table at z = 0 (the desk), or for a robot with a base
+    (base_of: LeKiwi) on its chassis in a room, the floor at z = 0, with the front camera."""
     folder = fetch() if cache is None else cache
     arm = (folder / ARM_XML).read_text()
     arm = arm.replace('meshdir="assets"', f'meshdir="{folder / "assets"}"')
     cam = wrist_camera(calib_path)
     intr = cam["K"]
+    base = base_of(calib_path)
     # The TCP in the gripper body: the brain's (so101_kinematics, the URDF's gripper_frame_link).
     # The MJCF's gripperframe site has the same origin but is turned 90 deg about y (Nov 17: the
     # positions agree to 0.003 mm at 50 poses, the rotations by a constant 90 deg), and
@@ -142,13 +174,7 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
 
     body_tcp = so101_kinematics._TCP_TRANSFORM
     tcp = '<site group="3" name="gripperframe"'
-    body_cam = body_tcp @ cam["T_tcp_cam"]
-    rot_mj = body_cam[:3, :3] @ CV_TO_MJ
-    camera = (f'<camera name="wrist" pos="{" ".join(f"{v:.9g}" for v in body_cam[:3, 3])}" quat="{_quat(rot_mj)}" '
-              f'resolution="{WIDTH} {HEIGHT}" focalpixel="{intr[0, 0]:.6g} {intr[1, 1]:.6g}" '
-              f'principalpixel="{WIDTH / 2 - intr[0, 2]:.6g} {HEIGHT / 2 - intr[1, 2]:.6g}" sensorsize="{WIDTH} {HEIGHT}"/>')
-    # MuJoCo's principal point offset is the image centre minus OpenCV's (cx, cy) (Nov 17: the
-    # other sign put a rendered ball twice the offset off, (+32, -11) px, at every pose).
+    camera = _camera("wrist", body_tcp @ cam["T_tcp_cam"], intr)
     arm = arm.replace(tcp, camera + "\n                " + tcp, 1)
     # The desk arm lies folded at shoulder lift -101.4 deg (robot.toml [rest]), past the CAD's
     # +/-100: the real arm's calibration and the CAD differ by that much.
@@ -158,23 +184,74 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
                       f'joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
     # No contacts between the arm's own links: each collides as its mesh's convex hull, and folded
     # the hulls overlap (the real arm never leans on itself; the executor keeps it apart).
+    if base is not None:
+        arm = _on_chassis(arm, base)
     bodies = re.findall(r'<body name="([^"]+)"', arm)
     excludes = "\n".join(f'    <exclude body1="{a}" body2="{b}"/>' for i, a in enumerate(bodies) for b in bodies[i + 1:])
     # The desk arm's jaws are red (robot.toml jaw_colour), the model's yellow: the wrist camera sees
     # mostly them.
     for part in ("moving_jaw_so101_v1_material", "wrist_roll_follower_so101_v1_material"):
-        arm = re.sub(rf'<material name="{part}" rgba="[^"]+"', f'<material name="{part}" rgba="{JAW_RGBA}"', arm)
+        arm = re.sub(rf'<material name="{part}" rgba="[^"]+"', f'<material name="{part}" rgba="{jaw_rgba(calib_path)}"', arm)
     body = arm[arm.index("<mujoco"):]
     body = body[body.index(">") + 1: body.rindex("</mujoco>")]
-    xml = _world(body, excludes, objects)
+    room = base is not None
+    xml = _world(body, excludes, objects, room=room)
     assets, slices = _jaw_slices(xml)
     for _, mesh in JAWS:  # the hull off, the slices beside it in the same body
         hull = re.search(rf'<geom type="mesh" class="collision"[^>]*mesh="{mesh}"[^>]*/>', body).group(0)
         body = body.replace(hull, hull.replace("<geom ", '<geom contype="0" conaffinity="0" ', 1) + "".join(slices[mesh]), 1)
-    return _world(body, excludes, objects, assets)
+    return _world(body, excludes, objects, assets, room=room)
 
 
-def _world(body: str, excludes: str, objects, extra_assets: str = "") -> str:
+# LeKiwi's chassis, primitives (its cameras see little of it): a deck under the arm's base, its
+# front edge just behind the front camera, and three wheels where LeRobot's wheel matrix puts
+# them (LeKiwi._body_to_wheel_raw: at 240, 0, 120 deg less 90, 0.125 m from the centre, 0.05 m
+# radius). Arm-frame x of the deck's front edge: the front camera sits at 0.085 (convention).
+DECK = {"centre_x": -0.04, "radius": 0.12, "bottom": 0.035, "rgba": "0.15 0.15 0.15 1"}  # convention: by eye
+WHEELS = {"angles_deg": (150.0, -90.0, 30.0), "base_radius": 0.125, "radius": 0.05, "width": 0.03,
+          "rgba": "0.1 0.1 0.1 1"}
+
+
+def _on_chassis(arm: str, base: dict) -> str:
+    """The arm's base body inside a chassis body on the floor (z = 0): x, y slides and a yaw
+    hinge about the measured turn centre, the arm's base where the calibration puts it, the front
+    camera in the arm's base at T_base_cam."""
+    tcx, tcy = base["turn_centre"]
+    h = base["arm_height"]
+    front = _camera("front", base["front"]["T_base_cam"], base["front"]["K"])
+    arm = re.sub(r'(<body name="base" pos=")[^"]+(")', rf'\g<1>{-tcx:.6f} {-tcy:.6f} {h:.6f}\2', arm, count=1)
+    arm = re.sub(r'(<body name="base"[^>]*>)', lambda m: m.group(1) + "\n      " + front, arm, count=1)
+    dx = DECK["centre_x"] - tcx
+    wheels = "\n".join(
+        f'      <geom type="cylinder" size="{WHEELS["radius"]} {WHEELS["width"] / 2}" '
+        f'pos="{WHEELS["base_radius"] * np.cos(np.radians(a)):.4f} {WHEELS["base_radius"] * np.sin(np.radians(a)):.4f} {WHEELS["radius"]}" '
+        f'euler="0 {np.pi / 2:.5f} {np.radians(a):.5f}" rgba="{WHEELS["rgba"]}" contype="0" conaffinity="0"/>'
+        for a in WHEELS["angles_deg"])
+    chassis = f"""<worldbody>
+    <body name="chassis" pos="0 0 0">
+      <joint name="base_x" type="slide" axis="1 0 0"/>
+      <joint name="base_y" type="slide" axis="0 1 0"/>
+      <joint name="base_yaw" type="hinge" axis="0 0 1"/>
+      <inertial pos="{dx:.4f} {-tcy:.4f} {h / 2:.4f}" mass="2.0" diaginertia="0.02 0.02 0.03"/>
+      <geom name="deck" type="cylinder" size="{DECK['radius']} {(h - DECK['bottom']) / 2:.4f}" pos="{dx:.4f} {-tcy:.4f} {(h + DECK['bottom']) / 2:.4f}" rgba="{DECK['rgba']}"/>
+{wheels}"""
+    arm = arm.replace("<worldbody>", chassis, 1)
+    return arm.replace("</worldbody>", "    </body>\n  </worldbody>", 1)
+
+
+ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
+ROOM_WALL_M = 1.0  # convention: tall enough to fill the front camera's horizon
+
+
+def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False) -> str:
+    floor = ('<geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>' if not room else
+             f'<geom name="floor" type="plane" size="{ROOM_HALF_M} {ROOM_HALF_M} 0.01" material="floor"/>\n' +
+             "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" rgba="0.82 0.82 0.80 1"/>'
+                       for sx, sy, px, py in ((0.01, ROOM_HALF_M, ROOM_HALF_M, 0), (0.01, ROOM_HALF_M, -ROOM_HALF_M, 0),
+                                              (ROOM_HALF_M, 0.01, 0, ROOM_HALF_M), (ROOM_HALF_M, 0.01, 0, -ROOM_HALF_M))) +
+             # a dark bookshelf and white drawers on the far wall, as the front camera sees in LeKiwi's room
+             f'\n    <geom type="box" size="0.02 0.45 0.45" pos="{ROOM_HALF_M - 0.03} 0.25 0.45" rgba="0.12 0.12 0.14 1"/>'
+             f'\n    <geom type="box" size="0.2 0.25 0.35" pos="{ROOM_HALF_M - 0.21} -0.6 0.35" rgba="0.92 0.92 0.92 1"/>')
     return f"""<mujoco model="so101_sim">
   <option timestep="0.002" {GRIP_OPTION}/>
   <visual>
@@ -184,11 +261,14 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "") -> str:
   <asset>
     <texture name="table" type="2d" builtin="flat" rgb1="0.42 0.27 0.18" rgb2="0.36 0.22 0.14" mark="random" random="0.3" markrgb="0.48 0.32 0.22" width="512" height="512"/>
     <material name="table" texture="table" texrepeat="4 4" reflectance="0.05"/>
+    <!-- LeKiwi's room: light, greyish wood, a little sheen (its front frames, Nov 17) -->
+    <texture name="floor" type="2d" builtin="flat" rgb1="0.64 0.59 0.53" rgb2="0.58 0.53 0.47" mark="random" random="0.25" markrgb="0.70 0.65 0.58" width="512" height="512"/>
+    <material name="floor" texture="floor" texrepeat="12 12" reflectance="0.02"/>
 {extra_assets}
   </asset>
   <worldbody>
-    <light pos="0.2 0 1.2" dir="0 0 -1" diffuse="0.45 0.45 0.45"/>
-    <geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>
+    <light pos="0.2 0 {2.4 if room else 1.2}" dir="0 0 -1" diffuse="0.45 0.45 0.45"/>
+    {floor}
 {"".join(object_xml(o) + chr(10) for o in objects or [])}  </worldbody>
 {body}
   <contact>

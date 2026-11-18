@@ -275,3 +275,151 @@ textures and lights, and Phase 3 measures this before anything else is built on 
   faster would need a sim clock through the executor.
 - How far to go with realism: plain textures, or photographed ones (the real brick, bowl and
   table)?
+
+---
+
+# LeKiwi in simulation (plan, Nov 17)
+
+Status: phase 1 done (Nov 17). The desk arm's sim (above) is the template: the same seam,
+tools and judging, plus a base and a front camera.
+
+Phase 1 (`so101_sim/model.py`, `tests/test_lekiwi_model.py`): `world_xml` builds either robot from
+its own `calib.json`. One whose calibration has a base turn centre (LeKiwi's) gets the chassis on
+x, y and yaw joints about that centre, the arm's base at the calibrated height (10.8 cm over the
+floor), the front camera in the arm's base at `T_base_cam`, and a room. The jaw colour comes from
+`robot.toml` (LeKiwi's blue).
+- The arm's TCP against `so101_kinematics` in the arm's frame: within 0.003 mm at 30 poses.
+  Turning the chassis turns the arm about the measured turn centre.
+- The front camera against the brain's projection: floor dots at 0.3-0.8 m within 0.9 px. A
+  self-lit dot is needed: the camera sees a dot from the side, and its shaded lower half pulled
+  a plain dot's centroid up 1-4 px, more for a bigger dot.
+- The renders: the front camera's horizon at 0.37 of the frame's height (LeKiwi's own frame:
+  0.35); the wrist camera's blue jaws over the floor.
+
+## Why
+
+LeKiwi's open problems happen at the front camera, at a distance, and are hard to set up again
+on the robot (`embodiments/lekiwi/notes.md`, "Open"):
+- a track started from memory allows no distance error, and rejected the real bowl as "jumped"
+  for 8 looks (run `20261117T194802-plan`);
+- far sightings (~1 m): the fast and main models' boxes disagree, so a full look-round;
+- the marker approach drives ~1.5 cm too far and backs off (the marker reads ~6% more travel
+  than the odometry);
+- small sideways base moves turn the base 2.6 deg on average, up to 10, which the odometry sees as
+  0.3 (Nov 15, `base_probe` against the box's marker).
+
+A sim with seeded rooms can replay these, check a fix on tens of scenes, and judge by the truth.
+
+## Where it plugs in: the same seam
+
+`embodiments/lekiwi_sim` (or a second robot in `so101_sim`): LeKiwi's executor, unchanged, on
+`LeKiwiSim(LeKiwi)`. That's LeRobot's LeKiwi class with:
+- **`SimBus` with nine motors:** the arm's six as on the desk, plus the wheels, ids 7-9 in velocity
+  mode. `Goal_Velocity` and `Present_Velocity` are in LeRobot's raw units (`_degps_to_raw`, sign
+  bit 15). The executor's odometry (`auto_control._integrate_odom`) then works from the wheel
+  speeds the bus reports, as on the Pi.
+- **Two `SimCamera`s:** the front camera on the body and the wrist camera on the arm.
+- **`lekiwi-sim-server`:** port 8004, beside the desk sim's 8001 and the trials' 8003.
+- **`configs/lekiwi_sim/`:** LeKiwi's values (`configs/lekiwi/robot.toml`), the executor's URL,
+  and both cameras without distortion.
+
+The brain runs unchanged with `GEMMA_BOT_ROBOT=lekiwi_sim`, including the approach, the marker,
+the base's line-up, memory and look-round.
+
+## LeKiwi's wheels: 108 mm, not LeRobot's 100 (Nov 17-18)
+
+The owner's wheels are printed: "Easy Omniwheel for ST3215 Servo" by teknoman117,
+https://www.thingiverse.com/thing:7079216 (CC BY-SA). Its README: effective size 108 mm diameter,
+45 mm deep; core 100 mm, 40 mm deep; 18 rollers, 20 mm diameter, 16 mm long. The STL agrees:
+core 100.0 mm across, rollers 20.0 mm.
+
+LeRobot's wheel conversion (`LeKiwi._body_to_wheel_raw`, `_wheel_raw_to_body`) assumes
+`wheel_radius=0.05`. The same radius turns a commanded speed into wheel spin and the measured spin
+back into odometry, so on a bigger wheel the base travels further than both say.
+- **Measured:** the box's marker against the odometry over four drives (Nov 15, 17), ratio
+  1.054-1.069: a rolling radius of 52.7-53.5 mm, mean 53.1. Slightly under the 54 mm outer radius:
+  an omni wheel's contact moves along each roller and across the gaps between them.
+- **Not the marker:** in tonight's frames the marker's distance and the front camera's floor
+  geometry (the box's bottom edge) agree, 0.99-1.00 (run `20261117T193723-plan`).
+- **The sim:** the base rolls on 53.1 mm, the odometry keeps LeRobot's 50 mm, so it shows the same
+  6% as the robot. The wheels drawn as 54 mm cylinders (the mesh is CC BY-SA, not copied in).
+- **The real robot (not changed; the owner: the back-off is fine):** `wheel_radius=0.053` in the
+  conversion would fix its speeds and odometry and remove the marker approach's ~1.5 cm back-off.
+  Try it in the sim first.
+
+## The base: moved as a body, not on simulated omni wheels
+
+MuJoCo models omni-wheel rollers poorly (many small contacts, slip that depends on the
+timestep). So:
+- **The chassis is one body on three joints:** x, y (slides) and yaw (a hinge about the measured
+  turn centre, `calib.json` `base_turn_centre`, (-0.064, 0.009) m in the arm's frame).
+- **The joints are driven by velocity actuators.** The body velocity comes from the three wheel
+  goals through LeRobot's own wheel matrix (`LeKiwi._body_to_wheel_raw`: wheels at 240, 0 and
+  120 deg less 90, wheel radius 0.05 m, base radius 0.125 m), inverted.
+- **The bus reports the wheels' speeds** back from the chassis's true velocity, through the
+  same matrix. The executor's odometry then reads the base's real motion.
+- **The wheel radius from the start:** the base rolls on 53.1 mm while the odometry assumes 50
+  (above). The sideways-move turn (2.6 deg average) comes later, as its own step.
+- **The chassis collides,** so the robot can push a box or a ball by driving into it.
+
+## The model
+
+- **The arm:** the same SO-101 model, mounted where LeKiwi's calibration puts it. The floor is
+  at z = -0.108 m in the arm's frame (`calib.json` `floor_z`; the TCP at contact is -0.101).
+- **The chassis:** primitives first (a 12.5 cm-radius plate, three wheels, the front camera's
+  mount). Neither camera sees much of it. LeKiwi's own meshes (the SIGRobotics LeKiwi repo) come
+  later if a frame needs them.
+- **The front camera:** `calib.json` `front` K and `T_base_cam` (it looks forward and down, about
+  9 deg below horizontal, 8.5 cm ahead of the arm's base), rendered as a pinhole. Phase 1's
+  check is the projection test: a dot on the floor against the brain's model, under 1 px.
+- **The wrist camera:** LeKiwi's own `T_tcp_cam` and K, not the desk's.
+- **The jaws:** blue (`robot.toml` `jaw_colour`), sliced for collision as on the desk.
+
+## The room
+
+- **The floor:** light wood, LeKiwi's room's, about 3 x 3 m, with walls and a dark furniture
+  backdrop. The front camera sees the horizon, so a plain void would make far looks too easy.
+- **The objects,** each from LeKiwi's measurements:
+  - the tennis ball (64.5 mm, yellow-green, a seam);
+  - the marked shoe box: black, 11.5 cm tall (the marker read 12.1), with ArUco `DICT_5X5_100`
+    ids 90 and 91 on its long sides at 6.0 cm (`markers.py`), rendered as textures made with
+    OpenCV, so the brain's marker detection runs on them;
+  - the paper bowl (6.3 cm tall, 9.3-9.7 cm across, measured by LeKiwi tonight);
+  - the red and the dark green 2x4 bricks.
+- **Things that confuse:** a white box, a second white object half a metre past the bowl (the
+  Nov 11 tracker case), a dark bag on the floor.
+- **Scene files:** `configs/lekiwi_sim/scenes/*.toml`, plus the robot's start pose. The routes
+  are `GET /v1/sim/truth` and `POST /v1/sim/place`, with a robot pose added.
+
+## Phases
+
+1. **The model:** the chassis, the arm on it, both cameras. Done when the front camera's
+   projection test passes (under 1 px), the arm's TCP agrees with `so101_kinematics` in the arm's
+   frame, and renders from both cameras look like LeKiwi's frames.
+2. **The executor and the base:** `SimBus` with the wheels, the chassis joints,
+   `lekiwi-sim-server`. Done when `calibration/drive_test.py` (the brain's base check) drives it,
+   the executor's odometry matches the truth to under 1 mm per 30 cm and 0.2 deg per 90 deg (an
+   ideal base), and the page and gamepad drive it.
+3. **The room and vision:** the scene, the textures, the marker. Done when the brain's marker
+   detection finds ids 90 and 91 and measures the box's height (12.1 cm on LeKiwi) from 20-50 cm,
+   and the find rates from the front camera at 0.3-1.2 m (a `sim_find_rates.py` for the front
+   camera) are compared with LeKiwi's logs. Far sightings are expected to be the weak point, as
+   on the robot.
+4. **The skills:**
+   - The arm's servos fitted to LeKiwi's own numbers (12 V servos; its picks' last centring look
+     averaged 4.4 mm short in x and 4.9 in z), from its runs' `servo` events.
+   - The floor by `calibrate_floor.py`, and the gripper curve by `so101_sim/calibrate.py`.
+   - Then `run-skills pick "tennis ball"`, `trials --n 5 --back 0.40` (5 of 5 tonight on the
+     robot), and `plan-brain "grab the tennis ball and put it into the box"` and "pick the red
+     brick and put it into the paper bowl".
+5. **Trials, and replaying tonight's failures:** `sim_trials.py` with LeKiwi's tasks on seeded
+   rooms, including far starts (the brick and the bowl ~1 m off, the bowl behind the robot after
+   the pick). Done when the memory-started track's rejection and the far look-round both show
+   up, so their fixes can be judged here first.
+6. **The base's other errors:** the sideways turn, then see which failures it brings back; and
+   try `wheel_radius=0.053` (the real robot's fix) against the trials.
+
+## Open questions for the owner
+
+- **The chassis's look:** primitives, or LeKiwi's meshes from the start?
+- **The room:** a plain wood floor and walls, or photographs of the real room as textures?
