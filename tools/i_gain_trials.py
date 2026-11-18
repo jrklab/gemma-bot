@@ -153,9 +153,9 @@ def place_at(sk: Skills, xy) -> Result:
     return Result(True)
 
 
-def trials(sk: Skills, log: Log, n: int) -> None:
+def trials(sk: Skills, log: Log, n: int, ring=(0.16, 0.21)) -> None:
     rng = random.Random(SEED)
-    spots = [(rng.uniform(0.16, 0.21), math.radians(rng.uniform(-30, 30))) for _ in range(n)]  # convention: the ring
+    spots = [(rng.uniform(*ring), math.radians(rng.uniform(-30, 30))) for _ in range(n)]  # convention: the ring's angles
     rows = []
     for k, (rad, a) in enumerate(spots):
         before = set(glob.glob(str(log.out / "*_wrist_pre_close.jpg")))
@@ -195,6 +195,7 @@ if __name__ == "__main__":
     ap.add_argument("mode", choices=["probe", "contact", "trials"])
     ap.add_argument("--i", type=int, required=True, help="the executor's --i-coefficient (a label)")
     ap.add_argument("--n", type=int, default=10)
+    ap.add_argument("--ring", type=float, nargs=2, default=[0.16, 0.21], help="the put-down spots' reach (m)")
     args = ap.parse_args()
     log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + f"-igain-{args.mode}-i{args.i}"))
     log.ev("experiment", mode=args.mode, i_coefficient=args.i, joints=list(HEAVY))
@@ -204,7 +205,7 @@ if __name__ == "__main__":
                     fast=LlamaCpp("http://127.0.0.1:8082", "gemma4-e2b"))
         try:
             {"probe": lambda: probe(sk, log), "contact": lambda: contact(sk, log),
-             "trials": lambda: trials(sk, log, args.n)}[args.mode]()
+             "trials": lambda: trials(sk, log, args.n, tuple(args.ring))}[args.mode]()
         finally:
             arm.reset()
     print("log", log.out)

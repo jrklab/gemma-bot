@@ -658,3 +658,20 @@ def test_the_web_pages_summary_names_the_command_and_its_end():
     sim.submit({"cmd": "base", "dx": 0.10})
     sim.run_until_done()
     assert sim.auto.summary()["command"] == {"kind": "base", "state": "done", "reason": ""}
+
+
+def test_out_of_auto_mode_the_status_targets_follow_the_bridges():
+    # The desk arm's first move of a session was refused twice ("segment 0 needs 63/287 deg/s",
+    # Nov 16): before any auto tick the status had no targets, the planner planned from the
+    # measured joints (the folded arm a few degrees off its targets), and the executor checked
+    # the plan from its targets.
+    auto = AutoController(lambda: SIM_ANGLES, clock=lambda: 0.0)
+    targets = {**READY, GRIPPER: 50.0}
+    measured = {**targets, "arm_elbow_flex": targets["arm_elbow_flex"] + 5.0}
+    assert auto.status(measured)["targets"] == {}
+    auto.sync_targets(targets)
+    st = auto.status(measured)["targets"]
+    assert all(abs(st[j] - SIM_ANGLES.to_deg(j, targets[j])) < 1e-9 for j in targets)
+    auto.heartbeat()
+    step = {"arm_elbow_flex": st["arm_elbow_flex"] + 0.5}  # 50 deg/s from the targets, 4500 from measured
+    assert auto.submit({"units": "deg", "cmd": "trajectory", "waypoints": [step], "durations": [0.01]})

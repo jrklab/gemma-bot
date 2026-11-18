@@ -16,6 +16,7 @@
 uncalibrated start, the calibration write between two control ticks, the probe's register
 writes. Run: uv run pytest -q web_server/test_robot_bridge.py (from examples/lekiwi)."""
 
+import threading
 import time
 
 import pytest
@@ -561,3 +562,39 @@ def test_a_reach_holds_inside_the_joint_limits():
     before = _arm_deg(bridge)
     _jog(bridge, 1.0, speed="fast", dx=-1.0)
     assert _arm_deg(bridge) == before
+
+
+class _WedgedCamera:
+    """A camera whose release hangs (its read stuck inside the driver); a new one connects."""
+
+    instances: list = []
+
+    def __init__(self, config, wedged=False):
+        self.config, self.wedged, self.connected = config, wedged, False
+        _WedgedCamera.instances.append(self)
+
+    def disconnect(self):
+        if self.wedged:
+            threading.Event().wait()  # never returns
+
+    def connect(self):
+        self.connected = True
+
+
+def test_a_camera_whose_release_hangs_is_replaced_and_recovery_runs_again(monkeypatch):
+    # Nov 16, the desk arm: the wrist camera stalled and only a restart brought it back. A
+    # release blocked under a stuck read used to hang the recovery worker for good.
+    from gemma_bot.lekiwi import robot_bridge as rb
+
+    monkeypatch.setattr(rb, "CAMERA_RECONNECT_COOLDOWN_S", 0.2)
+    _WedgedCamera.instances = []
+    robot = MockLeKiwi()
+    robot.cameras = {"wrist": _WedgedCamera("cfg", wedged=True)}
+    bridge = RobotBridge(robot)
+    bridge._camera_reconnect_in_progress = True
+    t = threading.Thread(target=bridge._reconnect_cameras_worker, args=(robot.cameras,), daemon=True)
+    t.start()
+    t.join(5)
+    assert not t.is_alive() and not bridge._camera_reconnect_in_progress
+    new = robot.cameras["wrist"]
+    assert new is _WedgedCamera.instances[-1] and not new.wedged and new.connected and new.config == "cfg"

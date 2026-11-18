@@ -178,7 +178,13 @@ def room_at_the_fixed_jaw(sk: Skills) -> Result:
     jaw (which doesn't move) clears the object: along the jaws' closing direction at the wrist's
     roll (at roll 0 back towards the arm; along the heading, squared jaws' rolls of 60-85 deg sent
     it along the brick, Nov 16), at most half what the opening leaves beside the object. Nothing
-    unmeasured."""
+    unmeasured.
+    Twice that far, then back by the room with move_measured, so the last move before the
+    descent goes away from the fixed jaw (at roll 0, outwards): after the last centring step,
+    a plain step back towards the arm left the arm sagging in a way that eased during the
+    descent from 22 cm out, and the contact watch read "held up" 15-17 mm over the table (1 of 6
+    empty-jaw landings clean at 23-24 cm; the pick's own runs 20261117T090939, T091138). Over and
+    back: 6 of 6 clean (Nov 17, tools/far_landings.py; a measured step back alone: 1 of 6)."""
     open_mm, width = getattr(sk, "grasp_open_mm", None), getattr(sk, "grasp_width", None)
     if open_mm is None or width is None:
         return Result(True)
@@ -186,7 +192,14 @@ def room_at_the_fixed_jaw(sk: Skills) -> Result:
     at = sk.cmd_tcp()[:2]
     d = room * tool_orientation(float(at[0]), float(at[1]), VERTICAL, getattr(sk, "roll", 0.0))[:2, 0]
     sk.ev("room_at_the_fixed_jaw", room_m=round(room, 4), delta=[round(float(v), 4) for v in d])
-    return sk.move("arm", delta=(float(d[0]), float(d[1]), 0.0)) if room > 0 else Result(True)
+    if room <= 0:
+        return Result(True)
+    r = sk.move("arm", delta=(2 * float(d[0]), 2 * float(d[1]), 0.0))
+    if not r.ok:
+        return r
+    # back by the room, in the gripper's heading as move_measured takes it
+    c, s_ = np.cos(np.arctan2(at[1], at[0])), np.sin(np.arctan2(at[1], at[0]))
+    return sk.move_measured((float(-c * d[0] - s_ * d[1]), float(s_ * d[0] - c * d[1])))
 
 
 def measure_width(sk: Skills, obj: str) -> dict | None:

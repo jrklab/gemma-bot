@@ -1075,15 +1075,30 @@ def test_the_desk_arm_lands_with_room_at_the_fixed_jaw_along_the_jaws():
     sk.grasp_open_mm, sk.grasp_width = 44.5, 0.015
     sent = []
     sk.cmd_tcp = lambda: np.array([0.12, 0.16, 0.03])  # 53 deg left
+    heading = np.arctan2(0.16, 0.12)
+
+    def back(d):  # move_measured's offset (the gripper's heading) in the arm's frame
+        c, s_ = np.cos(heading), np.sin(heading)
+        return np.array([c * d[0] - s_ * d[1], s_ * d[0] + c * d[1]])
+
+    def net():
+        over, ret = sent[-2], back(sent[-1])
+        return np.array(over[:2]) + ret
+
     sk.move = lambda part, delta=None, **k: (sent.append(delta), Result(True))[1]
+    sk.move_measured = lambda d: (sent.append(d), Result(True))[1]
     sk.roll = 0.0
     assert actions.room_at_the_fixed_jaw(sk).ok
-    assert sent[0][0] == pytest.approx(-0.003) and sent[0][1] == pytest.approx(-0.004)  # back towards the arm
+    assert net() == pytest.approx([-0.003, -0.004])  # back towards the arm, net
+    # Nov 17: twice as far, then outwards with move_measured, so the descent doesn't start
+    # after a step back (false contacts 15-17 mm up from 22 cm out)
+    assert sent[-2][:2] == pytest.approx((-0.006, -0.008)) and sent[-1] == pytest.approx((0.005, 0.0))
     sk.roll = 90.0
     assert actions.room_at_the_fixed_jaw(sk).ok
-    assert abs(sent[1][0] * 0.6 + sent[1][1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # across the heading
+    n = net()
+    assert abs(n[0] * 0.6 + n[1] * 0.8) == pytest.approx(0.0, abs=1e-9)  # across the heading
     sk.grasp_open_mm = 20.0
-    assert actions.room_at_the_fixed_jaw(sk).ok and np.hypot(*sent[2][:2]) == pytest.approx(0.0025)  # half the spare
+    assert actions.room_at_the_fixed_jaw(sk).ok and np.hypot(*net()) == pytest.approx(0.0025)  # half the spare
 
 
 def test_the_desk_arms_put_down_goes_freely_most_of_the_way_first(monkeypatch):

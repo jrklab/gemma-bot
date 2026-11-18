@@ -285,6 +285,18 @@ class AutoController:
             out, self._bus_writes = self._bus_writes, []
         return out
 
+    def sync_targets(self, targets: dict[str, float]) -> None:
+        """The bridge's joint targets (normalized units) while another mode drives the arm, so
+        that status()["targets"] is where the first command after enable() starts from (what
+        _check_trajectory checks against). Without it they were the last auto tick's, or none
+        on a fresh start, and the planner planned from the measured joints: the desk arm's first
+        move of a session was refused twice, "segment 0 needs 63/287 deg/s (max 60)" (runs
+        20261116T213426, T234243), the folded arm lying a few degrees off its targets."""
+        angles = self._angles()
+        deg = {j: angles.to_deg(j, v) for j, v in targets.items() if j in ARM_JOINTS}
+        with self._lock:
+            self._targets = deg
+
     def calibration_changed(self) -> None:
         """The arm's calibration was rewritten (RobotBridge.write_arm_calibration): degrees
         held from before it (the gripper's hold) no longer mean the same pose."""

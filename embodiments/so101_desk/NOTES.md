@@ -137,14 +137,21 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
 
 ## Open
 
-- **A run's first move is sometimes refused.** The executor says "segment 0 needs 63 deg/s
-  (max 60) -- does the first waypoint start near the current pose?". It happened twice, on
-  the first move after a fold. The brain plans from its copy of the arm's targets and the
-  executor checks against its own; after a fold they differ slightly, so a near-limit first
-  segment tips over. A retry runs.
-- **The wrist camera stalled twice** (Nov 16). The executor kept serving its last frame, and
-  only a restart in the owner's Terminal brought it back. The executor should notice a stalled
-  camera and reconnect it.
+- **A run's first move is sometimes refused** (fixed Nov 17, afternoon). "segment 0 needs 63
+  deg/s (max 60)": both logged cases were a session's first move (runs `20261116T213426`,
+  `T234243`). Out of auto mode the executor's status kept the last auto tick's targets, or none
+  on a fresh start, and the brain then planned from the measured joints (the folded arm lies a
+  few degrees off its targets), while the executor checked the plan from its own targets. The
+  bridge now keeps the status targets in step in every mode (`AutoController.sync_targets`). Two
+  fresh sessions after it: no refusal and no retry.
+- **The wrist camera stalled twice** (Nov 16; a likely cause fixed Nov 17). The executor already
+  reconnects a camera after 2 s of failed reads, and a reconnect from that worker thread works on
+  this Mac (tested). But with the read stuck inside the driver, `OpenCVCamera.disconnect()` gives
+  up joining it after 2 s and then releases the capture under the blocked read, which can hang
+  for good, and the recovery with it: its in-progress flag never cleared, so it never tried again.
+  The release now runs on its own thread, bounded by the 8 s cooldown, and a camera still stuck
+  is replaced by a new one (test: a camera whose release never returns). Not yet seen on a real
+  stall: the next one's executor log will say which path ran.
 - **The repo's `actions.put_down` releases early.** Its contact stop fires ~4 cm up (the
   arm's shortfall settling as it descends), so the brick drops and can land on its side. The
   trial script's placing (a free descent to 3 cm first, then the contact-watched one) set it
@@ -232,9 +239,31 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
 
 **Open:**
 
-- **Landings past ~21 cm stop high.** Both landings at 23.4 and 25.1 cm stopped 1.5-1.7 cm up
+- **Landings past ~21 cm stopped high** (fixed Nov 17, afternoon). Both landings at 23.4 and 25.1 cm stopped 1.5-1.7 cm up
   ("held up ~2 mm"); the 20/20 verification's landings were all at 16.1-21.2 cm. The search
   takes sightings out to 24 cm, so its reach check lets through spots the landing can't do.
+  Why (Nov 17, afternoon; `tools/far_landings.py`, empty jaws straight ahead, 2 per radius):
+  - **Reach alone isn't it:** straight down from the hover to the look height and on, 8 of 8
+    landed clean at 21-24 cm (run `20261117T171919`), the arm hanging < 1 mm below its command.
+  - **The pick's last steps are:** after its last centring step (`move_measured`, forward) and
+    the 5 mm step back for room at the fixed jaw, the arm starts the descent 6-8 mm below its
+    command at every radius. At 21 cm that sag stays put (drift 0.3-0.5 mm/s, 2/2 clean); from
+    22 cm out it eases as the arm comes down (7-9 mm/s), and the watch reads "held up" 15-17 mm
+    up: 22 cm 1/2 clean, 23 and 24 cm 0/2 (run `20261117T172042`). The pick's own runs at 23.4
+    and 25.1 cm matched (`090939`, `091138`).
+  - **I 8 doesn't fix it:** the sag at the start shrinks to 1-4 mm, but the watch still fired
+    15-21 mm up at 22 and 24 cm (0/2 each) while 21 and 23 cm were clean (run `20261117T172150`).
+  - **The arm's geometry doesn't explain the easing** (a fixed joint sag gives the same height
+    error, within 0.2 mm, at both ends of the descent).
+  - **It's the order of the last two steps:** at 23-24 cm, the room step on its own 2/2 clean;
+    the room step first and then a measured step forward, 6/6; a measured step back instead of a
+    plain one, 1/6. A step back towards the arm right after a forward correction is what leaves
+    the arm easing on the way down. Why isn't known.
+  - **Fixed (owner's choice, Nov 17):** `room_at_the_fixed_jaw` steps twice the room towards the
+    fixed jaw, then back by the room with `move_measured`, so the last move before the descent
+    goes outwards. No new number. Empty-jaw landings: 6/6 clean at 23-24 cm. Picks of the dark
+    green brick, each put down 22-24 cm out (run `20261117T173436`): 8 of 8 held and placed; the
+    7 landings at 22.1-24.4 cm all clean, the gap flat (-1.1 to +0.8 mm/s).
 - **The search's reach check takes cut-off sightings:** a brick boxed at the frame's bottom was
   located nearer than it was and passed (run `091019`). The same "cut-off box" rule applies.
 - **A cut-off box reading "nearly there"** moves in small steps until the edge comes into view:

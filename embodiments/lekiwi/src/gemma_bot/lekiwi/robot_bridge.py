@@ -1196,16 +1196,38 @@ class RobotBridge:
         camera_opencv.py's connect()), which would otherwise stall send_action() and freeze
         arm/base motion too, not just the video, for the whole reconnect duration."""
         try:
-            for cam_key, cam in cameras.items():
-                try:
-                    logger.warning(
-                        "Camera %r: get_observation() has failed for >%.1fs, attempting reconnect",
+            for cam_key, cam in list(cameras.items()):
+                logger.warning(
+                    "Camera %r: get_observation() has failed for >%.1fs, attempting reconnect",
+                    cam_key,
+                    CAMERA_WATCHDOG_TIMEOUT_S,
+                )
+                # The release runs on its own thread, bounded by the cooldown: with the read
+                # thread stuck inside the driver, OpenCVCamera.disconnect() gives up joining it
+                # after 2 s and then releases the capture under the blocked read, which can hang
+                # for good -- and this worker with it, its in-progress flag never cleared, so no
+                # attempt ever came again (the desk arm's wrist camera, twice on Nov 16: only a
+                # restart brought it back). A release still blocked is abandoned, and a new
+                # camera object takes the old one's place.
+                released = threading.Event()
+
+                def release(c=cam, k=cam_key, done=released):
+                    try:
+                        c.disconnect()
+                    except Exception:
+                        logger.exception("Error disconnecting camera %r during recovery", k)
+                    finally:
+                        done.set()
+
+                threading.Thread(target=release, name=f"camera_release_{cam_key}", daemon=True).start()
+                if not released.wait(CAMERA_RECONNECT_COOLDOWN_S):
+                    logger.error(
+                        "Camera %r: its release is still blocked after %.0fs: opening a new one beside it",
                         cam_key,
-                        CAMERA_WATCHDOG_TIMEOUT_S,
+                        CAMERA_RECONNECT_COOLDOWN_S,
                     )
-                    cam.disconnect()
-                except Exception:
-                    logger.exception("Error disconnecting camera %r during recovery", cam_key)
+                    cam = type(cam)(cam.config)
+                    cameras[cam_key] = cam
                 try:
                     cam.connect()
                     logger.info("Camera %r reconnected", cam_key)
@@ -1324,6 +1346,10 @@ class RobotBridge:
 
                 for joint, target in self._joint_targets.items():
                     action[f"{joint}.pos"] = target
+                # The planner's next plan starts from status()["targets"]; out of auto mode they
+                # would be the last auto tick's (or none, on a fresh start: then the measured
+                # joints, a few degrees off at rest), while its first command starts from these.
+                self._auto.sync_targets(self._joint_targets)
 
             # Every tick whatever the mode (a probe aborted by a mode switch still has its torque
             # limit to put back), and before the action: a probe's limit is in before it moves.
