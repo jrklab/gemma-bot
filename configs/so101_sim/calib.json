@@ -1,0 +1,69 @@
+{
+ "cameras": {
+  "value": {
+   "wrist": {
+    "K": [
+     [
+      547.5590674467197,
+      0.0,
+      304.19822357664754
+     ],
+     [
+      0.0,
+      547.1420604051733,
+      244.96008602894364
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "dist": [
+     0.0,
+     0.0,
+     0.0,
+     0.0,
+     0.0
+    ],
+    "T_tcp_cam": [
+     [
+      0.991169806690514,
+      0.12085474249525664,
+      0.05455772650591692,
+      -0.018791621980050636
+     ],
+     [
+      -0.1325695591735674,
+      0.8945606432967896,
+      0.4268331845638995,
+      -0.06469736480347389
+     ],
+     [
+      0.002779619688957076,
+      -0.43029685878569823,
+      0.902683159826052,
+      -0.09014724073883902
+     ],
+     [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    ]
+   },
+   "floor_z": 0.0
+  },
+  "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
+  "method": "the sim's own camera: so101_sim/model.py renders the desk wrist camera's K and T_tcp_cam (configs/so101_desk/calib.json, Nov 16) as a pinhole, so no distortion",
+  "date": "2026-11-17"
+ },
+ "floor_tcp_z_m": {
+  "value": 0.0,
+  "unit": "m",
+  "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
+  "method": "the sim's table is the plane z = 0 of the arm base frame; to be measured by touches in the sim (phase 4)",
+  "date": "2026-11-17"
+ }
+}

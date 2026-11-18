@@ -1,7 +1,26 @@
 # gemma-bot in simulation: the SO-101 first
 
-Branch `sim-so101`. Status: phase 1 done (Nov 17): the arm and the wrist camera in MuJoCo,
+Branch `sim-so101`. Status: phases 1 and 2 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
 checked against the brain's models (`embodiments/so101_sim`: `model.py`, `render.py`, tests).
+
+Phase 2 done (Nov 17): `so101-sim-server` (port 8001) is LeKiwi's executor on `SO101Sim`, the
+desk robot class with `SimBus` (LeRobot's FeetechMotorsBus, its four transfers answered by six
+emulated STS3215s) and `SimCamera` (rendered on its own thread) on one `SimWorld` (MuJoCo, real
+time, its own thread). `configs/so101_sim/` holds the brain's side (the desk's values, the
+executor at :8001, the camera without distortion).
+
+Phase 2 findings:
+- LeRobot connects without a prompt: the sim writes itself an ideal calibration (no homing offset,
+  each range symmetric about tick 2047, the URDF zero) and its servos' registers hold it.
+- The motors report LeRobot's -100..100 range units, as the desk's; the executor's degrees come
+  from the calibration (`JointAngles`), and match the world's joint angles.
+- The brain's `Arm` moves it through the executor: to the hover at three spots and back to rest,
+  the TCP within 0.4 mm of the command. The real arm holds 8-11 mm short at P = 16 (Nov 16
+  descent probe): the model's servo fit is much stiffer. Phase 4 fits it to the desk's numbers.
+- Contacts between the arm's own links are off (their convex hulls overlap when folded); the
+  shoulder lift's limit is widened to +/-105 deg, so the arm lies at the desk's -101.4 deg rest.
+- The sim's `config.cameras` stays empty, so on the Mac the executor never matches the real USB
+  camera's controls to the simulated one.
 
 Phase 1 findings:
 - The model's meshes (~16 MB, each over the repo's large-file limit) aren't in git: `model.fetch()`

@@ -1,0 +1,68 @@
+# The simulated SO-101 (embodiments/so101_sim, MuJoCo; executor: so101-sim-server on :8001).
+# For now the desk arm's values (configs/so101_desk/robot.toml, copied Nov 17): the sim is the
+# desk arm's model with its camera. Values the sim measures for itself replace them (phase 4).
+
+[executor]
+url = "http://127.0.0.1:8001"  # so101-sim-server, on this computer
+
+[arm]
+# Straight down this arm reaches at most 8.9 cm over its table, 18-22 cm out; 8.3 cm or more
+# 16-24 cm out (Nov 15, computed in its calibration): the reach point at the middle of that, the
+# hover low enough that the servo's moves around it (a few cm) stay within it. LeKiwi: 0.25, 10 cm.
+reach_point_x_m = 0.20     # where an object is picked from, arm x
+hover_height_m = 0.07      # jaw tips over the table for the first look and servo
+free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
+near_speed_mps = 0.02
+# The owner's (Nov 15): this arm's whole calibrated roll range (-138..147 deg, its stops swept by the
+# self-calibration); held to rest +/-90 as LeKiwi's cabling needs, 31 deg of brick angles had no roll.
+roll_from_rest_deg = 180.0
+fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't catch a target
+
+[gripper]                  # the SO-101's gripper, as LeKiwi's
+jaw_depth_m = 0.063
+empty_max_mm = 5.0
+close_speed_dps = 39.0
+jaw_colour = "red"         # LeKiwi's are blue
+
+[base]                     # unused: this robot has no base (its description says so); kept for params' keys
+speed_mps = 0.12
+turn_dps = 40.0
+min_turn_deg = 3.0
+
+[body]
+# No robot body around the arm: the table is what it must keep clear of, and it is the floor.
+front_x_m = 0.0
+top_z_m = 0.0
+# The table in the arm's base frame before a floor calibration: the arm's base stands on it, the
+# URDF's base frame at the base's underside, so ~0 (cautious: the self-calibration's probe sweeps
+# keep their clearance above this). calibrate_floor measures it.
+floor_z_m = 0.0
+
+[rest]
+# Where the arm lies folded on the bare table, set down by hand: the self-calibration's reference
+# (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write, shifted
+# by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06; Nov 16, the board taped
+# flat: elbow -3.32, wrist flex +2.77, shoulder lift -1.25). The planner's rest holds
+# the elbow less folded, clear of the executor's table guard (common/arm.held_rest).
+arm_shoulder_pan = -1.14
+arm_shoulder_lift = -101.37
+arm_elbow_flex = 90.11
+arm_wrist_flex = 77.11
+arm_wrist_roll = 88.42
+
+[calibration]
+# The wrist camera's calibration scene (calibration/capture_cameras.py), from the Nov 15 plan check:
+# with its gripper straight down this arm reaches 6-8 cm above the table, 16-22 cm out (LeKiwi's
+# views, 11 and 14 cm above its floor, are out of its reach); from these poses LeKiwi's wrist
+# camera model sees 22-46 of the floor board's 54 corners. No upright board: tilted views instead.
+board_x_m = 0.20          # the floor board's centre, in front of the arm's base
+down_heights_m = [0.08, 0.06]
+upright_board = false
+touch_reach_m = [0.16, 0.24]  # the table touches (calibrate_all.py floor), gripper straight down
+shapes = [                # name, x past the board's centre (m), TCP height (m), pitch (deg)
+    ["low", 0.03, 0.06, 50.0],
+    ["far", 0.06, 0.09, 70.0],
+    ["near", -0.04, 0.10, 70.0],
+    ["tilt 60", 0.0, 0.10, 60.0],
+    ["tilt 45", -0.03, 0.12, 45.0],
+]

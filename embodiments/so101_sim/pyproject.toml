@@ -10,6 +10,9 @@ requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = ["gemma-bot-so101-desk", "gemma-bot-models", "mujoco>=3.2"]
 
+[project.scripts]
+so101-sim-server = "gemma_bot.so101_sim.server:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["gemma_bot.*"]

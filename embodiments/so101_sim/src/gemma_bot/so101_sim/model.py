@@ -22,7 +22,8 @@ REPO = "TheRobotStudio/SO-ARM100"
 COMMIT = "a758567c3978dfeefe282ede0500085a48fe8f78"  # Oct 6 2026, read Nov 17
 ARM_XML = "so101_new_calib.xml"
 CACHE = Path.home() / ".cache" / "gemma-bot" / "so101_model" / COMMIT
-WIDTH, HEIGHT = 640, 480  # the wrist camera's frames, as the desk's (so101_desk/server.py)
+WIDTH, HEIGHT = 640, 480
+SHOULDER_LIFT_LIMIT = 1.8326  # rad, 105 deg (world_xml)  # the wrist camera's frames, as the desk's (so101_desk/server.py)
 
 
 def _url(name: str) -> str:
@@ -89,6 +90,16 @@ def world_xml(calib_path: Path, cache: Path | None = None) -> str:
     # MuJoCo's principal point offset is the image centre minus OpenCV's (cx, cy) (Nov 17: the
     # other sign put a rendered ball twice the offset off, (+32, -11) px, at every pose).
     arm = arm.replace(tcp, camera + "\n                " + tcp, 1)
+    # The desk arm lies folded at shoulder lift -101.4 deg (robot.toml [rest]), past the CAD's
+    # +/-100: the real arm's calibration and the CAD differ by that much.
+    arm = arm.replace('name="shoulder_lift" type="hinge" range="-1.7453292519943224 1.7453292519943366"',
+                      f'name="shoulder_lift" type="hinge" range="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
+    arm = arm.replace('joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-1.74533 1.74533"',
+                      f'joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
+    # No contacts between the arm's own links: each collides as its mesh's convex hull, and folded
+    # the hulls overlap (the real arm never leans on itself; the executor keeps it apart).
+    bodies = re.findall(r'<body name="([^"]+)"', arm)
+    excludes = "\n".join(f'    <exclude body1="{a}" body2="{b}"/>' for i, a in enumerate(bodies) for b in bodies[i + 1:])
     body = arm[arm.index("<mujoco"):]
     body = body[body.index(">") + 1: body.rindex("</mujoco>")]
     return f"""<mujoco model="so101_sim">
@@ -106,6 +117,9 @@ def world_xml(calib_path: Path, cache: Path | None = None) -> str:
     <geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>
   </worldbody>
 {body}
+  <contact>
+{excludes}
+  </contact>
 </mujoco>"""
 
 
