@@ -37,6 +37,13 @@ STIFFNESS = 0.013
 # gave it 74 (the desk) and 143 (LeKiwi): it squeezed a brick to full load, 1.5 deg further shut
 # than the robot (9.1 against 10.6 units).
 GRIPPER_LOAD_PER_UNIT = 46.6
+# The arm joints' friction as a hard stop, not MuJoCo's soft default: at the default (solref 0.02,
+# solimp 0.9-0.95) a joint held off its goal by friction creeps back to it, 0.5 N m's up/down
+# split at LeKiwi's hover (2.0 against 8.6 mm in x) gone within 5 s; so the desk's fit saw friction
+# change nothing. These hold it for 5 s within 0.1 mm (Nov 18).
+FRICTION_SOLREF = (0.004, 1.0)  # convention: the stiffest at the 2 ms step (2 steps)
+FRICTION_SOLIMP = (0.999, 0.9999, 0.0001, 0.5, 2.0)  # convention
+STICK_RAD_S = 0.005  # convention: a joint slower than this is at rest (its breakaway friction holds it)
 MAX_CATCH_UP_S = 0.1  # a stall longer than this is dropped, not raced through
 STEP_PERIOD_S = 0.002  # the physics thread wakes this often (the model's timestep)
 # A base told to move that goes under this share of its command for this long is blocked: what it
@@ -55,18 +62,25 @@ def gripper_gains(m) -> tuple[float, float]:
 
 class SimWorld:
     def __init__(self, calib_path: Path, start: dict[str, float] | None = None,
-                 stiffness: float = STIFFNESS, friction_nm: float | None = None, objects: list[dict] | None = None):
+                 stiffness: float = STIFFNESS, friction_nm: float | None = None, objects: list[dict] | None = None,
+                 breakaway_nm: float | None = None):
         """start: joint angles (rad) by joint name, the arm placed there at rest. stiffness: the
-        servos' position gain as a share of the model's (STIFFNESS); friction_nm: each joint's friction
-        (N m; None: the model's 0.052). objects: the scene's ({kind, name, x, y, yaw_deg, ...},
+        servos' position gain as a share of the model's (STIFFNESS); friction_nm: each arm joint's
+        friction (N m; None: the model's, soft), held as a dry friction (FRICTION_SOLREF), sliding;
+        breakaway_nm: at rest (STICK_RAD_S), if more than that (None: the same). objects: the scene's ({kind, name, x, y, yaw_deg, ...},
         model.object_xml), each placed where it says."""
         self.objects = [dict(o) for o in objects or []]
         self.m = mujoco.MjModel.from_xml_string(model.world_xml(calib_path, objects=self.objects))
         self.lenses = model.lenses(calib_path)  # each camera's lens: its pinhole render and remap (camera.py)
         self.sensors: dict = {}  # each camera's camera.Sensor, where the robot has one (robot.py)
         if friction_nm is not None:
-            for name in JOINTS:
-                self.m.dof_frictionloss[self.m.jnt_dofadr[self.m.joint(name).id]] = friction_nm
+            for name in JOINTS[:5]:
+                dof = self.m.jnt_dofadr[self.m.joint(name).id]
+                self.m.dof_frictionloss[dof] = friction_nm
+                self.m.dof_solref[dof], self.m.dof_solimp[dof] = FRICTION_SOLREF, FRICTION_SOLIMP
+        self._stick = None  # (the arm's dofs, sliding, breakaway): switched each step (_step)
+        if friction_nm is not None and breakaway_nm is not None and breakaway_nm != friction_nm:
+            self._stick = (np.array([self.m.jnt_dofadr[self.m.joint(n).id] for n in JOINTS[:5]]), friction_nm, breakaway_nm)
         self.d = mujoco.MjData(self.m)
         self.lock = threading.RLock()
         self._act = {name: self.m.actuator(name).id for name in JOINTS}
@@ -127,9 +141,19 @@ class SimWorld:
             if n > 0:
                 with self.lock:
                     self._drive_base()
-                    mujoco.mj_step(self.m, self.d, nstep=n)
+                    self._step(n)
                     self._watch_blocked()
             time.sleep(STEP_PERIOD_S)
+
+    def _step(self, n: int) -> None:
+        """n physics steps; with a breakaway friction, each joint's friction set for its speed."""
+        if self._stick is None:
+            mujoco.mj_step(self.m, self.d, nstep=n)
+            return
+        dofs, sliding, breakaway = self._stick
+        for _ in range(n):
+            self.m.dof_frictionloss[dofs] = np.where(np.abs(self.d.qvel[dofs]) < STICK_RAD_S, breakaway, sliding)
+            mujoco.mj_step(self.m, self.d)
 
     def _watch_blocked(self) -> None:
         """Log, once per stall, what a base that doesn't follow its command is touching."""
@@ -170,7 +194,7 @@ class SimWorld:
         with self.lock:
             for _ in range(max(1, int(round(seconds / self.m.opt.timestep)))):
                 self._drive_base()
-                mujoco.mj_step(self.m, self.d)
+                self._step(1)
 
     # --- the base ---
 

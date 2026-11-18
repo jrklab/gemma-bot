@@ -461,6 +461,30 @@ Step 2, the replay and the cameras (Nov 18, late morning):
   Next for the arm: the servos' dry friction (`world` `friction_nm`, the model's 0.052 N m) and
   stiffness fitted together to the up and down errors.
 
+The arm's friction and response (Nov 18, afternoon; not settled):
+- **Backlash outside the encoders: none seen.** Between consecutive wrist looks at a still object
+  (125 pairs, ~8.5 mm moves), the camera moved as the encoders said (1.06x); on reversals 1.19x
+  (17 pairs), more rather than the less hidden play would give: the wrist's tilt flipping, which
+  the encoders see.
+- **The robot's numbers, re-read from its runs only** (Nov 5-17; the sim's own runs had been
+  mixed in): arriving at the hover from above, 4.9 mm low (307 looks); by a small raise, 7.3 (8);
+  by a move down, 2.6 (5).
+- **The carry's 12.4 mm sag is read while the arm is still moving.** The executor calls an arm
+  move done once every joint is within 3 deg (`auto_control.SETTLED_DEG`), about 12 mm at the
+  reach point, and the carry reads the height 21 ms later.
+- **The robot's arm is slower to follow than the sim's.** On a landing's last centimetres at 2
+  cm/s, the Pi's contact watch sees it start following after 0.46 s (45 landings) and then 4.7 mm
+  above the command. The sim: 0.24 s and -3.5 (83).
+- **MuJoCo's joint friction creeps** at its default softness: 0.5 N m's up/down split at the hover
+  was gone within 5 s, so the desk's fit saw friction change nothing. `world` now holds the arm's
+  friction hard (`FRICTION_SOLREF`, `FRICTION_SOLIMP`) and can give it a breakaway value at rest
+  (`breakaway_nm`).
+- **Fitted** (`tools/sim_servo_fit.py --robot lekiwi`, the moves as the executor runs them):
+  - Friction, sliding and breakaway, makes things worse (RMS 3.2-3.4 mm vs 2.5 without).
+  - Damping, as a servo time constant of 0.3 s, brings the landing's gap to +0.7 mm, but leaves
+    the lift's read at 6.3 mm low.
+  - None of the defaults changed: `LEKIWI_STIFFNESS` 0.025, the model's friction.
+
 Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
 holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
 `make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),
