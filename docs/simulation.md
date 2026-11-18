@@ -1,7 +1,27 @@
 # gemma-bot in simulation: the SO-101 first
 
-Branch `sim-so101`. Status: phases 1-4 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
+Branch `sim-so101`. Status: phases 1-5 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
 checked against the brain's models (`embodiments/so101_sim`: `model.py`, `render.py`, tests).
+
+Phase 5 done (Nov 17): `tools/sim_trials.py`, the owner's command on seeded scenes, judged by
+the truth, on its own executor (`so101-sim-server --port 8003 --no-recording`). 30 trials
+(seed 1117, run `runs/20261117T221023-sim-trials`, ~27 min):
+
+- **29 of 30 placed** (the brick's centre inside the bowl's rim and below it). The brain's own
+  verdict agreed with the truth in all 30.
+- **Picks held 29 of 30**, 28 on the first landing, 1 on a second; the brick pushed 1-8 mm on
+  the table before it rose (the jaws closing it against the fixed jaw).
+- **Places:** 1-9 centring looks (median 3); 2 retried after the place's check (once it didn't
+  see the brick after the release, once not inside), both then placed. Off the bowl's centre
+  5-44 mm (its radius 55).
+- **Time:** median 51 s (42-105).
+- **The one failure (trial 28):** the brick 13.8 cm out. The hover straight down over it needs
+  the wrist flex past 94 deg, and the planner refused before moving. The desk's wrist flex ends at
+  93.7 deg (its calibration), so the desk arm shares this limit: the nearest a pick starts
+  straight down is ~14 cm.
+
+The sim is now a place to try a skill change on tens of scenes before a robot run: start the
+executor on 8003 and run `tools/sim_trials.py --n 30` (same seed, same scenes).
 
 Phase 3 done (Nov 17): Gemma finds the rendered brick as it finds the real one
 (`tools/sim_find_rates.py`, 20 seeded scenes from the hover, run `20261117T214052-sim-find`, on
