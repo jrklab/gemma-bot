@@ -449,8 +449,14 @@ Step 2, the replay and the cameras (Nov 18, late morning):
     - **The wrist's ball boxes are 20% narrow.** The snap of the ball's true outline keeps 94%
       of its width at any ambient share, so most of the gap is Gemma's own box on the rendered
       ball.
-    - **The paper bowl is a straight cylinder;** the real one is narrower at its base: the sim's
-      boxes come out 25% wider at the same height.
+    - **The paper bowl** (done, Nov 18 afternoon): tapered as the robot's front camera sees it
+      (run `20261117T194802-plan`, frame 054, by eye: the base 0.80 of the rim, 7.6 cm), its
+      green band low (centred 0.36 of the height up, 0.17 of it tall, half the body's
+      brightness): `bowl_xml`'s `base_diameter` and `band`. Its fitted colour hadn't reached the
+      model (an RGBA string read as no colour; it was drawn in the default). Now the bowl reads L*
+      39 from the front (the robot 26, was 47) and 45 from the wrist (45). Replayed
+      (`20261118T132241`): the clearest front box within 2-3 px of the robot's; the others within
+      ~10% in width.
     - **The room's clutter** (step 4: the owner's photos).
 - **The arm: the robot's servos have hysteresis, the sim's don't.** By the measured joints at
   the front approach's servo steps, LeKiwi's TCP ends 7.5 mm low after a move up (52 steps) and

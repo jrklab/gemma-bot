@@ -40,6 +40,11 @@ name = "paper bowl"
 diameter = 0.095  # LeKiwi measured it, Nov 17 (run 20261117T195617-plan): 9.3-9.7 cm across
 height = 0.063    # and 6.3 cm tall
 colour = "0.645 0.655 0.675 1"  # fitted to LeKiwi's frames (so101_sim/model.py ROOM_AMBIENT's note), Nov 18
+# Tapered, as LeKiwi's front camera sees it (run 20261117T194802-plan, frame 054, by eye: the base
+# 0.80 of the rim's width); its green band low, centred 0.36 of the height up and 0.17 of it tall,
+# half the body's brightness (RGB 0.48 0.54 0.53 of it in that frame).
+base_diameter = 0.076
+band = { centre = 0.36, height = 0.17, colour = "0.31 0.35 0.355 1" }
 x = 0.75
 y = -0.30
 
