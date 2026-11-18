@@ -60,3 +60,14 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
   along the line of sight, was rejected as "jumped" for 8 looks; the retry from a fresh look
   worked. Owner: no fix for now.
 - The same task with both close in front (`20261117T195617-plan`): ok, 88 s, no retries.
+
+## Open (Nov 17 night, owner's list; none started)
+
+1. A track started from memory allows no range error (`start_from_memory` sets 0): a far-seen
+   object is then rejected as "jumped" when seen 11-12 cm further along the line of sight
+   (`20261117T194802-plan`). Fix: carry over the remembered sighting's `front_range_error`.
+   Owner: parked.
+2. Far sightings (~1 m): the fast and main models' boxes disagree, so a full look-round. A
+   limit of seeing at that range, not a rule; maybe drive closer before trusting one.
+3. The marker reads ~6% more travel than the wheel odometry (the ~1.5 cm back-off). Owner:
+   fine; a tape-measure check would show which is off.

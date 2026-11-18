@@ -163,6 +163,14 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   the arm model differs between hanging free and pressing down. The pick uses the touches'
   table, which matches the landing.
 - **Place into the bowl:** done Nov 17 (the bowl sections below); its height comes from the owner.
+- **Next (owner's list, Nov 17 night), in this order:**
+  1. Finish the whole-task runs (`plan-brain`, 3 of 3 so far, ~10 planned): the bowl at
+     21-22 cm (near the place's reach limit), and the brick and bowl on opposite sides.
+  2. The place search: it looks at the same left view twice before going further, and doesn't
+     start on the side where the plan frame already saw the bowl (run `20261117T192607-plan`).
+  3. The camera-stall recovery on a real stall: watch the executor log for which path ran.
+  4. The I gain: a pick series at I = 8 on today's code (the owner kept I = 0 for now).
+  5. The gripper motor warmed 24 -> 31 °C over an evening of LeKiwi runs: watch on long series.
 
 ## Put-down, side-lying bricks, the gripper curve, and the first bowl place, Nov 17
 
