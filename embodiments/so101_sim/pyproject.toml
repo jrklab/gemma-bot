@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-so101-sim"
+version = "0.1.0"
+description = "A simulated SO-101 desk arm (MuJoCo) behind gemma-bot's executor"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = ["gemma-bot-so101-desk", "gemma-bot-models", "mujoco>=3.2"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true
