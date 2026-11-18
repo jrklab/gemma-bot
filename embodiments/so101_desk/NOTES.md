@@ -243,3 +243,51 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
   an arm with a stereo camera measures it.
 - **Name objects by their real colour:** the dark green brick was first asked for as the "light
   green block" (the fast model found it anyway). The owner: describe colours correctly.
+
+## The integral gain (I), Nov 17 (afternoon; branch `desk-i-gain`)
+
+The question: does an I term on the servos make pick-and-place better? A P-only servo stops
+short under the arm's weight. `so101-desk-server --i-coefficient N` sets the STS3215's
+`I_Coefficient` on the shoulder lift and elbow (P 24, D 32 as before; the others I 0); the
+executor now reports every motor's temperature. `tools/i_gain_trials.py` runs the probe (five
+poses, the measured TCP against the command for 4 s, then 60 s at rest), three empty-jaw
+landings, and N picks of the dark green brick each put down at a seeded spot 16-21 cm out.
+
+**Ladder** (probe, then contact; runs `20261117T1623..1642`):
+
+| I | Settled error | Overshoot | Settles | Empty-jaw landings (target 4 mm) |
+|---|---|---|---|---|
+| 0 | 4-9 mm short and low, flat | ≤ 1.8 mm | never | (not run: the brick under the spot) |
+| 1 | 0.5-2 mm | ≤ 0.7 mm | 2-4 s | 5.3-6.3 mm |
+| 2 | 0.3-2 mm | ≤ 0.8 mm | 1-4 s | 5.4-7.1 mm |
+| 4 | 1.4-3.1 mm past | ≤ 2.0 mm | ~1 s | 4.9-5.2 mm |
+| 8 | ≤ 2.2 mm | ≤ 1.1 mm | < 1 s, mostly during the move | 4.7-4.8 mm |
+| 16 | ≤ 2 mm | ≤ 1.9 mm | < 1 s | 4.0-5.2 mm |
+
+No buzzing reported. At rest (folded on the table), the elbow's load climbs to 150-180 in 60 s
+for any I ≥ 2 (30-60 at I 0): the integral winds up against the rest. The heat was small: the
+elbow went from 23 to 26 °C over the whole session (29 °C once at I 16), with no rise during the rests.
+
+**Trials** (10 each, the same seeded spots):
+
+| I | Run | Held | Placed | Looks | s | Last-look shortfall | Pre-close along, median |
+|---|---|---|---|---|---|---|---|
+| 0 | `20261117T162541` | 10/10 | 10 | 8.0 | 23.7 | 6.8 mm (max 7.9) | 6.2 mm |
+| 8 | `20261117T164859` | 10/10 | 10 | 8.4 | 24.5 | 1.2 mm (max 1.8) | 3.8 mm |
+| 16 | `20261117T164321` | 9/10 | 9 | 8.0 | 22.0 | 1.0 mm (max 1.6) | 13.0 mm |
+
+- **The arm goes where it's told:** the last look's shortfall falls from ~7 mm to ~1 mm.
+- **But the picks don't get better:** the wrist camera's servoing already takes out the
+  shortfall (it's in the loop), so looks, time and holds are the same at I 0 and 8.
+- **I 16 gave a false contact** (trial 4): at the start of the landing the arm moved 1.0 mm
+  against a 5 mm command, and "not following from the start" stopped it 30 mm up. The integral
+  changes how the arm starts to follow a step, and that is what the contact watch reads.
+- The "along" numbers come from a colour threshold on the pre-close frame, with 22-31 mm
+  outliers at every I, so read them loosely.
+
+**Decision (owner):** use I 0 for now (the default). **I 8 is promising:** the arm lands about
+1 mm from the command instead of about 7 mm short, it held 10 of 10, and the landings were the
+tightest (4.7-4.8 mm). Pick-and-place doesn't need it yet, and it costs wind-up at rest and a
+change to what the contact watch reads (I 16's false contact). Try `--i-coefficient 8` where
+open-loop accuracy matters: moves without a look after them, a held load that sags, or an
+arm without a wrist camera to correct the shortfall.

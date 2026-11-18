@@ -33,13 +33,24 @@ def _add_args(parser: argparse.ArgumentParser) -> None:
     )
 
 
+    parser.add_argument(
+        "--i-coefficient",
+        type=int,
+        default=0,
+        help="the servos' integral gain (0-254) on the shoulder lift and elbow flex, the joints carrying "
+        "the arm's weight; LeRobot's 0 elsewhere (the desk-i-gain experiment, Nov 17)",
+    )
+
+
 def _make_robot(args: argparse.Namespace) -> SO101Desk:
     from lerobot.cameras.opencv import OpenCVCameraConfig
 
     cam = int(args.wrist_camera) if str(args.wrist_camera).isdigit() else args.wrist_camera
     wrist = OpenCVCameraConfig(index_or_path=cam, fps=30, width=640, height=480, warmup_s=2,
                                connect_retry_timeout_s=10, connect_retry_interval_s=2)
-    return SO101Desk(SO101DeskConfig(port=args.port_name, id=args.robot_id, cameras={"wrist": wrist}))
+    gain = dict.fromkeys(("arm_shoulder_lift", "arm_elbow_flex"), args.i_coefficient) if args.i_coefficient else {}
+    return SO101Desk(SO101DeskConfig(port=args.port_name, id=args.robot_id, cameras={"wrist": wrist},
+                                     i_coefficient=gain))
 
 
 SO101_DESK = server.Embodiment(

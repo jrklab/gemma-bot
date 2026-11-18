@@ -296,6 +296,8 @@ def auto_status():
         **bridge.auto.status(measured),
         # deg C, read every ~2 s (LeKiwi.get_observation).
         "gripper_sensors": {"temp": grip.get("temp")},
+        # Every motor's temperature where the robot reads them (the desk arm's), deg C.
+        "temps": {j: st["temp"] for j, st in joint_state.items() if "temp" in st},
         # "calibrated", "provisional" (the arm calibrating itself) or None (mock).
         "arm_calibration": bridge.arm_calibration_state(),
         # Each joint's load (0.1 % of the motor's full scale) and raw speed, as the stall rule sees

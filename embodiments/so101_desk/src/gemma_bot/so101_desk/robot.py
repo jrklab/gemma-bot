@@ -46,6 +46,9 @@ class SO101DeskConfig(LeKiwiConfig):
     # the joints carrying the arm's weight. The owner's 7.4 V servos (on 7.4 V since Nov 16) held
     # 8-11 mm short of their commands after moves against gravity (the descent probe).
     p_coefficient: dict[str, int] = field(default_factory=lambda: {"arm_shoulder_lift": 24, "arm_elbow_flex": 24})
+    # The integral gain (I_Coefficient) where it differs from LeRobot's 0: an experiment (branch
+    # desk-i-gain, Nov 17) on whether it removes the steady shortfall the P term leaves under load.
+    i_coefficient: dict[str, int] = field(default_factory=dict)
 
 
 class SO101Desk(LeKiwi):
@@ -69,17 +72,21 @@ class SO101Desk(LeKiwi):
         )
         self.arm_motors = list(self.bus.motors)
         self.base_motors = []
+        self._temps: dict[str, float] = {}
 
     def configure(self) -> None:
         """LeRobot's set-up (position mode; P 16, I 0, D 32 on every arm motor), then this arm's
-        own position gains (SO101DeskConfig.p_coefficient). Torque is off for a moment: the arm
-        should lie at rest."""
+        own gains (SO101DeskConfig.p_coefficient, i_coefficient). Torque is off for a moment: the
+        arm should lie at rest."""
         super().configure()
         self.bus.disable_torque()
         for name, p in self.config.p_coefficient.items():
             self.bus.write("P_Coefficient", name, p)
+        for name, i in self.config.i_coefficient.items():
+            self.bus.write("I_Coefficient", name, i)
         self.bus.enable_torque()
-        logger.info(f"{self.name}: position gains {self.config.p_coefficient}, the other motors LeRobot's 16")
+        logger.info(f"{self.name}: position gains {self.config.p_coefficient}, the other motors LeRobot's 16; "
+                    f"integral gains {self.config.i_coefficient or 'none'}, the others 0")
 
     @check_if_not_connected
     def get_observation(self) -> RobotObservation:
@@ -90,9 +97,11 @@ class SO101Desk(LeKiwi):
         obs = {f"{k}.pos": v for k, v in arm_pos.items()}
         obs.update({f"{k}.load": abs(v) for k, v in self.bus.sync_read("Present_Load", self.arm_motors).items()})
         obs.update({f"{k}.speed": v for k, v in self._arm_speeds(arm_pos, start).items()})
-        if self._obs_count % TEMP_READ_EVERY == 0:
-            self._gripper_temp = float(self.bus.sync_read("Present_Temperature", ["arm_gripper"])["arm_gripper"])
+        if self._obs_count % TEMP_READ_EVERY == 0:  # every motor's, for the integral gain's heat
+            self._temps = {k: float(v) for k, v in self.bus.sync_read("Present_Temperature", self.arm_motors).items()}
+            self._gripper_temp = self._temps["arm_gripper"]
         self._obs_count += 1
+        obs.update({f"{k}.temp": v for k, v in self._temps.items()})
         obs["arm_gripper.temp"] = self._gripper_temp
         obs.update(STILL)
         self._read_ms.append((time.perf_counter() - start) * 1e3)
