@@ -21,7 +21,7 @@ y = -0.10
 [[object]]
 kind = "brick"
 name = "red brick"
-colour = "red"
+colour = "0.691 0.194 0.308 1"  # fitted to LeKiwi's frames (so101_sim/model.py ROOM_AMBIENT's note), Nov 18
 x = 0.55
 y = -0.18
 yaw_deg = 30
@@ -39,6 +39,7 @@ kind = "bowl"
 name = "paper bowl"
 diameter = 0.095  # LeKiwi measured it, Nov 17 (run 20261117T195617-plan): 9.3-9.7 cm across
 height = 0.063    # and 6.3 cm tall
+colour = "0.645 0.655 0.675 1"  # fitted to LeKiwi's frames (so101_sim/model.py ROOM_AMBIENT's note), Nov 18
 x = 0.75
 y = -0.30
 

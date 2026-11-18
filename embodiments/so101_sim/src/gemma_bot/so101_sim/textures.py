@@ -15,7 +15,7 @@ CACHE = Path.home() / ".cache" / "gemma-bot" / "textures"
 MARKER_MM, MARGIN_MM = 60.0, 10.0  # make_markers.py
 MARKER_PX_PER_MM = 8  # convention: sharp at the front camera's closest look
 BALL_FACE_PX = 256  # convention: each cube face; the ball is ~60 px across in the front camera at 30 cm
-BALL_RGB = (205, 222, 95)  # LeKiwi's front frames: the ball's optic yellow (Nov 17), by eye
+BALL_RGB = (207, 250, 170)  # fitted to LeKiwi's frames (model.py ROOM_AMBIENT's note), Nov 18; by eye it was (205, 222, 95)
 SEAM_RGB = (235, 235, 225)
 SEAM_HALF_WIDTH_RAD = 0.06  # convention: a ~4 mm seam on the 64.5 mm ball
 
@@ -46,7 +46,7 @@ def ball_png() -> Path:
     """The ball's cube map, one image laid out as MuJoCo's gridlayout ".U..LFRB.D.." (3 x 4)."""
     from PIL import Image
 
-    out = CACHE / "tennis_ball_cube.png"
+    out = CACHE / f"tennis_ball_cube_{'_'.join(map(str, BALL_RGB))}.png"  # a new colour, a new map
     if out.exists():
         return out
     out.parent.mkdir(parents=True, exist_ok=True)

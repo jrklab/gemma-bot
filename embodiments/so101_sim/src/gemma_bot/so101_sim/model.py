@@ -329,6 +329,45 @@ ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
 ROOM_WALL_M = 1.0  # convention: tall enough to fill the front camera's horizon
 
 
+# LeKiwi's room's light: the owner's several ceiling lights as a grid of overhead lights, each
+# casting its own shadow, so the shadows come out soft and overlapping; the rest as ambient (light
+# off the walls and ceiling). No light at the camera (MuJoCo's headlight): the robot carries none.
+# The ambient share, the floor and the room's objects' colours (scenes/room.toml, textures.BALL_RGB)
+# fitted by tools/sim_look_fit.py, Nov 18: each object's brightness over the floor's in the wrist
+# look (the robot's 210 ball, 61 brick, 6 bowl finds: 1.48, 0.72, 1.32; the sim 1.47, 0.67, 1.28)
+# and from the front (ball 1.17, brick 0.53; the sim 1.30, 0.51). The colours start from the robot's
+# object over floor in display RGB (ball 1.30 1.57 1.24, brick 1.28 0.36 0.57, bowl 1.29 1.31 1.35
+# times the floor's grey), the ball 1.25x and the brick 1.08x that to make up the shading of their
+# own shapes. The single light with the camera's headlight before had the ball at 1.11, the brick 0.56.
+ROOM_LIGHT_GRID = (2, 2)  # lights along x, y: each casting a shadow costs ~10 ms a frame (1: 17 ms, 4: 37, 6: 60-70)
+ROOM_LIGHT_SPAN_M = (3.0, 3.0)  # the whole room: no light straight over the start, as a real ceiling light rarely is over the robot (Nov 18: lights at +/-0.5 m put the arm's shadow on the ball under the wrist camera, and the colour snap cut its shaded side off)
+ROOM_LIGHT_Z_M = 2.4  # convention: a ceiling's height
+ROOM_DIFFUSE = 0.45  # all the lights together (the exposure takes out the level: only the share counts)
+ROOM_AMBIENT = 0.6
+# The room's floor: a grey wood (the sensor's white balance takes out its tint), as a base colour, a
+# second one and the grain's marks (0-1 RGB).
+FLOOR_RGB = ((0.5, 0.5, 0.5), (0.4, 0.4, 0.4), (0.7, 0.7, 0.7))
+
+
+def _lights(room: bool) -> str:
+    if not room:
+        return '<light pos="0.2 0 1.2" dir="0 0 -1" diffuse="0.45 0.45 0.45"/>'
+    nx, ny = ROOM_LIGHT_GRID
+    each = ROOM_DIFFUSE / (nx * ny)
+    out = []
+    for i in range(nx):
+        for j in range(ny):
+            x = (i + 0.5) / nx * ROOM_LIGHT_SPAN_M[0] - ROOM_LIGHT_SPAN_M[0] / 2
+            y = (j + 0.5) / ny * ROOM_LIGHT_SPAN_M[1] - ROOM_LIGHT_SPAN_M[1] / 2
+            out.append(f'<light pos="{x:.3f} {y:.3f} {ROOM_LIGHT_Z_M}" dir="0 0 -1" directional="false" '
+                       f'diffuse="{each:.4f} {each:.4f} {each:.4f}" specular="0 0 0" castshadow="true"/>')
+    return "\n    ".join(out)
+
+
+def _rgb(c) -> str:
+    return " ".join(f"{v:.3f}" for v in c)
+
+
 def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False,
            offscreen: tuple[int, int] = (WIDTH, HEIGHT)) -> str:
     floor = ('<geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>' if not room else
@@ -343,20 +382,21 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
     return f"""<mujoco model="so101_sim">
   <option timestep="0.002" {GRIP_OPTION}/>
   <visual>
-    <headlight diffuse="0.3 0.3 0.3" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    {f'<headlight diffuse="0 0 0" ambient="{ROOM_AMBIENT} {ROOM_AMBIENT} {ROOM_AMBIENT}" specular="0 0 0"/>' if room else
+     '<headlight diffuse="0.3 0.3 0.3" ambient="0.3 0.3 0.3" specular="0 0 0"/>'}
     <global offwidth="{offscreen[0]}" offheight="{offscreen[1]}"/>
   </visual>
   <asset>
     <texture name="table" type="2d" builtin="flat" rgb1="0.42 0.27 0.18" rgb2="0.36 0.22 0.14" mark="random" random="0.3" markrgb="0.48 0.32 0.22" width="512" height="512"/>
     <material name="table" texture="table" texrepeat="4 4" reflectance="0.05"/>
     <!-- LeKiwi's room: light, greyish wood, a little sheen (its front frames, Nov 17) -->
-    <texture name="floor" type="2d" builtin="flat" rgb1="0.64 0.59 0.53" rgb2="0.58 0.53 0.47" mark="random" random="0.25" markrgb="0.70 0.65 0.58" width="512" height="512"/>
+    <texture name="floor" type="2d" builtin="flat" rgb1="{_rgb(FLOOR_RGB[0])}" rgb2="{_rgb(FLOOR_RGB[1])}" mark="random" random="0.25" markrgb="{_rgb(FLOOR_RGB[2])}" width="512" height="512"/>
     <material name="floor" texture="floor" texrepeat="12 12" reflectance="0.02"/>
 {object_assets(objects or [])}
 {extra_assets}
   </asset>
   <worldbody>
-    <light pos="0.2 0 {2.4 if room else 1.2}" dir="0 0 -1" diffuse="0.45 0.45 0.45"/>
+    {_lights(room)}
     {floor}
 {"".join(object_xml(o) + chr(10) for o in objects or [])}  </worldbody>
 {body}
@@ -392,7 +432,7 @@ def brick_xml(name: str, colour: str = "dark green") -> str:
     </body>"""
 
 
-def bowl_xml(name: str, diameter: float | None = None, height: float | None = None) -> str:
+def bowl_xml(name: str, diameter: float | None = None, height: float | None = None, rgba: str | None = None) -> str:
     """A thin-walled bowl, BOWL's unless the scene gives its size (LeKiwi's paper bowl: 6.3 cm
     tall, 9.5 cm across)."""
     r, h, t, n = (diameter or BOWL["diameter"]) / 2, height or BOWL["height"], BOWL["wall"], BOWL["segments"]
@@ -400,12 +440,12 @@ def bowl_xml(name: str, diameter: float | None = None, height: float | None = No
     walls = []
     for k in range(n):
         a = 2 * np.pi * k / n
-        walls.append(f'      <geom type="box" size="{t / 2} {seg / 2 + 0.0004:.5f} {h / 2}" pos="{r * np.cos(a):.5f} {r * np.sin(a):.5f} {h / 2}" euler="0 0 {a:.5f}" rgba="{COLOURS["bowl"]}" mass="{BOWL["mass"] * 0.8 / n:.6f}" {GRIP_CONTACT}/>')
+        walls.append(f'      <geom type="box" size="{t / 2} {seg / 2 + 0.0004:.5f} {h / 2}" pos="{r * np.cos(a):.5f} {r * np.sin(a):.5f} {h / 2}" euler="0 0 {a:.5f}" rgba="{rgba or COLOURS["bowl"]}" mass="{BOWL["mass"] * 0.8 / n:.6f}" {GRIP_CONTACT}/>')
         walls.append(f'      <geom type="box" size="0.0002 {seg / 2 + 0.0004:.5f} 0.002" pos="{(r + t / 2 + 0.0002) * np.cos(a):.5f} {(r + t / 2 + 0.0002) * np.sin(a):.5f} {0.65 * h:.5f}" euler="0 0 {a:.5f}" rgba="{COLOURS["stripe"]}" mass="0" contype="0" conaffinity="0"/>')
     wall_xml = "\n".join(walls)
     return f"""    <body name="{name}" pos="0.18 -0.08 0">
       <freejoint name="{name}"/>
-      <geom type="cylinder" size="{r} 0.001" pos="0 0 0.001" rgba="{COLOURS['bowl']}" mass="{BOWL['mass'] * 0.2}"/>
+      <geom type="cylinder" size="{r} 0.001" pos="0 0 0.001" rgba="{rgba or COLOURS['bowl']}" mass="{BOWL['mass'] * 0.2}"/>
 {wall_xml}
     </body>"""
 
@@ -498,7 +538,7 @@ def object_xml(obj: dict) -> str:
     if kind == "brick":
         return brick_xml(name, obj.get("colour", "dark green"))
     if kind == "bowl":
-        return bowl_xml(name, obj.get("diameter"), obj.get("height"))
+        return bowl_xml(name, obj.get("diameter"), obj.get("height"), COLOURS.get(obj.get("colour", ""), obj.get("rgba")))
     if kind == "ball":
         return ball_xml(name, obj.get("diameter"))
     if kind == "box":

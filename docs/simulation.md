@@ -415,12 +415,43 @@ Step 2, the replay and the cameras (Nov 18, late morning):
       (cables, a power supply, a bag) with the brick out of view, while the sim's room is open,
       its brick where it was last set down. A miss can't be anchored: it shows the room, not
       Gemma.
-- **Next for the cameras: the materials and the light**, fitted on the replays' frames:
-  - The floor is too light next to the objects.
-  - The red brick is too yellow.
-  - The paper bowl is a straight cylinder; the real one is narrower at its base: the sim's boxes
-    come out 25% wider at the same height.
-  - The shadows are hard; the room's are soft.
+- **The materials and the light** (Nov 18, midday; `tools/sim_look_fit.py`, offline, 17 s):
+  - **The real targets:** every wrist and front find with a box in LeKiwi's runs (Nov 5-17):
+    each object's brightness over the floor's around it, and its L*a*b*. The sim's side is the
+    same measures on the same kind of views, rendered through the lens, the sensor and the JPEG,
+    the box from the object's own pixels.
+  - **The light:** the owner's ceiling has several lights. The room now has a 2 x 2 grid of
+    ceiling lights over the whole room (2.4 m up, +/-0.75 m), each casting its shadow, plus
+    ambient (0.6 to the lights' 0.45), and no headlight at the camera. Lights straight over the
+    start put the arm's shadow on the ball under the wrist camera. Each shadow-casting light
+    costs ~10 ms a frame (one 17 ms, four 37 ms, six 60-70 ms), so four.
+  - **The colours** start from the robot's object over floor in display RGB, the floor grey.
+    The ball and the brick are then scaled 1.25x and 1.08x for their own shapes' shading
+    (`model.py` note at ROOM_AMBIENT; `room.toml` for the brick and the bowl, so the desk's
+    scene is untouched):
+
+    | brightness over the floor's | robot | before | now |
+    |---|---|---|---|
+    | wrist: tennis ball (210 finds) | 1.48 | 1.11 | 1.55 |
+    | wrist: red brick (61) | 0.72 | 0.56 | 0.70 |
+    | wrist: paper bowl (6) | 1.32 | 1.10 | 1.35 |
+    | front: tennis ball (171) | 1.17 | 1.01 | 1.37 |
+    | front: red brick (43) | 0.53 | 0.34 | 0.55 |
+
+    The wrist's brick now reads L*a*b* (29, 40, 10) against the robot's (30, 41, 10); the
+    ball's b* 18 against 15 (it was 28).
+  - **Replayed** (`20261118T111534`, `T111640`, `T111829`):
+    - Gemma found every object the robot found that the replay sets down: front 28 of 28 (the
+      shoe box isn't set down), wrist 25 of 25.
+    - The colours are within a few L*a*b* units, apart from the paper bowl's outside seen from
+      the front (L* 26 on the robot, 47 in the sim: its printed, shaded side).
+  - **Still open:**
+    - **The wrist's ball boxes are 20% narrow.** The snap of the ball's true outline keeps 94%
+      of its width at any ambient share, so most of the gap is Gemma's own box on the rendered
+      ball.
+    - **The paper bowl is a straight cylinder;** the real one is narrower at its base: the sim's
+      boxes come out 25% wider at the same height.
+    - **The room's clutter** (step 4: the owner's photos).
 - **The arm: the robot's servos have hysteresis, the sim's don't.** By the measured joints at
   the front approach's servo steps, LeKiwi's TCP ends 7.5 mm low after a move up (52 steps) and
   2.9 mm after a move down (20); x -6.9 and -0.7 mm. The sim's is 4.2 low either way (x -0.9).
