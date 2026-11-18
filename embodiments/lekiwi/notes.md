@@ -42,3 +42,21 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
     -Type trust [MAC Address] to ensure it reconnects automatically.
     -Type connect [MAC Address] to connect
     -Other commands, disconnect[MAC Address], and remove [MAC Address]
+
+## Task runs over the Cereb Hub, Nov 17 (evening)
+
+- "grab the tennis ball and put it into the box" (`20261117T193723-plan`): ok, 73 s. The marker
+  approach drives back ~1.5 cm after its long drive, then in again after the arm rises: expected.
+  The marker always measures ~6% more travel than the wheel odometry (1.054-1.069 over four drives,
+  Nov 15 and 17), so the ~27 cm drive ends 1.4-1.6 cm past the stop, just over `REACH_TOL_M`.
+  Which one is off (marker scale or wheel odometry) needs a tape-measure check; not done.
+- `run-skills trials "red block" --n 5 --back 0.40` (`20261117T194247-skills-trials`): 5 of 5,
+  each on the first landing, 51-59 s.
+- "pick the red brick and put it into the paper bowl", both ~1 m off at the start
+  (`20261117T194802-plan`): ok but 197 s. The pick: the far brick's fast and main boxes disagreed,
+  so a full look-round, two retries. The place: the approach started from the bowl remembered at
+  ~1 m, and its track allows no range error when started from memory (`start_from_memory` sets 0;
+  a fresh sighting's track gets `front_range_error`), so the real bowl, seen 11-12 cm further
+  along the line of sight, was rejected as "jumped" for 8 looks; the retry from a fresh look
+  worked. Owner: no fix for now.
+- The same task with both close in front (`20261117T195617-plan`): ok, 88 s, no retries.

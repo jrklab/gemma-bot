@@ -152,10 +152,8 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   The release now runs on its own thread, bounded by the 8 s cooldown, and a camera still stuck
   is replaced by a new one (test: a camera whose release never returns). Not yet seen on a real
   stall: the next one's executor log will say which path ran.
-- **The repo's `actions.put_down` releases early.** Its contact stop fires ~4 cm up (the
-  arm's shortfall settling as it descends), so the brick drops and can land on its side. The
-  trial script's placing (a free descent to 3 cm first, then the contact-watched one) set it
-  down every time. The same fix belongs in `put_down`.
+- **`actions.put_down` released early** (fixed Nov 17: a free descent to `PUT_DOWN_FREE_M`
+  above the let-go first, then the contact-watched one; 40 of 40 set down).
 - **A brick on its side isn't picked:** a narrower top (11.4 mm) at a 2.8 aspect ratio, and
   the pick assumes an upright brick's height.
 - **LeKiwi:** its pick now has the desk work's heading-turned servo steps (`e582921`, under 5°
@@ -164,9 +162,7 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   ruler to ~2 mm). Pinning the camera's board height to the touches doubled its fit error, so
   the arm model differs between hanging free and pressing down. The pick uses the touches'
   table, which matches the landing.
-- **Next phase-3 step:** place into the bowl. LeKiwi measures heights such as a bowl's rim with
-  its front camera, which the desk arm doesn't have. The 7 cm hover also leaves little room
-  above a bowl.
+- **Place into the bowl:** done Nov 17 (the bowl sections below); its height comes from the owner.
 
 ## Put-down, side-lying bricks, the gripper curve, and the first bowl place, Nov 17
 
@@ -258,7 +254,14 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
   - **It's the order of the last two steps:** at 23-24 cm, the room step on its own 2/2 clean;
     the room step first and then a measured step forward, 6/6; a measured step back instead of a
     plain one, 1/6. A step back towards the arm right after a forward correction is what leaves
-    the arm easing on the way down. Why isn't known.
+    the arm easing on the way down.
+  - **Why (each joint's measured less commanded angle during the descent, 23.5 cm, runs
+    `20261117T175459`, `T175515`):** after the step back, the shoulder lift sits 2.2-2.5 deg
+    past its command, on the side the descent then drives it towards. Its command sweeps up to
+    where it already is and the joint doesn't move for ~0.8 s (+2.5 -> +0.3 deg), so the TCP
+    falls slower than commanded: ~7 mm at the tips, the "held up". Over and back, the shoulder
+    ends 0.6 deg off; the elbow ends 1.4 deg off but catches up in 0.3 s, before the watch
+    learns its baseline.
   - **Fixed (owner's choice, Nov 17):** `room_at_the_fixed_jaw` steps twice the room towards the
     fixed jaw, then back by the room with `move_measured`, so the last move before the descent
     goes outwards. No new number. Empty-jaw landings: 6/6 clean at 23-24 cm. Picks of the dark
@@ -320,3 +323,27 @@ tightest (4.7-4.8 mm). Pick-and-place doesn't need it yet, and it costs wind-up 
 change to what the contact watch reads (I 16's false contact). Try `--i-coefficient 8` where
 open-loop accuracy matters: moves without a look after them, a held load that sags, or an
 arm without a wrist camera to correct the shortfall.
+
+## The whole task from one request (plan-brain), Nov 17 (evening)
+
+`GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the dark green block in the grey paper bowl"
+--height "grey paper bowl=0.025"`. The planner now works from the wrist frame alone when the robot
+has no base (`task_loop.required_cameras`, the prompt says which images it gets); the front-camera
+locate step is skipped; `--height` gives an object's height (the name must match the planner's,
+which keeps the request's words). Plan ~6 s from the rest frame.
+
+| run | brick | bowl | result | pick / place | note |
+|---|---|---|---|---|---|
+| `20261117T192400-plan` | ~23.5 cm, 8 cm left | ahead, right | ok, 56 s | first try / 3 looks | |
+| `20261117T192607-plan` | ~21 cm, 3 cm right | ~13 cm left, out of the start view | ok, 58 s | first try / 2 looks | search found it on view 4 |
+| `20261117T192731-plan` | ~22.5 cm, far right | ~13 cm left | ok, 63 s | first try / 5 looks | bowl under the held brick and jaws |
+
+3 of 3. Paused here (owner switched to LeKiwi). Still to run: the bowl at 21–22 cm, the two on
+opposite sides, ~10 runs in all.
+
+- **The place search revisits a side:** it goes centre, left, centre, right, centre, left, far left,
+  so the same left view twice before going further (run 2), though the bowl was at the left edge of
+  the plan frame.
+- **A bowl right under the jaws is mostly hidden** by the held brick and the jaws: two looks 2.5 cm
+  apart gave the same box (not stale frames: consecutive frames differ), so two centring steps were
+  wasted (run 3).

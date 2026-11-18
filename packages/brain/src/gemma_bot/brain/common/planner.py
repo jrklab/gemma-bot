@@ -135,17 +135,32 @@ class Planner:
         """model: gemma.LlamaCpp pointed at the 26B server."""
         self.model = model
 
-    def plan(self, task: str, front: bytes, wrist: bytes, holding: str | None = None):
+    def plan(self, task: str, front: bytes | None, wrist: bytes, holding: str | None = None):
+        """front None: a robot without a front camera (the desk arm), planned from the wrist's."""
         text = f"Task: {task}\nThe gripper now holds: {holding or 'nothing'}"
-        a = self.model.generate(text, [front, wrist], system=PLAN_SYSTEM, grammar=PLAN_GBNF, max_tokens=120)
+        a = self.model.generate(text, _images(front, wrist), system=_for_cameras(PLAN_SYSTEM, front),
+                                grammar=PLAN_GBNF, max_tokens=120)
         return parse_plan(a.text), a
 
     def replan(self, task: str, done: list[Step], failed: Step, reason: str, holding: str | None,
-               front: bytes, wrist: bytes):
+               front: bytes | None, wrist: bytes):
         lines = [f"Task: {task}"]
         lines.append("Done so far: " + ("; ".join(map(str, done)) if done else "nothing"))
         lines.append(f"Failed: {failed} ({reason})")
         lines.append(f"The gripper now holds: {holding or 'nothing'}")
-        a = self.model.generate("\n".join(lines), [front, wrist], system=REPLAN_SYSTEM, grammar=PLAN_GBNF,
-                                max_tokens=120)
+        a = self.model.generate("\n".join(lines), _images(front, wrist), system=_for_cameras(REPLAN_SYSTEM, front),
+                                grammar=PLAN_GBNF, max_tokens=120)
         return parse_plan(a.text), a
+
+
+TWO_CAMERAS = "You control a mobile robot arm. Image 1: front camera. Image 2: wrist camera."
+WRIST_ONLY = "You control a robot arm. The image: its wrist camera, looking down at the table."
+
+
+def _images(front: bytes | None, wrist: bytes) -> list[bytes]:
+    return [wrist] if front is None else [front, wrist]
+
+
+def _for_cameras(system: str, front: bytes | None) -> str:
+    """The prompt's camera line for the images sent: without a front camera, the wrist's alone."""
+    return system if front is not None else system.replace(TWO_CAMERAS, WRIST_ONLY, 1)

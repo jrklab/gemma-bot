@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import threading
+import time
 
 import numpy as np
 
@@ -34,6 +36,34 @@ def slope(trace) -> float | None:
     return round((b[1] - a[1]) / ((b[0] - a[0]) or 1), 1)
 
 
+JOINTS = ("arm_shoulder_lift", "arm_elbow_flex", "arm_wrist_flex")
+
+
+def lags(sk: Skills) -> dict:
+    """Each joint's measured angle less its commanded one (deg)."""
+    st = sk.robot.status()
+    t = st.get("targets") or {}
+    return {j: round(st["joints"][j] - t[j], 2) for j in JOINTS if j in t}
+
+
+def sampled(sk: Skills, fn, hz: float = 20.0):
+    """fn() while the joints' lags are sampled: (fn's result, [(s, lags)])."""
+    out, stop, t0 = [], threading.Event(), time.time()
+
+    def poll():
+        while not stop.is_set():
+            out.append((round(time.time() - t0, 2), lags(sk)))
+            time.sleep(1 / hz)
+
+    th = threading.Thread(target=poll, daemon=True)
+    th.start()
+    try:
+        return fn(), out
+    finally:
+        stop.set()
+        th.join()
+
+
 def land_at(sk: Skills, log: Log, r: float, k: int, seq: list[str]) -> dict:
     row = {"r": r, "k": k, "steps": seq}
     steps = [lambda: sk.move("arm", xy=(r, 0.0), height=prm.HOVER_HEIGHT_M.value, roll=0.0),
@@ -48,8 +78,11 @@ def land_at(sk: Skills, log: Log, r: float, k: int, seq: list[str]) -> dict:
         if not res.ok:
             return {**row, "refused": res.reason}
     start_sag = round(1000 * (sk.tcp()[2] - sk.cmd_tcp()[2]), 1)  # measured below commanded: negative
-    res = sk.move("arm", height=prm.GRASP_LIFT_M.value, until_contact=True)
+    before = lags(sk)
+    res, series = sampled(sk, lambda: sk.move("arm", height=prm.GRASP_LIFT_M.value, until_contact=True))
     d = res.data or {}
+    row["joint_lag_before"] = before
+    row["joint_lag_series"] = series
     tips = sk.height()
     row.update(ok=res.ok, contact=d.get("contact"), detector=d.get("detector"),
                contact_above_mm=None if not d.get("contact") else round(1000 * (d["contact_z"] - d["floor"]), 1),
@@ -61,7 +94,10 @@ def land_at(sk: Skills, log: Log, r: float, k: int, seq: list[str]) -> dict:
     row["clean"] = bool(clean)
     sk.move("arm", height=prm.HOVER_HEIGHT_M.value)
     log.ev("far_landing", **row)
-    print(row, flush=True)
+    print({k: v for k, v in row.items() if k != "joint_lag_series"}, flush=True)
+    if series:
+        first, last = series[0][1], series[-1][1]
+        print("   joint lag (deg) start -> end:", {j: (first.get(j), last.get(j)) for j in JOINTS}, flush=True)
     return row
 
 

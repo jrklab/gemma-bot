@@ -487,3 +487,60 @@ def test_a_place_that_never_released_isnt_counted_as_placed(world):
     planner = FakePlanner('place "red block" in "cup"\ndone')
     ok, why = brain(planner, sk, holding="red block").run("put the red block in the cup")
     assert not ok and "unverified" not in why, why
+
+
+class _WristOnly:
+    """The desk arm's description: no base, the wrist camera only."""
+
+    base = None
+
+    @staticmethod
+    def camera(role):
+        return object() if role == "wrist" else None
+
+
+class _DeskRobot(FakeRobot):
+    description = _WristOnly()
+
+    def __init__(self):
+        self.asked = []
+
+    def frame(self, cam, after=0.0):
+        self.asked.append(cam)
+        return super().frame(cam, after)
+
+
+def test_the_desk_arm_plans_from_its_wrist_camera_alone(world):
+    # Nov 17: plan-brain asked the desk arm for its front frame (HTTP 404) and refused it as having
+    # no front camera; its chains find everything with the wrist camera's search.
+    class Planner(FakePlanner):
+        def plan(self, task, front, wrist, holding=None):
+            self.front = front
+            return super().plan(task, front, wrist, holding)
+
+    planner = Planner('pick "dark green block"\nplace "dark green block" in "grey paper bowl"\ndone')
+    sk, robot = FakeSkills(), _DeskRobot()
+    sk.robot = robot
+    b = PlanBrain(sk, planner, Log(Path(tempfile.mkdtemp())), robot)
+    ok, why = b.run("put the dark green block in the grey paper bowl")
+    assert ok, why
+    assert planner.front is None and robot.asked == ["wrist"]
+    assert sk.found == []  # no front-view locate: the chains search
+    assert world.calls[0] == "pick dark green block" and world.calls[-1] == "place dark green block in grey paper bowl"
+
+
+def test_the_planner_tells_the_model_which_images_it_has():
+    from gemma_bot.brain.common import planner as pl
+
+    class Model:
+        model = "m"
+
+        def generate(self, text, images, system, grammar, max_tokens):
+            self.images, self.system = images, system
+            return Answer('pick "a"\ndone', ms=1.0)
+
+    m = Model()
+    pl.Planner(m).plan("pick a", None, b"w")
+    assert m.images == [b"w"] and "wrist camera" in m.system and "front camera" not in m.system
+    pl.Planner(m).plan("pick a", b"f", b"w")
+    assert m.images == [b"f", b"w"] and m.system == pl.PLAN_SYSTEM

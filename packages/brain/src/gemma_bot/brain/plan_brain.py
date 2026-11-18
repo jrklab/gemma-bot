@@ -64,6 +64,9 @@ def main() -> int:
     ap.add_argument("--frames", nargs=2, metavar=("FRONT_JPG", "WRIST_JPG"), default=None,
                     help="with --plan-only: plan from these saved frames instead of the robot's cameras")
     ap.add_argument("--no-base", action="store_true", help="lock the base: arm-only picks within reach")
+    ap.add_argument("--height", action="append", default=[], metavar="OBJECT=M",
+                    help="an object's height in metres, given by the owner, e.g. 'grey paper bowl=0.025' (the "
+                    "desk arm can't measure a container's height; repeatable)")
     ap.add_argument("--no-park", action="store_true",
                     help="after a task done, leave the base where it ended (default: back where it began)")
     args = ap.parse_args()
@@ -75,7 +78,10 @@ def main() -> int:
 
     if args.plan_only:
         # Read-only: camera frames over GET; auto mode is never enabled, so nothing can move.
-        pb = PlanBrain(None, planner, log, None if args.frames else Robot(args.robot), args.holding)
+        robot = None if args.frames else Robot(args.robot)
+        if robot is not None:
+            robot.description = robot.describe()  # a GET: which cameras it has (the desk arm: the wrist's only)
+        pb = PlanBrain(None, planner, log, robot, args.holding)
         front, wrist = (Path(p).read_bytes() for p in args.frames) if args.frames else pb.frames()
         steps, why = pb.make_plan(args.goal, front, wrist)
         print("\nRUNNABLE" if steps else f"\nNOT RUNNABLE: {why}")
@@ -90,6 +96,10 @@ def main() -> int:
             subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
         sk = Skills(robot, arm, Geometry.load(), log, main=LlamaCpp(args.vision_url),
                      fast=None if args.no_fast else LlamaCpp(args.fast_url, "gemma4-e2b"))
+        for item in args.height:
+            name, _, metres = item.rpartition("=")
+            sk.heights[name.strip()] = float(metres)
+            log.ev("object_height", obj=name.strip(), height_m=float(metres), by="the owner (--height)")
         pb = PlanBrain(sk, planner, log, robot, args.holding)
         try:
             ok, summary = pb.run(args.goal)

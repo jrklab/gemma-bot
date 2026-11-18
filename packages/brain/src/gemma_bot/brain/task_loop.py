@@ -47,8 +47,14 @@ from gemma_bot.brain.primitives import Result, Skills
 
 # What the chains can run: (verb, relation).
 SUPPORTED = {("pick", None), ("place", "in"), ("place", "next_to")}
-# The cameras every chain uses (by role, as the robot describes them).
+# The cameras every chain uses (by role, as the robot describes them): with a base, the front
+# one finds and approaches; without one (the desk arm) the wrist camera's search does it all.
 REQUIRED_CAMERAS = ("front", "wrist")
+ARM_ONLY_CAMERAS = ("wrist",)
+
+
+def required_cameras(robot) -> tuple[str, ...]:
+    return REQUIRED_CAMERAS if body.has_base(robot) else ARM_ONLY_CAMERAS
 
 
 class PlanBrain:
@@ -62,15 +68,19 @@ class PlanBrain:
         # first place names it (make_plan).
         self.held_unnamed = False
 
-    def frames(self) -> tuple[bytes, bytes]:
+    def frames(self) -> tuple[bytes | None, bytes]:
+        """The frames the plan is made from: front and wrist, or the wrist's alone on a robot
+        without a front camera (the desk arm, folded at rest: it looks at the table ahead)."""
         now = time.time()
-        front, _ = self.robot.frame("front", after=now)
+        front = None
+        if body.has_camera(self.robot, "front"):
+            front, _ = self.robot.frame("front", after=now)
+            self.log.frame("plan_front", front)
         wrist, _ = self.robot.frame("wrist", after=now)
-        self.log.frame("plan_front", front)
         self.log.frame("plan_wrist", wrist)
         return front, wrist
 
-    def make_plan(self, goal: str, front: bytes, wrist: bytes) -> tuple[list[Step] | None, str]:
+    def make_plan(self, goal: str, front: bytes | None, wrist: bytes) -> tuple[list[Step] | None, str]:
         try:
             held = self.holding or ("something: name it from the wrist image" if self.held_unnamed else None)
             steps, a = self.planner.plan(goal, front, wrist, held)
@@ -212,6 +222,8 @@ class PlanBrain:
         main model, so a later step turns straight to it (Skills.find remembers what it sees;
         actions.look_around). Nothing moves; one not in view is left to the look around."""
         self.sk.pending = []
+        if not body.has_camera(getattr(self.sk, "robot", None), "front"):
+            return  # the desk arm: each chain's wrist search finds its objects
         for obj in objects_in(steps):
             if obj == self.holding:
                 continue
@@ -257,9 +269,10 @@ class PlanBrain:
     def prepare(self, goal: str) -> tuple[list[Step] | None, str]:
         """run's start: the arm folded, the plan made from where the task begins; (steps, "") or
         (None, why). For a caller that shows the plan before running it (voice_brain.py)."""
-        # Every chain finds, measures and places with a front and a wrist camera (other camera
-        # layouts come with the skills for them): without both, nothing is planned or moved.
-        missing = [cam for cam in REQUIRED_CAMERAS if not body.has_camera(getattr(self.sk, "robot", None), cam)]
+        # Every chain finds, measures and places with a front and a wrist camera, or, without a
+        # base, the wrist camera alone (the desk arm): without them, nothing is planned or moved.
+        robot = getattr(self.sk, "robot", None)
+        missing = [cam for cam in required_cameras(robot) if not body.has_camera(robot, cam)]
         if missing:
             return None, f"this robot has no {' or '.join(missing)} camera, which every pick and place uses"
         # Holding something nobody named: Nov 6 the ball was still in the jaws from the run
