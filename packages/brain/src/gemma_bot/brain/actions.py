@@ -880,7 +880,14 @@ def lower_to_release(sk: Skills, target: str | None = None) -> Result:
 
 def release(sk: Skills) -> Result:
     """Open the jaws, at least as wide as for the grasp, and check they hold nothing any more:
-    the demo's 44.4 mm left the 63 mm tennis ball held over the cup (Nov 5)."""
+    the demo's 44.4 mm left the 63 mm tennis ball held over the cup (Nov 5). First, that they
+    still hold it (the Pi's hold watch: Skills.held): a ball lost on the way was "released" over
+    the box and the check after, not seeing it on the floor, counted it in (the sim, Nov 18: 3 of
+    5 ball trials; the Pi had logged each drop). Not held: no release, so not counted as placed,
+    and the planner picks it again."""
+    if not sk.held():
+        sk.ev("dropped_before_release")
+        return Result(False, "dropped it before the release (the jaws closed on nothing)", {"dropped": True})
     wider = getattr(sk, "grasp_open_mm", None)
     r = sk.grip("open", width=max(prm.OPEN_WIDTH.value, wider) if wider else None)
     if not r.ok:

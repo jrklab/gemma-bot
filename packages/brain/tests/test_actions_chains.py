@@ -393,7 +393,7 @@ def test_place_in_runs_over_lower_release(monkeypatch):
     monkeypatch.setattr(chains.actions, "carry", lambda sk: (calls.append("carry"), chains.Result(True))[1])
     monkeypatch.setattr(chains.actions, "over_container", lambda sk, c: (calls.append("over"), chains.Result(True))[1])
     sk = _chain_sk(calls)
-    seq = iter([True, True, False])  # held before, ... , empty after the release
+    seq = iter([True, True, True, False])  # held at the start and before opening, empty after
     sk.held = lambda: next(seq)
     r = chains.place_in(sk, "red block", "paper cup")
     assert r.ok, r
@@ -410,7 +410,7 @@ def test_place_next_to_lines_up_twice_and_lands(monkeypatch):
 
     calls = []
     sk = _chain_sk(calls)
-    seq = iter([True, True, False])
+    seq = iter([True, True, True, False])  # held at the start and before opening, empty after
     sk.held = lambda: next(seq)
     monkeypatch.setattr(chains.actions, "land", lambda sk: (calls.append("land"), chains.Result(True))[1])
     r = chains.place_next_to(sk, "red block", "green block", drive=False)
@@ -807,7 +807,8 @@ def test_the_release_opens_at_least_as_wide_as_the_grasp(monkeypatch):
     opened = []
     sk = _height_sk({})
     sk.grip = lambda how, width=None, **k: (opened.append(width), Result(True, data={}))[1]
-    sk.held = lambda: False
+    held = [True, False, True, False]  # held before opening, not after
+    sk.held = lambda: held.pop(0)
     sk.grasp_open_mm = 70.4  # the tennis ball's grasp (Nov 5)
     assert actions.release(sk).ok and opened[-1] == 70.4
     sk.grasp_open_mm = 23.4  # a brick's: the demo's wider opening stands
@@ -942,7 +943,7 @@ def test_a_large_held_object_is_placed_by_the_front_camera(monkeypatch):
     monkeypatch.setattr(chains.actions, "over_by_front", lambda sk, c: (calls.append("over by front"), chains.Result(True))[1])
     sk = _chain_sk(calls)
     sk.grasp_width = 0.063
-    seq = iter([True, True, False])
+    seq = iter([True, True, True, False])  # held at the start and before opening, empty after
     sk.held = lambda: next(seq)
     assert chains.place_in(sk, "tennis ball", "paper cup").ok
     assert calls == ["carry", "approach short True", "move", "over by front", "move", "open", "move"]
@@ -1103,7 +1104,9 @@ def test_the_desk_arm_lands_with_room_at_the_fixed_jaw_along_the_jaws():
 
 def test_the_desk_arms_put_down_goes_freely_most_of_the_way_first(monkeypatch):
     # Nov 17: straight from the hover the contact watch fired ~5 cm up and the brick fell on its side.
-    sk = _chain_sk([], held=False)  # let go once the jaws open
+    sk = _chain_sk([], held=False)
+    seq = iter([True, False])  # held before opening, let go once the jaws open
+    sk.held = lambda: next(seq)
     sk.robot = type("R", (), {"description": type("D", (), {"base": None})()})()
     sk.held_below = None
     moves = []
@@ -1113,3 +1116,15 @@ def test_the_desk_arms_put_down_goes_freely_most_of_the_way_first(monkeypatch):
     let_go = prm.GRASP_LIFT_M.value + prm.PLACE_CLEARANCE_M.value
     assert moves[0] == (pytest.approx(let_go + prm.PUT_DOWN_FREE_M.value), False)
     assert moves[1] == (pytest.approx(let_go), True)
+
+
+def test_nothing_is_released_when_the_object_was_dropped_on_the_way(monkeypatch):
+    # The sim, Nov 18: the ball lost in the carry was "released" over the box and counted in.
+    from gemma_bot.brain.primitives import Result
+
+    opened = []
+    sk = _height_sk({})
+    sk.grip = lambda how, width=None, **k: (opened.append(width), Result(True, data={}))[1]
+    sk.held = lambda: False
+    r = actions.release(sk)
+    assert not r.ok and r.data["dropped"] and opened == []  # the jaws not opened over the box
