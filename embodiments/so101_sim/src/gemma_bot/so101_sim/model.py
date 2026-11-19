@@ -298,6 +298,8 @@ def _on_chassis(arm: str, base: dict) -> tuple[str, str]:
     to_chassis[:3, 3] = (-tcx, -tcy, h)  # the arm's frame in the chassis's (its origin the turn centre, on the floor)
     assets, geoms = [], []
     for k, (path, pose, scale) in enumerate(chassis["parts"]):
+        if "Camera-Model" in path:  # the CAD's camera body: the simulated camera is that camera, inside it
+            continue  # (drawn, its edge filled the front view's top right: the owner, Nov 18)
         t = to_chassis @ pose
         kind = "plate" if "plate" in path else "motor" if "Servo_Motor" in path else "other"
         assets.append(f'    <mesh name="lekiwi_part{k}" file="{path}" scale="{scale} {scale} {scale}"/>')
