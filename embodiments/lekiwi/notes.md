@@ -79,6 +79,11 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
    robot's Nov 15 ball landings met the top at 5-6 cm. Owner: noted, look after the sim's
    step 2 (replay, camera matching).
 
+5. The approach trapped at a remembered place (found in the sim, Nov 18; seen in the robot's
+   logs: 10 of 11 approaches from memory never saw the object again, the Nov 15 place failed).
+   Fixed on branch `brain-sim-findings` (`MEMORY_ARRIVED_LOOKS`): 3 of 3 robot runs done, Nov 18
+   (`docs/simulation.md`, "The sim's findings on the robot").
+
 ## The wheels: 108 mm, LeRobot assumes 100 (Nov 18)
 
 The wheels are printed: "Easy Omniwheel for ST3215 Servo" by teknoman117,

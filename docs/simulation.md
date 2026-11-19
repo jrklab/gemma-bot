@@ -729,3 +729,36 @@ timestep). So:
 
 - **The chassis's look:** primitives, or LeKiwi's meshes from the start?
 - **The room:** a plain wood floor and walls, or photographs of the real room as textures?
+
+# The sim's findings on the robot (branch `brain-sim-findings`, Nov 18 evening)
+
+The question: how much do the sim's findings help the real robot? The rule (owner): a sim finding
+becomes a brain change only if LeKiwi's own logs show the same failure; its numbers come from the
+robot's data; the sim checks before and after on the same seeds; the robot judges.
+
+| Change | In the sim | In LeKiwi's logs (Nov 5-17) | On the robot | Status |
+|---|---|---|---|---|
+| **A: an approach at a remembered place that doesn't see the object forgets it** (`MEMORY_ARRIVED_LOOKS` 2, `Skills.forget`) | far trials (seed 1118): 1 of 6 done -> 4 of 6; the trap's failures 21 -> 1 | 10 of 11 approaches started from memory never saw the object again; run `20261115T124250-plan`: 24 looks on one view, the place failed | 3 of 3 tasks done; it fired 3 times, each followed by a look round that found the object 12-39 s later | committed |
+| **B: the release checks the object is still held** | drops forced in the carry: 3 of 3 caught at the release, 2 placed after a new pick; no false success (the old brain: 1 false success) | 1 place began "not holding" (caught by the chain's first step) | not tested: a safety net for a rare drop | committed |
+| C: the ball's outline height from its own colour | in front of the black box its widest band read 61 mm, a jaw on the ball | 35 profiles, the band's top 30-44 mm, as a sphere's (22.5-42 mm within 3 mm of its width): never | - | not made |
+| D: a brick's roll the other way past the wrist's limit | 1 trial | never | - | not made |
+
+Fix A on the robot (`plan-brain "pick the red brick and put it into the paper bowl"`, the bowl in
+view at the start, moved ~50 cm to the robot's left once the brick was gripped):
+- `20261118T222409-plan` (191 s, done): after the pick a "paper bowl" seen on the left and driven to
+  was gone at its place: fired after 2 looks; the look round found the bowl ahead-right (it hadn't
+  been moved), placed. A wrong sighting, the other way into the trap.
+- `20261118T222848-plan` (166 s, done): a far "paper bowl" (1.6 m) unconfirmed by a second look
+  (`confirmed_look`, Nov 11), so nothing to remember wrongly: A not needed.
+- `20261118T223244-plan` (209 s, done): fired for the brick (the pick's approach lost it and its retry
+  started from memory; found again 24 s later) and for the bowl (moved: its remembered place
+  empty; found on the left 12 s later); placed.
+
+What it shows: the sim found a failure the robot already had and nobody had named (it was among
+open item 2's "full look-round"s and the Nov 15 place failure); the sim showed its mechanism; the
+fix's number came from the robot's logs; on the robot each time the trap came up the task
+recovered. Three runs: small, but the failure didn't happen once.
+
+Next, by the robot's evidence: A2 (a track started from memory keeps its sighting's range error;
+open item 1: 11 rejections in run `20261117T194802-plan`), then C' (why the ball's landings meet
+it: 6 in 2 runs, with normal outlines; the sim can show the jaws at the contact).
