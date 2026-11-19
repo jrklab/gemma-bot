@@ -78,3 +78,16 @@ def test_the_pika_closed_on_the_brick_reads_its_width(world):
     world.step(2.0)
     assert world.gripper_mm() == pytest.approx(15.8, abs=1.0)
     assert world.gripper_effort() > 0.25  # the bridge's GRIP_STALL_EFFORT: a stall
+
+
+def test_a_roll_of_the_tilted_piper_turns_it_about_the_vertical():
+    """Chain.free_yaw: its jaws close along a level line at any roll and tilt, the roll reads
+    back, and straight down it is the SO-101's roll about the tool's axis."""
+    from gemma_bot.models import so101_kinematics as so
+
+    for roll in (-90.0, -45.0, 0.0, 30.0, 90.0):
+        for pitch in (60.0, 75.0, 90.0):
+            r = C.tool_orientation(0.22, -0.07, pitch, roll)
+            assert abs(r[2, 1]) < 1e-9  # the closing axis (TCP +Y) level
+            assert C.tool_pitch_roll(r, 0.22, -0.07) == pytest.approx((pitch, roll))
+        assert np.allclose(C.tool_orientation(0.25, 0.05, 90.0, roll), so.tool_orientation(0.25, 0.05, 90.0, roll))

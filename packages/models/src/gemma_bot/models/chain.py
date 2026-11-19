@@ -98,32 +98,43 @@ class Chain:
     so a Chain stands in wherever that module was used as `kin`."""
 
     def __init__(self, joint_names: list[str], origins: list[np.ndarray], tcp: np.ndarray,
-                 limits: dict[str, tuple[float, float]]):
+                 limits: dict[str, tuple[float, float]], free_yaw: bool = False):
+        """free_yaw: the arm can turn its tool about the vertical at any tilt (6 joints): a roll
+        is then that turn (tool_orientation)."""
         if len(joint_names) != len(origins):
             raise ValueError("one origin per joint")
         self.JOINT_NAMES = list(joint_names)
         self.JOINT_LIMITS = dict(limits)  # radians: IK output is clamped to these
         self._ORIGIN_TRANSFORMS = [np.asarray(o, float) for o in origins]
         self._TCP_TRANSFORM = np.asarray(tcp, float)
+        self.free_yaw = free_yaw
 
     _rotz = staticmethod(rotz)
     rotvec_to_matrix = staticmethod(rotvec_to_matrix)
     quat_to_matrix = staticmethod(quat_to_matrix)
     matrix_to_rotvec = staticmethod(matrix_to_rotvec)
 
-    @staticmethod
-    def tool_orientation(x: float, y: float, pitch_deg: float, roll_deg: float) -> np.ndarray:
+    def tool_orientation(self, x: float, y: float, pitch_deg: float, roll_deg: float) -> np.ndarray:
         """TCP orientation for a target at (x, y): the tool faces the target's azimuth (the only
-        yaw a 5-joint arm can reach for a given (x, y); a 6-joint arm can too), tilted pitch_deg
-        down from horizontal (90 = straight down), spun roll_deg about its approach axis."""
+        yaw a 5-joint arm can reach for a given (x, y)), tilted pitch_deg down from horizontal
+        (90 = straight down), spun roll_deg about its approach axis. With free_yaw (6 joints) the
+        roll is a turn of the tilted tool about the vertical instead: the jaws' closing line
+        stays level and a point under the TCP stays where the wrist camera sees it (a roll about
+        a 15 deg tilted axis swung the object out of the image, PiPER sim Nov 19). The two are
+        the same rotation straight down (pitch 90)."""
         yaw = math.atan2(y, x)
+        if self.free_yaw:
+            return rotz(yaw - math.radians(roll_deg)) @ roty(math.radians(pitch_deg)) @ _HORIZONTAL
         return rotz(yaw) @ roty(math.radians(pitch_deg)) @ _HORIZONTAL @ rotz(math.radians(roll_deg))
 
-    @classmethod
-    def tool_pitch_roll(cls, r: np.ndarray, x: float, y: float) -> tuple[float, float]:
+    def tool_pitch_roll(self, r: np.ndarray, x: float, y: float) -> tuple[float, float]:
         """Inverse of tool_orientation() for a TCP rotation r at (x, y)."""
         pitch = math.degrees(math.asin(max(-1.0, min(1.0, -r[2, 2]))))
-        rel = cls.tool_orientation(x, y, pitch, 0.0).T @ r
+        if self.free_yaw:
+            turn = r @ (roty(math.radians(pitch)) @ _HORIZONTAL).T  # rotz(yaw - roll)
+            roll = math.degrees(math.atan2(y, x) - math.atan2(turn[1, 0], turn[0, 0]))
+            return pitch, (roll + 180.0) % 360.0 - 180.0
+        rel = self.tool_orientation(x, y, pitch, 0.0).T @ r
         return pitch, math.degrees(math.atan2(rel[1, 0], rel[0, 0]))
 
     def frames(self, joint_rad: np.ndarray) -> list[np.ndarray]:

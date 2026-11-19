@@ -46,4 +46,4 @@ JOINT_LIMITS: dict[str, tuple[float, float]] = {
 }
 
 CHAIN = Chain(JOINT_NAMES, [mjcf_transform(p, q) for p, q in _BODIES], mjcf_transform((0.0, 0.0, TCP_OFFSET_M)),
-              JOINT_LIMITS)
+              JOINT_LIMITS, free_yaw=True)

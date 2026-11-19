@@ -377,9 +377,12 @@ class Arm:
         start = self.targets()
         wps, durs = plan_ee_line(self.calib, start, xyz, pitch_deg, roll_deg, speed, z_min)
         in_place = float(np.linalg.norm(np.asarray(xyz, float) - self.calib.fk(start)[:3, 3])) < EE_STEP_M / 10
-        if len(wps) == 1 or in_place:
+        if len(wps) == 1 or (in_place and not kin.free_yaw):
             # A turn in place (e.g. a wrist roll): one smoothstepped joint move to where the
             # stepped plan ends, rather than linear segments that start and stop at full speed.
+            # Not a turn about the vertical (Chain.free_yaw), which moves every joint: blended in
+            # one move a 90 deg turn dipped the PiPER's jaws 3.8 mm, under a low move's guard
+            # (refused, sim Nov 19); along the plan's EE_ROT_STEP_DEG steps 0.2 mm.
             return self.robot.joints(wps[-1], speed=FREE_JOINT_SPEED, z_min=z_min)
         try:
             return self.robot.trajectory(wps, durs, z_min=z_min)

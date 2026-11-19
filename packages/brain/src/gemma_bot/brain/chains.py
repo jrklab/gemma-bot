@@ -29,6 +29,7 @@ which, so the executor can retry or replan.
 from __future__ import annotations
 
 from gemma_bot.brain import actions, body, params as prm
+from gemma_bot.brain.common.arm import ARM
 from gemma_bot.brain.goals import BesideGoal
 from gemma_bot.brain.markers import marker_ids
 from gemma_bot.brain.primitives import Result, Skills
@@ -56,13 +57,19 @@ def pick(sk: Skills, obj: str, drive: bool = True, start: str | None = None) -> 
         steps = [("hover", lambda: actions.hover(sk)), ("reach", lambda: actions.reach(sk, obj))]
         if body.has_depth(getattr(sk, "robot", None), "wrist"):  # its height from depth (the PiPER's D405)
             steps += [("depth", lambda: actions.measure_by_depth(sk, obj))]
+    align = [("align", lambda: actions.align(sk, obj))]
+    # A tilted arm turning about the vertical (Chain.free_yaw: the PiPER) reaches every turn only
+    # low down: +/-60 deg at the 10 cm hover, +/-90 from 6 cm (its IK, Nov 19): it aligns at the
+    # last look; the turn keeps the object under the TCP where the camera sees it.
+    low = ARM.kin.free_yaw
     steps += [
         ("plan", lambda: actions.plan_grasp(sk, obj)),
-        ("align", lambda: actions.align(sk, obj)),
+        *([] if low else align),
         # coarse at 10 cm (the line-up's tolerance), precise at 3 cm: the 10 cm stage spent 4-5
         # looks on precision the 3 cm stage redoes in 1-2 (Oct 28 speed check)
         ("centre_high", lambda: sk.servo(obj, actions.jaw_goal(sk, obj, tol_m=prm.REACH_TOL_M))),
         ("down", lambda: sk.move("arm", height=sk.final_look_height(obj))),
+        *(align if low else []),
         ("centre_low", lambda: sk.servo(obj, actions.jaw_goal(sk, obj))),
         ("open", lambda: actions.open_to_fit(sk, obj)),
         ("land", lambda: actions.land(sk, obj)),

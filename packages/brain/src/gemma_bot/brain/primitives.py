@@ -117,6 +117,7 @@ class Skills:
         # the fast model's boxes must match it.
         self.looks: dict[str, Look | None] = {}
         self._roll_range = None
+        self._roll_ranges: dict[tuple, tuple[float, float]] = {}  # free-yaw arms: per spot (roll_range)
         # The Arm's whole-arm floor clearance from the measured floor, where the arm works (the
         # reach point): the plane's height at x 0 is off by its tilt there (a few mm), and with the
         # jaw tips 9.7 mm past the TCP (Oct 30) the final look's descent ends just above the
@@ -459,26 +460,44 @@ class Skills:
         the line-up: within REACH_TOL_M of the reach point (Oct 29 trial 2: computed over the
         reach point only, the range's end was refused 1.4 cm further out, where the same roll
         needs a slightly different joint angle: \"arm_wrist_roll would hit its limit\")."""
+        x0, tol = prm.REACH_POINT_X_M.value, prm.REACH_TOL_M.value
+        if ARM.kin.free_yaw:
+            # A turn about the vertical (Chain.free_yaw) reaches differently across the table and
+            # with height (the PiPER tilted 75 deg: +/-60 deg at 10 cm up, +/-90 from 6 cm down;
+            # J5's limit 1-5 deg sooner at y -0.08 than at y 0: refused, sim Nov 19): around where
+            # the gripper is, at its height, once per spot (a look recomputing it took 6 s).
+            x, y, z = self.cmd_tcp()
+            h = float(z - self.geom.floor(x, y))
+            key = tuple(round(float(v) / tol) for v in (x, y, h))
+            if key not in self._roll_ranges:
+                spots = [(x, y), (x - tol, y), (x + tol, y), (x, y - tol), (x, y + tol)]
+                ranges = [self._roll_range_at(sx, sy, *self._roll_joint_span(), h) for sx, sy in spots]
+                self._roll_ranges[key] = (max(r[0] for r in ranges), min(r[1] for r in ranges))
+            return self._roll_ranges[key]
         if self._roll_range is None:
-            joint = ARM.roll
-            x0, tol = prm.REACH_POINT_X_M.value, prm.REACH_TOL_M.value
             # Along x: the roll is set relative to the gripper's azimuth, so sideways moves leave
             # the joint as it is; reaching in or out changes it (the trial 2 refusal was outward).
             spots = [(x0 - tol, 0.0), (x0, 0.0), (x0 + tol, 0.0)]
-            lo, hi = self.arm.calib.limits(joint)
-            rest, span = NAMED_POSES["rest"][joint], prm.ROLL_FROM_REST_DEG.value
-            jmin = max(rest - span, lo + JOINT_LIMIT_MARGIN_DEG)
-            jmax = min(rest + span, hi - JOINT_LIMIT_MARGIN_DEG)
+            jmin, jmax = self._roll_joint_span()
             ranges = [self._roll_range_at(x, y, jmin, jmax) for x, y in spots]
             self._roll_range = (max(r[0] for r in ranges), min(r[1] for r in ranges))
         return self._roll_range
 
-    def _roll_range_at(self, x: float, y: float, jmin: float, jmax: float) -> tuple[float, float]:
+    def _roll_joint_span(self) -> tuple[float, float]:
+        """The roll joint's allowed angles (deg): ROLL_FROM_REST_DEG either side of its rest, inside its limits."""
+        joint = ARM.roll
+        lo, hi = self.arm.calib.limits(joint)
+        rest, span = NAMED_POSES["rest"][joint], prm.ROLL_FROM_REST_DEG.value
+        return max(rest - span, lo + JOINT_LIMIT_MARGIN_DEG), min(rest + span, hi - JOINT_LIMIT_MARGIN_DEG)
+
+    def _roll_range_at(self, x: float, y: float, jmin: float, jmax: float,
+                       h: float | None = None) -> tuple[float, float]:
         """The rolls whose wrist-roll joint angle (deg) stays within jmin..jmax with the vertical
-        gripper over (x, y) at the hover height: each roll planned as align does it, a turn in
-        place from the hover pose at roll 0 (one IK step, not a line from "ready")."""
+        gripper over (x, y) at the hover height (or the TCP h above the floor TCP): each roll
+        planned as align does it, a turn in place from the pose at roll 0 (one IK step, not a
+        line from "ready")."""
         cal, joint = self.arm.calib, ARM.roll
-        at = [x, y, self.geom.floor(x, y) + prm.HOVER_HEIGHT_M.value]
+        at = [x, y, self.geom.floor(x, y) + (prm.HOVER_HEIGHT_M.value if h is None else h)]
         hover0 = plan_ee_line(cal, dict(NAMED_POSES["ready"]), at, GRASP_PITCH, 0.0, prm.FREE_SPEED_MPS.value, -1.0)[0][-1]
 
         def joint_at(roll):
@@ -486,7 +505,10 @@ class Skills:
             return wps[-1][joint]
 
         j0 = joint_at(0.0)
-        toward_less = joint_at(-90.0) < j0  # convention: a quarter turn shows which way the joint goes
+        try:
+            toward_less = joint_at(-90.0) < j0  # convention: a quarter turn shows which way the joint goes
+        except PlanError:  # past what the arm reaches (the PiPER tilted 75 deg turns +/-73 at most, Nov 19)
+            toward_less = joint_at(-30.0) < j0  # convention: a smaller turn shows it too
 
         def roll_for(target):
             """The roll whose joint angle is `target`, found by halving along the planner's own

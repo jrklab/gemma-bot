@@ -356,12 +356,15 @@ def lift(sk: Skills) -> Result:
     """Straight up to the carry height (Nov 4: was the demo's fixed lift), or, where the vertical
     gripper can't reach that high (at 27 cm out it goes ~11 cm up; Oct 27 v2 pick), by half as
     much again until it can, but not less than the final look height; then whether the object
-    is still held. The planner refuses before anything moves, so a try costs nothing."""
+    is still held. The planner refuses before anything moves, so a try costs nothing. An arm
+    turning about the vertical (Chain.free_yaw) turns back to roll 0 on the way up: the PiPER's
+    +/-90 deg turns reach only up to ~6 cm (J5's limit refused a lift at 71 deg, sim Nov 19)."""
     up = carry_height(sk) - sk.height()
-    r = sk.move("arm", delta=(0.0, 0.0, up))
+    roll = 0.0 if ARM.kin.free_yaw else None  # the turn every height reaches
+    r = sk.move("arm", delta=(0.0, 0.0, up), roll=roll)
     while not r.ok and up / 2 >= prm.FINAL_LOOK_HEIGHT_M.value:
         up /= 2
-        r = sk.move("arm", delta=(0.0, 0.0, up))
+        r = sk.move("arm", delta=(0.0, 0.0, up), roll=roll)
     if not r.ok:
         return r
     held = sk.held()
