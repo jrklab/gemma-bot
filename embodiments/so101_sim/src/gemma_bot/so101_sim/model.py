@@ -338,6 +338,13 @@ def _on_chassis(arm: str, base: dict) -> tuple[str, str]:
 NEAR_M = 0.005  # convention: closer than any of the gripper's own parts to its camera
 ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
 ROOM_WALL_M = 1.0  # convention: tall enough to fill the front camera's horizon
+# The walls as LeKiwi's front camera sees its room above the floor's horizon: clutter, mostly dark
+# (textures.wall_png), its shade fitted to the robot's front frames (558, Nov 14-17): above the
+# horizon median L* 9.4, 0.18 of the floor's below it; the sim (8 headings from the room's middle,
+# lens, sensor, JPEG) 10.0 and 0.18 at 0.6. The plain light walls (0.82) read 43.1, 1.24 of the
+# floor's: the exposure darkened the floor and everything on it, and Gemma lost the paper bowl past
+# 0.6 m. Not fitted: the spread (the robot's 16 L*, the sim's 6).
+WALL_SHADE = 0.6
 
 
 # LeKiwi's room's light: the owner's several ceiling lights as a grid of overhead lights, each
@@ -381,9 +388,11 @@ def _rgb(c) -> str:
 
 def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False,
            offscreen: tuple[int, int] = (WIDTH, HEIGHT)) -> str:
+
+    from gemma_bot.so101_sim import textures
     floor = ('<geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>' if not room else
              f'<geom name="floor" type="plane" size="{ROOM_HALF_M} {ROOM_HALF_M} 0.01" material="floor"/>\n' +
-             "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" rgba="0.82 0.82 0.80 1"/>'
+             "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" material="wall"/>'
                        for sx, sy, px, py in ((0.01, ROOM_HALF_M, ROOM_HALF_M, 0), (0.01, ROOM_HALF_M, -ROOM_HALF_M, 0),
                                               (ROOM_HALF_M, 0.01, 0, ROOM_HALF_M), (ROOM_HALF_M, 0.01, 0, -ROOM_HALF_M))) +
              # a wooden bookshelf and white drawers on the far wall, as the front camera sees in LeKiwi's room (not black:
@@ -404,6 +413,8 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
     <!-- LeKiwi's room: light, greyish wood, a little sheen (its front frames, Nov 17) -->
     <texture name="floor" type="2d" builtin="flat" rgb1="{_rgb(FLOOR_RGB[0])}" rgb2="{_rgb(FLOOR_RGB[1])}" mark="random" random="0.25" markrgb="{_rgb(FLOOR_RGB[2])}" width="512" height="512"/>
     <material name="floor" texture="floor" texrepeat="12 12" reflectance="0.02"/>
+    <texture name="wall" type="2d" file="{textures.wall_png(WALL_SHADE)}"/>
+    <material name="wall" texture="wall" texuniform="true" texrepeat="0.33 1"/>
 {object_assets(objects or [])}
 {extra_assets}
   </asset>

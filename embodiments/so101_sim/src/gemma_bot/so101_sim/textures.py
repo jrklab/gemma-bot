@@ -76,3 +76,32 @@ def ball_png() -> Path:
         grid.paste(Image.fromarray(np.clip(img, 0, 255).astype(np.uint8).reshape(n, n, 3)), (gx * n, gy * n))
     grid.save(out)
     return out
+
+
+WALL_PX = (1024, 256)  # convention: width, height of the wall texture (one wall's length, its height)
+WALL_BLOCKS = 220  # convention: furniture, shelves, books, cloth: enough to break up a 3 m wall
+WALL_SEED = 1118  # convention: the same clutter every time
+
+
+def wall_png(shade: float) -> Path:
+    """LeKiwi's room seen above the floor's horizon: clutter (shelves, books, a couch, a bag),
+    mostly dark, some light, as rectangles of greys and browns. `shade` scales them all (0-1;
+    model.WALL_SHADE, fitted to the robot's front frames). The same seeded pattern each time."""
+    import cv2
+
+    out = CACHE / f"wall_clutter_{shade:.3f}.png"
+    if out.exists():
+        return out
+    rng = np.random.default_rng(WALL_SEED)
+    w, h = WALL_PX
+    img = np.full((h, w, 3), 0.25, np.float32)
+    for _ in range(WALL_BLOCKS):
+        bw, bh = int(rng.uniform(8, 160)), int(rng.uniform(16, h))
+        x, y = int(rng.uniform(0, w - bw)), int(rng.uniform(0, h - bh))
+        v = rng.beta(1.2, 3.0)  # mostly dark, a few light (a window, white drawers)
+        tint = np.array([1.0, 1.0 - 0.15 * rng.random(), 1.0 - 0.3 * rng.random()], np.float32)  # greys to browns (BGR)
+        img[y:y + bh, x:x + bw] = v * tint
+    img = np.clip(img * shade, 0.0, 1.0)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    cv2.imwrite(str(out), (img * 255).astype(np.uint8))
+    return out
