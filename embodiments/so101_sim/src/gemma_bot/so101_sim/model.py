@@ -325,6 +325,10 @@ def _on_chassis(arm: str, base: dict) -> tuple[str, str]:
     return arm, "\n".join(assets)
 
 
+# The cameras' near clipping plane, m. MuJoCo's is a share of the model's extent (0.01): LeKiwi's
+# room made it 6.2 cm, nearer the wrist camera than the moving jaw, so the jaw was drawn cut open
+# (owner, Nov 18). znear is that share; the extent is ~6 m with the room (~0.5 m for the desk).
+NEAR_M = 0.005  # convention: closer than any of the gripper's own parts to its camera
 ROOM_HALF_M = 1.5  # convention: a 3 x 3 m room, LeKiwi's driving space
 ROOM_WALL_M = 1.0  # convention: tall enough to fill the front camera's horizon
 
@@ -385,6 +389,7 @@ def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool
     {f'<headlight diffuse="0 0 0" ambient="{ROOM_AMBIENT} {ROOM_AMBIENT} {ROOM_AMBIENT}" specular="0 0 0"/>' if room else
      '<headlight diffuse="0.3 0.3 0.3" ambient="0.3 0.3 0.3" specular="0 0 0"/>'}
     <global offwidth="{offscreen[0]}" offheight="{offscreen[1]}"/>
+    <map znear="{NEAR_M / 6.0:.6f}"/>
   </visual>
   <asset>
     <texture name="table" type="2d" builtin="flat" rgb1="0.42 0.27 0.18" rgb2="0.36 0.22 0.14" mark="random" random="0.3" markrgb="0.48 0.32 0.22" width="512" height="512"/>
