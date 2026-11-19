@@ -135,7 +135,12 @@ VERTEX_GRID_M = 0.0005  # convention: the slices' vertices thinned to this grid 
 # least time constant at the 2 ms step) and elliptic friction cones: it stalled at 9.0 deg on the
 # brick's 15.8 mm (the gripper curve's 9.5).
 GRIP_CONTACT = 'solref="0.004 1" solimp="0.95 0.99 0.001"'
-GRIP_OPTION = 'cone="elliptic" impratio="10"'
+# And no slip once held: a soft contact under a steady load creeps, as the joints' friction did. The
+# tennis ball crept down through the jaws while held still, 4 mm in 10 s on the bench and out of them
+# 3.6 s after a pick (run 20261118T174456-skills-pick, Nov 18; the owner watched it fall). MuJoCo's
+# no-slip pass after the solver: 1 iteration 0.6 mm in 10 s, 2: 0.2, 3: 0.0. It costs: a 2 ms step of
+# LeKiwi's room 104 us without it, 527 with 3 (3.8x real time), 872 with 10.
+GRIP_OPTION = 'cone="elliptic" impratio="10" noslip_iterations="3"'
 
 
 def _jaw_slices(xml: str) -> tuple[str, str]:
