@@ -183,6 +183,7 @@ SERVO_TOL_M = Param(0.002, "RULE", "servo position tolerance at the object: unde
 REACH_TOL_M = Param(0.015, "RULE", "line-up: close enough for the arm to take the rest, with room: vertical reach at the hover goes 3 cm past the reach point, half of it (at 3 cm the arm then needed 4.4 cm after a large roll and was refused, Oct 27; v1's ARM_REACH_M was 1.5 cm)")
 ANGLE_TOL_DEG = Param(12.0, "RULE", "roll tolerance: squeezing jaws square up a brick that far off (v1, Oct 23)")
 ROLL_FROM_REST_DEG = Param(_robot("arm.roll_from_rest_deg"), "ROBOT", "the wrist-roll joint stays within this of its rest angle (owner, Oct 27)")
+TRACK_BOX_MARGIN = Param(1.0, "RULE", "a fast-model wrist box is the tracked object only if where the arm's moves put the object's last sighting (Skills.wrist_at) falls inside it, grown by this many of its own sizes on each side; else the main model is asked. The PiPER sim's fast model boxed the parked tennis ball as the dark green brick after a 7.8 cm reach (the colour check passed: both greens far from the table), and the pick took the ball (run 20261119T124053-skills-pick): about five box heights from the brick's place")
 SERVO_MAX_LOOKS = Param(8, "RULE", "looks per servo before giving up")
 MEMORY_ARRIVED_LOOKS = Param(
     2,

@@ -98,10 +98,21 @@ class FrameRobot:
     def status(self):
         return {"odom": {"x": 0.0, "y": 0.0, "theta_deg": 0.0}}
 
+class StillArm:
+    """An arm held at the hover over the reach point, pointing down (find's wrist camera pose)."""
+
+    def tcp(self):
+        from gemma_bot.brain.common.arm import tool_orientation
+
+        t = np.eye(4)
+        t[:3, :3], t[:3, 3] = tool_orientation(0.25, 0.0, 90.0, 0.0), [0.25, 0.0, -0.01]
+        return t
+
+
 def finder(jpeg, main, fast):
     sk = Skills.__new__(Skills)
     sk.robot, sk.log, sk.main, sk.fast, sk.seen, sk.looks = FrameRobot(jpeg), None, main, fast, {}, {}
-    sk.memory = {}
+    sk.memory, sk.wrist_at, sk.arm, sk.geom = {}, {}, StillArm(), geom(-0.11)
     sk.heights, sk._height_fallbacks = {}, set()
     return sk
 

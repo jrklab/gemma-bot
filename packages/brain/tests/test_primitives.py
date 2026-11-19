@@ -17,6 +17,7 @@ web_server simulation), measured moves, the settle, grip and the base."""
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from helpers import (
@@ -62,6 +63,25 @@ def test_find_uses_the_fast_model_only_when_tracking_and_checks_its_colour(monke
     d = sk.find("red block")  # tracking: fast boxed the brick
     assert d is not None and d.by == "fast"
 
+def test_a_fast_box_away_from_where_the_arm_put_the_object_goes_to_the_main_model(monkeypatch):
+    """PiPER sim, Nov 19: after a reach the fast model boxed the parked ball, the same greens to
+    the colour check, as the brick (run 20261119T124053-skills-pick). The arm hasn't moved: the
+    object is where it was seen, not in the other corner."""
+    import gemma_bot.brain.primitives as primitives
+
+    monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
+    here, there = [0.40, 0.40, 0.50, 0.55], [0.05, 0.05, 0.15, 0.15]
+    img = cv2.imdecode(np.frombuffer(red_frame(here), np.uint8), cv2.IMREAD_COLOR)
+    cv2.rectangle(img, (32, 24), (96, 72), (30, 30, 220), -1)  # the same red at `there`
+    jpeg = cv2.imencode(".jpg", img)[1].tobytes()
+    main, fast = FakeModel([here, here]), FakeModel([there, here])
+    sk = finder(jpeg, main, fast)
+    assert sk.find("red block") is not None and "wrist:red block" in sk.wrist_at
+    d = sk.find("red block")  # the fast model's box in the other corner: the main model's
+    assert d.by == "main" and (main.calls, fast.calls) == (2, 1)
+    assert sk.find("red block").by == "fast"  # where it was: taken
+
+
 def test_a_front_box_ending_above_the_horizon_is_not_on_the_floor(monkeypatch):
     # Oct 28: carried at the hover, the jaw tips show at the front frame's top.
     import gemma_bot.brain.primitives as primitives
@@ -96,6 +116,7 @@ def test_a_measured_move_takes_up_the_arms_play():
 
     def skills(arm):
         sk = Skills.__new__(Skills)
+        sk.wrist_at = {}
         sk.log, sk.arm, sk.move, sk._settle = None, type("A", (), {"calib": Cal()})(), arm.move, lambda: None
         sk.tcp = lambda: np.array([*arm.pos, -0.08])
         return sk
@@ -130,6 +151,7 @@ def test_the_look_settle_ends_once_the_arm_is_still_and_waits_after_the_base():
         resolution = 4096
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.log, sk.arm = None, type("A", (), {"calib": Cal()})()
     path = iter([0.25, 0.254] + [0.258] * 50)  # still from the 3rd read
     reads = []
@@ -264,6 +286,7 @@ def test_held_needs_the_hold_watch_not_just_a_high_reading():
             return self.st
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.geom = geom(-0.11)
     # degrees open: on the brick's 15.8 mm side (9.9), open and not holding, empty (1.6: the jaws
     # meet), closed further after a drop
@@ -284,6 +307,7 @@ def test_an_object_taken_out_of_the_jaws_outside_auto_mode_is_not_held():
             return self.st
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.geom = geom(-0.11)
     sk.robot = R(6.0)
     assert not sk.held()
@@ -329,6 +353,7 @@ def test_base_moves_ask_for_the_pis_stopping_tolerance_more():
 
     speeds = []
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.robot, sk.log = R(), None
     sk.move("base", delta=(0.006, 0.008))  # 1 cm asked: the Pi would end it at once
     sk.move("base", roll=-5.0)
@@ -345,6 +370,7 @@ def test_a_base_turn_over_the_pis_limit_goes_in_two():
             return {"result": {"moved": [dx, dy, dtheta_deg]}}
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.robot, sk.log = R(), None
     assert sk.move("base", roll=-180.0).ok
     stop = prm.BASE_TURN_STOP_SHORT_DEG.value
@@ -362,6 +388,7 @@ def test_a_base_drive_over_the_pis_limit_goes_in_two():
             return {"result": {"moved": [dx, dy, dtheta_deg]}}
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.robot, sk.log = R(), None
     assert sk.move("base", delta=(1.6, 0.0)).ok
     stop = prm.BASE_STOP_SHORT_M.value
@@ -387,6 +414,7 @@ def test_the_base_limits_are_the_robots_own_when_it_describes_them():
             return {"result": {"moved": [dx, dy, dtheta_deg]}}
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.robot, sk.log = R(), None
     assert sk.move("base", delta=(0.8, 0.0)).ok
     assert sent == [(0.42, 0.0)] * 2
@@ -541,6 +569,7 @@ def test_a_servo_isnt_done_on_a_stand_in_only_on_a_sighting():
             return True
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.log = None
     sk.cmd_tcp = sk.tcp = lambda: np.zeros(3)
     looks = [Detection(box=[0.5, 0.6, 0.5, 0.6], by="memory"), Detection(box=[0.4, 0.5, 0.6, 0.7], by="main")]
@@ -622,6 +651,7 @@ def test_an_approach_at_a_remembered_place_that_never_sees_it_forgets_the_place(
             return True
 
     sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
     sk.log = None
     sk.cmd_tcp = sk.tcp = lambda: np.zeros(3)
     sk.memory = {"cup": np.zeros(2)}

@@ -72,7 +72,9 @@ def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[floa
 def plan_grasp(sk: Skills, obj: str) -> Result:
     """How to grasp the object, from what the cameras measured, the same for every object:
       roll     to its long side if its outline from above is elongated (ELONGATED_ASPECT), else
-               any (a ball)
+               any (a ball); where the wrist depth measured its shape (measure_by_depth), by
+               that: the outline behind the PiPER's fingers read a ball 1.49 long (sim run
+               20261119T133019-skills-pick); depth judged all 81 since right (45 bricks flat, 36 balls round)
       close    the jaw tips' height when closing: the lowest height where its side silhouette is
                widest (approach), at least GRASP_LIFT_M, and not so low that its top meets the
                gripper's palm (JAW_DEPTH_M); GRASP_LIFT_M without a profile
@@ -82,7 +84,7 @@ def plan_grasp(sk: Skills, obj: str) -> Result:
     h = sk.object_height(obj)
     det = sk.seen.get(f"wrist:{obj}")
     m = None if det is None else brick_angle(det.jpeg, det.box, look=sk.looks.get(f"wrist:{obj}"))
-    is_round = m is not None and m["aspect"] < ELONGATED_ASPECT
+    is_round = sk.rounded[obj] if obj in sk.rounded else (m is not None and m["aspect"] < ELONGATED_ASPECT)
     widest = sk.widest.get(obj)
     # A round object closes ROUND_CLOSE_BELOW_M under the middle of its widest part (the jaws
     # hold above their tips; much lower, they squeeze it out upwards), an elongated one at the
@@ -165,6 +167,7 @@ def measure_by_depth(sk: Skills, obj: str) -> Result:
     # 0.2 of its top lower, Nov 19), but half its 33 mm width is past its 12 mm top
     rounded = top - edge_h > prm.DEPTH_ROUND_SHARE.value * top and top - width / 2 > prm.DEPTH_OVER_FLOOR_M.value
     sk.heights[obj] = top
+    sk.rounded[obj] = bool(rounded)
     sk.ev("object_height", obj=obj, by="depth", height_m=round(top, 4), edge_m=round(edge_h, 4),
           width_m=round(width, 4), rounded=bool(rounded), points=int(on.sum()))
     if rounded:

@@ -37,7 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
-from gemma_bot.brain.cameras import to_image
+from gemma_bot.brain.cameras import on_plane, to_image
 from gemma_bot.brain.common.arm import (
     ARM,
     FLOOR_CLEARANCE_M,
@@ -92,6 +92,10 @@ class Skills:
         self.roll = 0.0
         self.hover_pitch = GRASP_PITCH  # the gripper's tilt at the last hover_at (actions.hover_at)
         self.seen: dict[str, Detection] = {}  # the last detection of each object, per camera
+        # Each object's last wrist sighting as a point in the arm's frame (its box centre on the
+        # plane at half its height): where the arm's moves since should show it (find). Dropped
+        # when the base moves or the gripper closes (a held object moves with the camera).
+        self.wrist_at: dict[str, np.ndarray] = {}
         # Where each object was last seen on the floor, in the room (geometry.to_room: the base's
         # wheel odometry), so a later step turns straight towards it (actions.look_around).
         self.memory: dict[str, np.ndarray] = {}
@@ -111,6 +115,7 @@ class Skills:
         # Each object's side profile, measured at the end of its approach (front camera): the
         # heights where it is widest (actions.approach); and the grasp plan (actions.plan_grasp).
         self.widest: dict[str, tuple[float, float]] = {}
+        self.rounded: dict[str, bool] = {}  # an object's shape from the wrist depth (actions.measure_by_depth)
         self.grasp_plan: dict | None = None
         self._height_fallbacks: set[str] = set()  # objects whose height wasn't measured (logged once)
         # Each object's colour per camera, sampled from the main model's boxes (vision.Look):
@@ -392,6 +397,7 @@ class Skills:
             return Result(False, "base: give a drive (dx, dy) or a turn, one at a time")
         if not body.has_base(self.robot):
             return Result(False, f"this robot has no base to {'turn' if turn is not None else 'drive'}")
+        self.wrist_at.clear()  # the arm's frame moves with the base
         # The Pi ends a base move once within its tolerance of the goal, so a move asks for that
         # much more, in the same direction, to end where it was meant to.
         lim = body.base_limits(self.robot)
@@ -597,12 +603,16 @@ class Skills:
         key = f"{cam}:{obj}"
         tracked = self.seen.get(key)
         close = cam == "front" and tracked is not None and self._front_distance(tracked) <= prm.CLOSE_CHOICE_M.value
+        cam_pose = self.arm.tcp() @ self.geom.cams.T_tcp_cam if cam == "wrist" else None
         a, by = None, ""
         if tracked is not None and self.fast is not None and fast_ok and not close:
             a = self.fast.box(jpeg, prompt)
             by = "fast"
             if a.value is None or not look_matches(jpeg, a.value, self.looks.get(key))[0]:
                 self.ev("fast_miss", obj=obj, cam=cam, box=a.value)
+                a = None
+            elif cam_pose is not None and not self._where_tracked(key, a.value, cam_pose):
+                self.ev("fast_miss", obj=obj, cam=cam, box=a.value, why="not where the arm's moves put it")
                 a = None
         if a is None:
             if self.main is None:
@@ -629,6 +639,10 @@ class Skills:
             if stand_in is not None:
                 return stand_in if stand_in.box else None
         det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by)
+        if cam_pose is not None:
+            p = on_plane(self.geom.cams.wrist, cam_pose, det.center, self.geom.floor_seen_z + self.object_height(obj) / 2)
+            if p is not None:
+                self.wrist_at[key] = p
         if angle:
             det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look)
         self.seen[f"{cam}:{obj}"] = det
@@ -639,6 +653,19 @@ class Skills:
                 self.remember(obj, p, front_object_width(self.geom, box), self.geom.front_range_error(uv))
         self.ev("find", obj=obj, cam=cam, found=True, box=det.box, by=by, angle=det.angle_deg)
         return det
+
+    def _where_tracked(self, key: str, box, cam_pose: np.ndarray) -> bool:
+        """Does `box` hold where the object's last wrist sighting is now in view (TRACK_BOX_MARGIN)?
+        With no sighting to go by, it may."""
+        p = self.wrist_at.get(key)
+        if p is None:
+            return True
+        uv = to_image(self.geom.cams.wrist, cam_pose, p)
+        if uv is None:
+            return False
+        m = prm.TRACK_BOX_MARGIN.value
+        w, h = box[2] - box[0], box[3] - box[1]
+        return box[0] - m * w <= uv[0] <= box[2] + m * w and box[1] - m * h <= uv[1] <= box[3] + m * h
 
     def _front_distance(self, det: Detection) -> float:
         """How far the object of a front-camera box is from the camera along the floor (m);
@@ -713,6 +740,7 @@ class Skills:
             return Result(True, data={**res, "mm": round(mm, 1)})
         if how != "close":
             return Result(False, f"grip: 'open' or 'close', not {how!r}")
+        self.wrist_at.clear()  # what it holds moves with the camera
         res = self.robot.gripper(0, speed=prm.CLOSE_SPEED.value, squeeze=prm.GRIP_SQUEEZE_DEG.value).get("result", {})
         mm = None if res.get("pos") is None else round(self.geom.gripper_mm(res["pos"]), 1)
         held = self.held()

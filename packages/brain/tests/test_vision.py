@@ -143,3 +143,19 @@ def test_side_profile_follows_a_silhouette_row_by_row():
     widths = [(u1 - u0) * 320 for _, u0, u1 in rows]
     mid = widths[len(widths) // 2]
     assert 75 <= mid <= 84 and widths[2] < mid / 2 and widths[-3] < mid / 2
+
+
+def test_a_dark_grey_finger_beside_a_coloured_ball_is_not_the_ball():
+    """The PiPER's dark fingers beside the tennis ball on the brown table (sim, Nov 19): grey is
+    nearer the ball's yellow-green than the table's chroma, and its box took a finger in. The
+    snapped box is the ball's."""
+    img = np.zeros((480, 848, 3), np.uint8)
+    img[:] = (47, 70, 108)  # the sim's brown table (BGR, sampled from that run's frame 001)
+    cv2.circle(img, (424, 380), 60, (88, 126, 106), -1)  # its shaded yellow-green ball
+    cv2.rectangle(img, (470, 330), (530, 479), (14, 14, 14), -1)  # a dark grey finger over its edge
+    jpeg = cv2.imencode(".jpg", img)[1].tobytes()
+    # The ball's colour as that run sampled it (its first box took a finger in too: nearer grey)
+    look = vision.Look(ab=np.array([115.0, 144.0]), floor_ab=np.array([143.0, 149.0]), spread=10.5, floor_spread=4.1)
+    box, how = vision.snap_box(jpeg, [364 / 848, 320 / 480, 530 / 848, 479 / 480], look=look)
+    assert how == "snapped"
+    assert box[2] < 475 / 848  # stops where the ball shows, not at the finger's far edge (530)

@@ -56,7 +56,7 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
     if look is not None and look.distinct():
         lab = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).astype(np.float32), (5, 5), 0)
         ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
-        mask = _nearer_look(lab, look, np.median(ring[:, 1:], axis=0)).astype(np.uint8) * 255
+        mask = _nearer_look(lab, look, np.median(ring, axis=0)).astype(np.uint8) * 255
     if mask is None:
         lab = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).astype(float), (5, 5), 0)
         ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
@@ -286,7 +286,7 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     if look is not None and look.distinct():
         ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
         floor_ab = np.median(ring[:, 1:], axis=0)
-        mask = (_nearer_look(lab, look, floor_ab) & ~jaw).astype(np.uint8) * 255
+        mask = (_nearer_look(lab, look, np.median(ring, axis=0)) & ~jaw).astype(np.uint8) * 255
     else:
         floor_ab = None
         mask = ((chroma > min_chroma) & ~jaw & (lab[..., 0] > 40)).astype(np.uint8) * 255
@@ -410,11 +410,24 @@ def look_matches(jpeg: bytes, box, look: Look | None) -> tuple[bool, str]:
     return to_obj < min(to_floor, own), f"colour {to_obj:.0f} from the object's ({own:.0f} from the floor), {to_floor:.0f} from the floor's"
 
 
-def _nearer_look(lab: np.ndarray, look: Look, floor_ab: np.ndarray) -> np.ndarray:
-    """Pixels whose chroma is nearer the object's than the floor's: the object, its shadow (a
-    darker floor, the floor's chroma) not."""
+NEUTRAL_AB = np.array([128.0, 128.0])  # convention: L*a*b* a, b of a colourless pixel (OpenCV's scale)
+
+
+def _nearer_look(lab: np.ndarray, look: Look, floor: np.ndarray) -> np.ndarray:
+    """Pixels whose chroma is nearer the object's than the floor's (floor: its L*a*b*): the
+    object, its shadow (a darker floor, the floor's chroma) not. For an object of a colour (one
+    its pixels' scatter keeps clear of grey), not the dark colourless ones either: darker than
+    the floor and nearer grey than the object's colour. The PiPER's dark grey fingers passed as
+    a light green ball (grey lies nearer its yellow-green than the brown table's chroma): its box
+    took a finger in, its centre swung 0.48 <-> 0.63 while the ball sat at 0.52 (sim run
+    20261119T131012-skills-pick); over 1056 wrist boxes of LeKiwi and the desk arm (Nov 15-16)
+    it changes none. Grey alone, without dark, cut the glare-lit light green block in half."""
     ab = lab[..., 1:]
-    return np.linalg.norm(ab - look.ab, axis=-1) < np.linalg.norm(ab - floor_ab, axis=-1)
+    to_look = np.linalg.norm(ab - look.ab, axis=-1)
+    mask = to_look < np.linalg.norm(ab - floor[1:], axis=-1)
+    if np.linalg.norm(look.ab - NEUTRAL_AB) > look.spread:
+        mask &= ~((lab[..., 0] < floor[0]) & (to_look >= np.linalg.norm(ab - NEUTRAL_AB, axis=-1)))
+    return mask
 
 
 def side_profile(jpeg: bytes, box, look: Look | None = None) -> list[tuple[float, float, float]]:
@@ -437,7 +450,7 @@ def side_profile(jpeg: bytes, box, look: Look | None = None) -> list[tuple[float
     lab = cv2.GaussianBlur(cv2.cvtColor(crop, cv2.COLOR_BGR2LAB).astype(np.float32), (5, 5), 0)
     ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
     if look is not None and look.distinct():
-        mask = _nearer_look(lab, look, np.median(ring[:, 1:], axis=0)).astype(np.uint8) * 255
+        mask = _nearer_look(lab, look, np.median(ring, axis=0)).astype(np.uint8) * 255
     else:
         score = np.linalg.norm(lab - np.median(ring, axis=0), axis=2)
         score = cv2.normalize(score, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)

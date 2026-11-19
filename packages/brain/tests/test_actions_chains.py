@@ -361,7 +361,7 @@ def test_pick_chain_runs_its_steps_in_order_and_stops_at_the_first_failure(monke
     sk = Skills.__new__(Skills)
     sk.log, sk.heights, sk._height_fallbacks = None, {}, set()
     sk.seen, sk.looks, sk.grasp_width = {}, {}, None
-    sk.widest, sk.grasp_plan = {}, None
+    sk.widest, sk.grasp_plan, sk.rounded = {}, None, {}
     sk.frame = lambda *a, **k: None
     sk.grasp_open_mm = None
     sk.height = lambda: 0.004
@@ -485,7 +485,7 @@ def _height_sk(heights):
     sk.log, sk.heights, sk._height_fallbacks = None, dict(heights), set()
     sk.widths, sk.held_below, sk.geom = {}, None, None
     sk.seen, sk.looks, sk.grasp_width = {}, {}, None
-    sk.widest, sk.grasp_plan = {}, None
+    sk.widest, sk.grasp_plan, sk.rounded = {}, None, {}
     sk.frame = lambda *a, **k: None
     sk.grasp_open_mm = None
     sk.height = lambda: 0.004
@@ -732,6 +732,19 @@ def test_the_grasp_plan_follows_the_measured_shape(monkeypatch):
     monkeypatch.setattr(actions, "brick_angle", lambda jpeg, box, look=None: None)
     p = actions.plan_grasp(sk, "thing").data
     assert p["close_m"] == prm.GRASP_LIFT_M.value and not p["round"]
+
+
+def test_the_wrist_depths_shape_outranks_the_outline(monkeypatch):
+    """PiPER sim, Nov 19: the ball's outline behind the fingers read 1.49 long, the depth round
+    (run 20261119T133019-skills-pick); align then tried to turn a ball."""
+    monkeypatch.setattr(actions, "brick_angle", lambda jpeg, box, look=None: {"aspect": 1.49})
+    sk = _plan_sk(1.49, (0.032, 0.032), 0.064)
+    assert not actions.plan_grasp(sk, "thing").data["round"]  # by the outline alone
+    sk.rounded = {"thing": True}
+    assert actions.plan_grasp(sk, "thing").data["round"]
+    monkeypatch.setattr(actions, "brick_angle", lambda jpeg, box, look=None: {"aspect": 1.05})
+    sk.rounded = {"thing": False}  # a flat one whose outline looks square
+    assert not actions.plan_grasp(sk, "thing").data["round"]
 
 
 def test_a_high_close_lands_there_and_refuses_any_contact_on_the_way(monkeypatch):
