@@ -697,13 +697,27 @@ function camCtlSend(block, values) {
   return camCtlRequest(block, `/v1/camera/${block.dataset.cam}/controls`, values);
 }
 
-function setupCameraControls() {
+async function setupCameraControls() {
+  // Which cameras have image settings: the description says (the simulated ones and a camera
+  // without a backend have none; asking anyway showed a "no camera here" error, Nov 18).
+  let withControls = null;
+  try {
+    const d = await (await fetch("/v1/describe")).json();
+    withControls = new Set((d.cameras || []).filter((c) => c.controls).map((c) => c.role));
+  } catch (e) {
+    withControls = null; // unknown: ask, as before
+  }
   document.querySelectorAll(".cam-ctl").forEach((block) => {
     const cam = block.dataset.cam;
     const preview = block.querySelector(".cam-ctl-preview");
+    const hasControls = withControls === null || withControls.has(cam);
+    if (!hasControls) {
+      block.querySelector(".cam-ctl-state").textContent = "no settings here";
+      block.querySelector(".cam-ctl-reset").hidden = true;
+    }
     block.addEventListener("toggle", () => {
       setSrc(preview, block.open ? `/video/${cam}` : "");
-      if (block.open) camCtlRequest(block, `/v1/camera/${cam}/controls`);
+      if (block.open && hasControls) camCtlRequest(block, `/v1/camera/${cam}/controls`);
     });
     block.querySelector(".cam-ctl-reset").addEventListener("click", () =>
       camCtlRequest(block, `/v1/camera/${cam}/controls/reset`, {}));

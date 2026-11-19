@@ -345,7 +345,7 @@ def auto_write_calibration(body: dict = Body(...)):
 
 def _camera_controls_call(cam_name: str, fn):
     if camera_controls is None or cam_name not in camera_controls.devices:
-        return JSONResponse({"ok": False, "reason": f"no {cam_name} camera here"}, status_code=404)
+        return JSONResponse({"ok": False, "reason": f"the {cam_name} camera has no image settings here"}, status_code=404)
     try:
         return {"ok": True, "controls": fn()}
     except ValueError as e:
