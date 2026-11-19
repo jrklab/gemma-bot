@@ -56,6 +56,7 @@ SHARE = 1 / 3  # convention: the light's and the ambient share within +/- this o
 DIFFUSE, AMBIENT = 0.45, 0.6  # so101_sim/model.py ROOM_DIFFUSE, ROOM_AMBIENT
 MEAN_L = {"front": (31.0, 42.0), "wrist": (31.0, 42.0)}  # the robot's frames' mean L* range (Nov 14-17)
 TRIAL_TIMEOUT_S = 600
+DROP_SIDE_M = 0.35  # convention: --drop-after puts the object this far to the robot's left
 LIFTED_M = 0.02  # convention: the object this far over where it lay is off the floor (in the jaws)
 
 
@@ -117,8 +118,9 @@ class Watch:
     where, it came down again (a drop in the carry; the brain's place check can't tell it from a
     place in: run 20261118T145344-plan)."""
 
-    def __init__(self, obj: str):
+    def __init__(self, obj: str, drop_after_s: float | None = None):
         self.obj, self.lifted_t, self.down = obj, None, []
+        self.drop_after_s, self.dropped = drop_after_s, None  # --drop-after: the object taken from the jaws
         self._t0, self._stop = time.monotonic(), threading.Event()
         self._thread = threading.Thread(target=self._run, daemon=True)
 
@@ -134,6 +136,15 @@ class Watch:
             up = xyz[2] > z0 + LIFTED_M
             if up and self.lifted_t is None:
                 self.lifted_t = round(time.monotonic() - self._t0, 1)
+            elif (up and self.drop_after_s is not None and self.dropped is None
+                  and time.monotonic() - self._t0 - self.lifted_t >= self.drop_after_s):
+                # As if it fell: on the floor beside the robot, never ahead, where the target may be
+                # (Nov 18: dropped "ahead" while the robot faced the box, it landed in the box).
+                r = truth.get("robot") or {"xy": [0.0, 0.0], "heading_deg": 0.0}
+                th = math.radians(r["heading_deg"] + 90.0)
+                x, y = r["xy"][0] + DROP_SIDE_M * math.cos(th), r["xy"][1] + DROP_SIDE_M * math.sin(th)
+                call("/v1/sim/place", {"name": self.obj, "x": x, "y": y})
+                self.dropped = {"t": round(time.monotonic() - self._t0, 1), "xy": [round(x, 3), round(y, 3)]}
             elif not up and self.lifted_t is not None and (not self.down or self.down[-1]["up_since"] != self.lifted_t):
                 self.down.append({"t": round(time.monotonic() - self._t0, 1), "up_since": self.lifted_t,
                                   "xyz": xyz, "robot": truth.get("robot")})
@@ -172,7 +183,7 @@ def wait_idle(timeout_s: float = 30.0) -> None:
         time.sleep(0.5)
 
 
-def trial(k: int, scene: dict, env: dict, room: list[dict]) -> dict:
+def trial(k: int, scene: dict, env: dict, room: list[dict], drop_after_s: float | None = None) -> dict:
     goal, obj, target = TASKS[scene["task"]]
     wait_idle()
     call("/v1/sim/place", {"name": "robot", "x": 0.0, "y": 0.0, "yaw_deg": 0.0})
@@ -184,7 +195,7 @@ def trial(k: int, scene: dict, env: dict, room: list[dict]) -> dict:
     call("/v1/sim/light", scene["light"])
     # Its own process group, all of it stopped on a timeout: killing only uv left the brain running into the
     # next trial, which then lost auto mode to it ("operator took over", Nov 18 trial 9).
-    watch = Watch(obj).__enter__()
+    watch = Watch(obj, drop_after_s).__enter__()
     p = subprocess.Popen([str(REPO / ".venv" / "bin" / "plan-brain"), goal, "--robot", URL], cwd=REPO, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
@@ -199,6 +210,7 @@ def trial(k: int, scene: dict, env: dict, room: list[dict]) -> dict:
     done, off = inside(scene["task"], truth["objects"])
     row = {"trial": k, **scene, "brain_says": "SUCCESS" in out, "placed": done, "off_centre_mm": round(1000 * off),
            "run": log_dir.name if log_dir else None, "timed_out": timed_out, "came_down": watch.down,
+           "dropped_by_harness": watch.dropped,
            "end": {"robot": truth.get("robot"), **{n: truth["objects"][n]["xyz"] for n in (obj, target)}}}
     if log_dir and (log_dir / "log.jsonl").exists():
         row.update(details(log_dir))
@@ -230,6 +242,8 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1118)
     ap.add_argument("--far", type=float, default=0.5, help="the share of trials started far")
     ap.add_argument("--task", choices=sorted(TASKS), default=None, help="only this task (default: both, in turn)")
+    ap.add_argument("--drop-after", type=float, default=None,
+                    help="take the object from the jaws this many seconds after it's lifted (a drop in the carry)")
     args = ap.parse_args()
     out = REPO / "runs" / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-lekiwi-trials")
     out.mkdir(parents=True)
@@ -242,7 +256,7 @@ def main() -> None:
     rows = []
     for k, scene in enumerate(scenes, 1):
         try:
-            row = trial(k, scene, env, room)
+            row = trial(k, scene, env, room, args.drop_after)
         except (OSError, subprocess.TimeoutExpired) as e:
             row = {"trial": k, **scene, "brain_says": False, "placed": False, "off_centre_mm": None, "run": None,
                    "failures": [f"trial: {e}"]}
