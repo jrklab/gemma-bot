@@ -498,16 +498,28 @@ Phase 5, first batches (Nov 18, afternoon; `tools/sim_lekiwi_trials.py`, judged 
   then `plan-brain` with the owner's command. It watches the moved object (when it left the floor,
   where it came down) and keeps the end positions.
 - **Results:** mixed, half far (`20261118T133232`): 0 of 10. Near only (`20261118T144204`): 2 of
-  10, both brick into bowl. Ball only, near (`20261118T151956`): 2 of 5.
+  10, both brick into bowl. Ball only, near (`20261118T151956`): 2 of 5. The same five ball trials
+  after the fixes below (`20261118T175209`, Nov 18 evening): **4 of 5**, the brain's verdict right
+  in all 5, no ball lost from the jaws; the one miss the stuck approach (below).
 - **The sim's faults found:**
   - The bowl's fitted colour, applied at last, made its outside the floor's brightness (L* 39 vs
     40): Gemma lost it past 0.6 m (0 of 4; 7 of 8 before). Its outside now has its own colour,
     fitted to the front camera (0.66 of the floor's L*, the robot's 0.64); still against the sim's
     bright white walls, where the robot's room is dim and cluttered (step 4).
-  - The ball slips out of the jaws during the base's quick turns (2-3 of 5 ball trials, 12-17 s
-    after the pick). The sim's jaws stop at 46.6-48.7 deg on the rigid ball; the robot's close on
-    it reads 44.0 deg, its felt squeezed. The robot's ball carries held (2 in plan runs, 5 of 5
-    trials).
+  - **The ball crept out of the jaws** (2-3 of 5 ball trials, 12-17 s after the pick; the
+    robot's ball carries held: 2 in plan runs, 5 of 5 trials). Not the turns: a ball height watch
+    on a pick (run `20261118T174456-skills-pick`; the owner watched it) showed it sliding down
+    through the jaws while held still, out 3.6 s after the pick. MuJoCo's soft contact creeps under
+    a steady load, as the joints' friction did. A softer ball (felt) only made it slip more. Fixed
+    by MuJoCo's no-slip pass (`model.GRIP_OPTION` `noslip_iterations` 3; bench: 4.2 mm in 10 s
+    without, 0.0 with; a step 104 -> 527 us, 3.8x real time). The pick then: held 40 s after, the
+    jaws at 44.6 units and load 479 (the robot's 44.3, 500).
+  - **The moving jaw drawn cut open:** MuJoCo's near clipping plane is 0.01 of the model's extent,
+    6.2 cm in LeKiwi's room, nearer the wrist camera than the moving jaw (the owner saw it).
+    `model.NEAR_M` 5 mm. Every LeKiwi wrist frame before (replays, trials, picks) had the cut jaw.
+  - **The camera's own body in the front view:** with the near plane at 5 mm, the CAD's
+    `Camera-Model-v3` (the front camera itself; the simulated camera inside it) filled the top
+    right (the owner saw it). Left out of the chassis; no chassis part in the front view now.
   - Harness: objects 1.17 m out pressed the arm into the 3 x 3 m room's wall (now 1.0 m at most); a
     timed-out brain left running (now its process group is stopped, and each trial waits for the
     executor to be idle).
@@ -520,6 +532,13 @@ Phase 5, first batches (Nov 18, afternoon; `tools/sim_lekiwi_trials.py`, judged 
   - The pick refused when the brick's roll lands past the wrist's limit (161.3 deg; limit 162.8):
     the brick is symmetric, so the roll the other way would do (run `20261118T151004-plan`).
   - The ball's aim met the ball at 5-6 cm (open item 4 again, run `20261118T151957-plan`).
+  - The executor saw every drop ("gripper hold: dropped", its hold watch) and the brain didn't
+    ask: the place's grip check could read it.
+  - A dark background behind the ball spoils its side profile: in front of the black shoe box its
+    widest band read up to 61 mm (on the floor and wall, 45-46; the robot's 42), and the aim,
+    projected at that height, put the fixed jaw onto the ball (runs `20261118T172454-skills-pick`,
+    `T172915`; the sim's modelled grasp target is right: the fixed jaw's inner face at the TCP,
+    +0.0 mm).
 
 Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
 holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
