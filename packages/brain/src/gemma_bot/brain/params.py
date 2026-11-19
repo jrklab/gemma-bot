@@ -174,6 +174,15 @@ REACH_TOL_M = Param(0.015, "RULE", "line-up: close enough for the arm to take th
 ANGLE_TOL_DEG = Param(12.0, "RULE", "roll tolerance: squeezing jaws square up a brick that far off (v1, Oct 23)")
 ROLL_FROM_REST_DEG = Param(_robot("arm.roll_from_rest_deg"), "ROBOT", "the wrist-roll joint stays within this of its rest angle (owner, Oct 27)")
 SERVO_MAX_LOOKS = Param(8, "RULE", "looks per servo before giving up")
+MEMORY_ARRIVED_LOOKS = Param(
+    2,
+    "RULE",
+    "an approach at the object's remembered place by the odometry, these looks in a row not seeing it: the memory is "
+    "dropped and the approach fails, for a fresh look round. Of 11 approaches LeKiwi started from memory (Nov 5-17), "
+    "the object was seen again in 1, on the first look; 10 never in that approach, each spending its 8 looks on one "
+    "view, three approaches running (run 20261115T124250-plan: the paper cup in view 25 cm ahead, the remembered "
+    "place at the reach point, 24 misses by name; the place failed). The sim: 1 of 72, on the third look",
+)
 MIN_BASE_TURN_DEG = Param(_robot("base.min_turn_deg"), "ROBOT", "smallest base turn that moves: the Pi finishes turns under 2 deg without moving")
 LOW_MOVE_GUARD_M = Param(0.002, "RULE", "below a low move's lowest point the Pi's z_min sits this much lower: room for servo jitter, not for the jaws")
 CLOSE_SPEED = Param(_robot("gripper.close_speed_dps"), "ROBOT", "gripper closing speed (deg/s; 30 units/s until Oct 29): slow enough for the Pi's stall detection to stop on the brick")

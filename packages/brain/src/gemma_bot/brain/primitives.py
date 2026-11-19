@@ -192,6 +192,12 @@ class Skills:
     def untrack(self, obj: str) -> None:
         self.__dict__.get("_tracks", {}).pop(obj, None)
 
+    def forget(self, obj: str) -> None:
+        """`obj`'s remembered place and track dropped: it wasn't there (servo, MEMORY_ARRIVED_LOOKS)."""
+        self.memory.pop(obj, None)
+        self.__dict__.get("memory_width", {}).pop(obj, None)
+        self.untrack(obj)
+
     def _tracked(self, obj: str, p, jpeg: bytes, uv=None) -> Detection | None:
         """None if `obj`'s front sighting at floor point p is where it's tracked (and the track
         follows it); else, a jump to another thing: a sighting at the tracked place, from the
@@ -607,6 +613,7 @@ class Skills:
         part = part or goal.part
         angle = goal.__class__.__name__ == "AngleGoal"
         err = None
+        at_memory = 0  # looks in a row there by the odometry only (a stand-in from memory), not seen
         for k in range(int(prm.SERVO_MAX_LOOKS.value)):
             det = first if (k == 0 and first is not None) else self.find(obj, goal.cam, angle=angle, fast_ok=fast_ok)
             if det is None:
@@ -623,8 +630,16 @@ class Skills:
             # reversal after it barely moved (Oct 28), hysteresis the encoders may or may not see.
             self.ev("servo", obj=obj, goal=goal.__class__.__name__, k=k, err=[round(float(e), 4) for e in err], done=done,
                     tcp_cmd=[round(float(v), 4) for v in self.cmd_tcp()], tcp_meas=[round(float(v), 4) for v in self.tcp()])
-            if done and det.by == "memory":
-                continue  # there by the odometry: done only once a look sees it (the approach measures it)
+            if done and det.by == "memory":  # there by the odometry: done only once a look sees it
+                at_memory += 1
+                if at_memory >= prm.MEMORY_ARRIVED_LOOKS.value:
+                    # Looking again from the same place rarely helps (MEMORY_ARRIVED_LOOKS): forget the
+                    # place, so the next try looks round from a fresh view instead of starting from it.
+                    self.forget(obj)
+                    self.ev("not_where_remembered", obj=obj, looks=at_memory)
+                    return Result(False, f"no {obj} where it was remembered ({at_memory} looks there)", {"looks": k + 1})
+                continue
+            at_memory = 0
             if done:
                 return Result(True, data={"looks": k + 1, "err": err.tolist()})
             step = goal.step(err, self)

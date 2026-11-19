@@ -601,3 +601,32 @@ def test_a_contact_stop_descent_still_stops_on_the_floor(lag, speed):
     assert sk.move("arm", height=0.10).ok
     r = sk.move("arm", height=0.004, until_contact=True, speed=speed)
     assert r.data["contact"] and abs(sim._tcp_z(sim.pos) + 0.10) < 0.002
+
+
+def test_an_approach_at_a_remembered_place_that_never_sees_it_forgets_the_place():
+    # Nov 15 (run 20261115T124250-plan): the approach was there by the odometry and spent 8 looks
+    # on one view, three times running, the cup in view elsewhere; now 2 looks, then a fresh look round.
+    from gemma_bot.brain.goals import Detection
+    from gemma_bot.brain.params import MEMORY_ARRIVED_LOOKS
+    from gemma_bot.brain.primitives import Skills
+
+    class Goal:
+        cam, part = "front", "base"
+
+        def error(self, det, sk):
+            return np.zeros(2)
+
+        def done(self, err, sk):
+            return True
+
+    sk = Skills.__new__(Skills)
+    sk.log = None
+    sk.cmd_tcp = sk.tcp = lambda: np.zeros(3)
+    sk.memory = {"cup": np.zeros(2)}
+    sk.memory_width = {"cup": 0.1}
+    sk._tracks = {"cup": (np.zeros(2), 0.1, 0.0)}
+    looks = []
+    sk.find = lambda obj, cam, **k: looks.append(1) or Detection(box=[0.5, 0.6, 0.5, 0.6], by="memory")
+    r = sk.servo("cup", Goal())
+    assert not r.ok and "where it was remembered" in r.reason and len(looks) == MEMORY_ARRIVED_LOOKS.value
+    assert "cup" not in sk.memory and "cup" not in sk.memory_width and "cup" not in sk._tracks
