@@ -120,15 +120,18 @@ class Skills:
         o = self.robot.status().get("odom")
         return None if o is None else np.array([o["x"], o["y"], math.radians(o["theta_deg"])])
 
-    def remember(self, obj: str, p, width: float = 0.0) -> None:
+    def remember(self, obj: str, p, width: float = 0.0, range_error: float | None = None) -> None:
         """Note where `obj` is: arm-frame floor point p, kept in the room, and its width across
-        the front camera's view when measured (for tracking it from memory: start_from_memory)."""
+        the front camera's view and the sighting's distance error along its line of sight
+        (geometry.front_range_error) when measured (for tracking it from memory: start_from_memory)."""
         o = self.odom()
         if o is None:
             return
         self.memory[obj] = to_room(self.geom.cams, p, o)
         if width > 0.0:
             self.__dict__.setdefault("memory_width", {})[obj] = width
+        if range_error is not None:
+            self.__dict__.setdefault("memory_range_error", {})[obj] = range_error
         pending = getattr(self, "pending", [])
         if obj in pending:
             pending.remove(obj)
@@ -176,12 +179,16 @@ class Skills:
         it tracked from there, if it's remembered with its width and the place is in the frame;
         else None. For a look that misses an object just turned to by memory (Nov 11, run
         20261111T192651: the bowl 30 cm ahead, sharp, missed by name; a full look round found it
-        where it was remembered, ~25 s)."""
+        where it was remembered, ~25 s). The track allows the remembered sighting's distance error
+        along the line of sight, as track() allows a fresh one's: with none, a ball remembered from
+        far was seen 11-12 cm further along it and thrown out as a jump for 8 looks (run
+        20261117T194802-plan; open item 1)."""
         w = self.memory.get(obj)
         width = self.__dict__.get("memory_width", {}).get(obj)
         if w is None or not width:
             return None
-        self.__dict__.setdefault("_tracks", {})[obj] = (np.asarray(w, float), width, 0.0)
+        range_error = self.__dict__.get("memory_range_error", {}).get(obj, 0.0)
+        self.__dict__.setdefault("_tracks", {})[obj] = (np.asarray(w, float), width, range_error)
         det = self._stand_in(obj, b"")
         if det is None:
             self.untrack(obj)
@@ -196,6 +203,7 @@ class Skills:
         """`obj`'s remembered place and track dropped: it wasn't there (servo, MEMORY_ARRIVED_LOOKS)."""
         self.memory.pop(obj, None)
         self.__dict__.get("memory_width", {}).pop(obj, None)
+        self.__dict__.get("memory_range_error", {}).pop(obj, None)
         self.untrack(obj)
 
     def _tracked(self, obj: str, p, jpeg: bytes, uv=None) -> Detection | None:
@@ -587,9 +595,10 @@ class Skills:
             det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look)
         self.seen[f"{cam}:{obj}"] = det
         if cam == "front":
-            p = self.geom.front_point(((box[0] + box[2]) / 2, box[3]))  # its near edge on the floor
+            uv = ((box[0] + box[2]) / 2, box[3])
+            p = self.geom.front_point(uv)  # its near edge on the floor
             if p is not None:
-                self.remember(obj, p, front_object_width(self.geom, box))
+                self.remember(obj, p, front_object_width(self.geom, box), self.geom.front_range_error(uv))
         self.ev("find", obj=obj, cam=cam, found=True, box=det.box, by=by, angle=det.angle_deg)
         return det
 

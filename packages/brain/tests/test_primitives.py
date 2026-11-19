@@ -572,6 +572,8 @@ def test_an_approach_starts_from_memory_when_the_remembered_object_is_missed(mon
     assert sk.find("bowl", "front") is None  # missed, nothing tracked: a miss
     det = sk.start_from_memory("bowl")
     assert det.by == "memory" and det.box[3] == pytest.approx(0.70, abs=0.01)
+    # The track allows the remembered sighting's distance error, as a fresh one's (open item 1).
+    assert sk._tracks["bowl"][2] == pytest.approx(sk.geom.front_range_error((0.475, 0.70))) and sk._tracks["bowl"][2] > 0
     assert sk.find("bowl", "front").by == "memory"  # tracked from memory: misses steer on it
     sk.untrack("bowl")
     sk.memory_width.clear()
