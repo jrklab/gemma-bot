@@ -39,6 +39,7 @@ import numpy as np
 from gemma_bot.brain import body, params as prm
 from gemma_bot.brain.cameras import to_image
 from gemma_bot.brain.common.arm import (
+    ARM,
     FLOOR_CLEARANCE_M,
     JAW_TIP_OFFSET_M,
     JOINT_LIMIT_MARGIN_DEG,
@@ -53,6 +54,18 @@ from gemma_bot.brain.geometry import Geometry, from_room, front_object_width, to
 from gemma_bot.brain.goals import Detection
 
 VERTICAL = 90.0  # convention: the arm model's pitch for a gripper pointing straight down
+# The gripper's working tilt (this robot's: straight down unless it says, robot.toml grasp_pitch_deg).
+GRASP_PITCH = prm.GRASP_PITCH_DEG.value
+
+
+def tilt_drop(pitch: float) -> float:
+    """How far the jaws' lowest point is below where it is straight down, for the same TCP height:
+    tilted, the tips' far corner (ARM.jaw_half_width_m * cos) less the tips' own rise
+    (JAW_TIP_OFFSET_M * (1 - sin)). 0 straight down; 1.6 mm for the PiPER's Pika at 75 deg, whose
+    corners rubbed the table at the 4 mm land and stalled the close beside the brick (Nov 19, runs
+    20261119T094628, T094245). Every height here is the jaws' lowest point over the floor."""
+    p = math.radians(pitch)
+    return ARM.jaw_half_width_m * math.cos(p) - JAW_TIP_OFFSET_M * (1.0 - math.sin(p))
 
 
 @dataclass
@@ -77,7 +90,7 @@ class Skills:
         self.robot, self.arm, self.geom, self.log = robot, arm, geom, log
         self.main, self.fast = main, fast  # box models: the main one (26B) and the fast one (E2B)
         self.roll = 0.0
-        self.hover_pitch = VERTICAL  # the gripper's tilt at the last hover_at (actions.hover_at)
+        self.hover_pitch = GRASP_PITCH  # the gripper's tilt at the last hover_at (actions.hover_at)
         self.seen: dict[str, Detection] = {}  # the last detection of each object, per camera
         # Where each object was last seen on the floor, in the room (geometry.to_room: the base's
         # wheel odometry), so a later step turns straight towards it (actions.look_around).
@@ -284,15 +297,16 @@ class Skills:
         return self.object_height(obj) + prm.LOOK_CLEARANCE_M.value
 
     def height(self) -> float:
-        """Jaw tips above the floor under the gripper (vertical gripper: TCP above floor TCP)."""
+        """The jaws' lowest point above the floor under the gripper (straight down: the TCP above
+        the floor TCP; tilted, less tilt_drop)."""
         p = self.tcp()
-        return float(p[2] - self.geom.floor(p[0], p[1]))
+        return float(p[2] - self.geom.floor(p[0], p[1]) - tilt_drop(GRASP_PITCH))
 
     # --- move ---
 
     def move(self, part: str = "arm", *, xy=None, height: float | None = None, delta=None,
              roll: float | None = None, until_contact: bool = False, speed: float | None = None,
-             pitch: float = VERTICAL) -> Result:
+             pitch: float = GRASP_PITCH) -> Result:
         """One plain move.
 
         arm: to `height` (jaw tips above the floor) over TCP `xy` (default: where it is), or by
@@ -311,13 +325,15 @@ class Skills:
             goal = p + np.asarray(delta, float)
         else:
             x, y = (p[0], p[1]) if xy is None else xy
-            goal = np.array([x, y, self.geom.floor(x, y) + (p[2] - self.geom.floor(p[0], p[1]) if height is None else height)])
+            tcp_h = p[2] - self.geom.floor(p[0], p[1]) if height is None else height + tilt_drop(pitch)
+            goal = np.array([x, y, self.geom.floor(x, y) + tcp_h])
         floor = self.geom.floor(goal[0], goal[1])
         # The Pi's floor guard applies to the jaw tips, JAW_TIP_OFFSET_M below the TCP: a move whose
         # tips start or end within the free-move clearance gets its own guard just under it (a lift
         # from the floor was refused by the default one, which sits above its start: Oct 27 teach).
         clear = FLOOR_CLEARANCE_M + JAW_TIP_OFFSET_M
-        h_from, h_to = p[2] - self.geom.floor(p[0], p[1]), goal[2] - floor
+        drop = tilt_drop(pitch)
+        h_from, h_to = p[2] - self.geom.floor(p[0], p[1]) - drop, goal[2] - floor - drop
         # On the line counts as low: the split below ends a move there, and the free-move guard
         # sits above the jaw tips at the line (Oct 28: all 5 descents refused by the Pi).
         low = min(h_from, h_to) < clear or bool(np.isclose(min(h_from, h_to), clear))
@@ -444,7 +460,7 @@ class Skills:
         reach point only, the range's end was refused 1.4 cm further out, where the same roll
         needs a slightly different joint angle: \"arm_wrist_roll would hit its limit\")."""
         if self._roll_range is None:
-            joint = "arm_wrist_roll"
+            joint = ARM.roll
             x0, tol = prm.REACH_POINT_X_M.value, prm.REACH_TOL_M.value
             # Along x: the roll is set relative to the gripper's azimuth, so sideways moves leave
             # the joint as it is; reaching in or out changes it (the trial 2 refusal was outward).
@@ -461,12 +477,12 @@ class Skills:
         """The rolls whose wrist-roll joint angle (deg) stays within jmin..jmax with the vertical
         gripper over (x, y) at the hover height: each roll planned as align does it, a turn in
         place from the hover pose at roll 0 (one IK step, not a line from "ready")."""
-        cal, joint = self.arm.calib, "arm_wrist_roll"
+        cal, joint = self.arm.calib, ARM.roll
         at = [x, y, self.geom.floor(x, y) + prm.HOVER_HEIGHT_M.value]
-        hover0 = plan_ee_line(cal, dict(NAMED_POSES["ready"]), at, VERTICAL, 0.0, prm.FREE_SPEED_MPS.value, -1.0)[0][-1]
+        hover0 = plan_ee_line(cal, dict(NAMED_POSES["ready"]), at, GRASP_PITCH, 0.0, prm.FREE_SPEED_MPS.value, -1.0)[0][-1]
 
         def joint_at(roll):
-            wps, _ = plan_ee_line(cal, hover0, at, VERTICAL, roll, prm.FREE_SPEED_MPS.value, -1.0)
+            wps, _ = plan_ee_line(cal, hover0, at, GRASP_PITCH, roll, prm.FREE_SPEED_MPS.value, -1.0)
             return wps[-1][joint]
 
         j0 = joint_at(0.0)

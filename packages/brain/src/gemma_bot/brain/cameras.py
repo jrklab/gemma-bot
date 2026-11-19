@@ -14,8 +14,9 @@
 
 """The two cameras as measured (calib.json "cameras": calibration/solve_cameras.py, the ChArUco
 boards): an image point to a ray, a ray to a point on a level plane, and a point back to the
-image. Image points are fractions of the 640x480 frame (u right, v down), as the detector's
-boxes are; points and poses are in the arm's frame (so101_kinematics), metres.
+image. Image points are fractions of the frame (u right, v down), as the detector's boxes are:
+640x480, or the size calib.json gives the wrist camera (the PiPER's D405: 848x480); points and
+poses are in the arm's frame (the arm model's chain), metres.
 
     wrist   rides the gripper: its pose is the TCP's pose times T_tcp_cam
     front   fixed on the base: T_base_cam
@@ -29,12 +30,25 @@ one height, a descent point, a range curve, degrees per image width) follows fro
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, field
 
 import cv2
 import numpy as np
 
-IMAGE_PX = np.array([640.0, 480.0])  # convention: the cameras' 640x480 frames
+from gemma_bot.brain import paths
+
+
+def _wrist_size() -> np.ndarray:
+    """The wrist camera's frame size from this robot's calib.json ("size"), 640x480 without one."""
+    try:
+        size = json.loads((paths.DATA / "calib.json").read_text())["cameras"]["value"]["wrist"].get("size")
+    except (OSError, KeyError, ValueError):
+        size = None
+    return np.array(size if size else [640.0, 480.0], float)  # convention: LeKiwi's and the desk's frames
+
+
+IMAGE_PX = _wrist_size()  # this robot's frames: a front camera's are the same size (LeKiwi's)
 UNDISTORT_CRITERIA = (
     cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS,
     50,
@@ -54,15 +68,23 @@ def _undistort(px: np.ndarray, K: np.ndarray, dist: np.ndarray) -> np.ndarray:
 class Lens:
     K: np.ndarray  # 3x3 camera matrix, pixels
     dist: np.ndarray  # OpenCV distortion coefficients
+    size: np.ndarray = field(default_factory=lambda: IMAGE_PX.copy())  # its frame, pixels (w, h)
 
     def ray(self, uv) -> np.ndarray:
         """The unit direction, in the camera's frame (x right, y down, z forward), of the image point uv."""
-        px = (np.asarray(uv, float) * IMAGE_PX).reshape(1, 1, 2)
+        px = (np.asarray(uv, float) * self.size).reshape(1, 1, 2)
         # Iterated to convergence: OpenCV's default few iterations leave 0.1 px near the corners
         # of these strongly barrel-distorted lenses (k1 ~ -0.43).
         x, y = _undistort(px, self.K, self.dist).ravel()
         d = np.array([x, y, 1.0])
         return d / np.linalg.norm(d)
+
+    def rays_z1(self, us: np.ndarray, vs: np.ndarray) -> np.ndarray:
+        """(N, 3) directions through these pixels' centres (column us, row vs) scaled to z = 1:
+        a depth camera's z times one is the point, in the camera's frame."""
+        px = (np.column_stack([us, vs]).astype(float) + 0.5).reshape(-1, 1, 2)  # convention: a pixel's centre
+        n = _undistort(px, self.K, self.dist).reshape(-1, 2)
+        return np.column_stack([n, np.ones(len(n))])
 
     def project(self, p_cam) -> np.ndarray | None:
         """The image point (fractions) of a point in the camera's frame; None behind the camera."""
@@ -70,7 +92,7 @@ class Lens:
         if p[0, 2] <= 0:
             return None
         px, _ = cv2.projectPoints(p, np.zeros(3), np.zeros(3), self.K, self.dist)
-        return px.ravel() / IMAGE_PX
+        return px.ravel() / self.size
 
 
 def inv(T: np.ndarray) -> np.ndarray:
@@ -109,7 +131,7 @@ class Cameras:
     def from_calib(cls, value: dict) -> Cameras:
         w, f = value["wrist"], value.get("front")
         return cls(
-            wrist=Lens(np.asarray(w["K"], float), np.asarray(w["dist"], float)),
+            wrist=Lens(np.asarray(w["K"], float), np.asarray(w["dist"], float), np.asarray(w.get("size", IMAGE_PX), float)),
             T_tcp_cam=np.asarray(w["T_tcp_cam"], float),
             front=None if f is None else Lens(np.asarray(f["K"], float), np.asarray(f["dist"], float)),
             T_base_cam=None if f is None else np.asarray(f["T_base_cam"], float),

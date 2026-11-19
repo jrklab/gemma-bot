@@ -6,6 +6,7 @@
 # Its measured calibration is beside this file: calib.json (written by gemma_bot.brain.calibration).
 
 [arm]
+grasp_pitch_deg = 90.0     # straight down: the SO-101's grasp (the PiPER's tilts, configs/piper_sim)
 reach_point_x_m = 0.25     # where an object is picked from, arm x (reach at 10 cm: 0.14-0.28 m)
 hover_height_m = 0.10      # jaw tips over the floor for the line-up and the first servo
 free_speed_mps = 0.08      # straight-line speed in free air

@@ -1,0 +1,24 @@
+# The simulated PiPER's table (so101_sim/model.py's objects): where each starts (the arm's frame, m;
+# yaw in degrees), inside dual-piper-teleop's workspace (x 15-45 cm, y +/-25 cm) and the Pika's
+# straight-down reach (piper_sim/robot.toml). piper-sim-server --scene <file>; POST /v1/sim/place
+# moves one.
+
+[[object]]
+kind = "ball"
+name = "tennis ball"
+x = 0.25
+y = 0.06
+
+[[object]]
+kind = "brick"
+name = "dark green brick"
+colour = "dark green"
+x = 0.28
+y = -0.08
+yaw_deg = 25
+
+[[object]]
+kind = "bowl"
+name = "grey paper bowl"
+x = 0.22
+y = -0.20

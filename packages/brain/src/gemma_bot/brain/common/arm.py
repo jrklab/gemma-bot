@@ -33,17 +33,22 @@ import math
 import numpy as np
 
 from gemma_bot.brain import params as prm
-from gemma_bot.models import so101_kinematics as kin
+from gemma_bot.models import arm_models
 from gemma_bot.models.joint_angles import JointAngles
-from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, MAX_JOINT_SPEED
 
 logger = logging.getLogger(__name__)
 # The executor's refusal of a trajectory whose first segment is too fast from its own targets
 # (gemma_bot.lekiwi.auto_control._check_trajectory).
 NOT_FROM_HERE = "does the first waypoint start near the current pose"
 
-IK_ARM_JOINTS = [f"arm_{name}" for name in kin.JOINT_NAMES]
-GRIPPER = "arm_gripper"
+# This robot's arm (configs/<robot>/robot.toml [arm] model): the SO-101 (LeKiwi, the desk arm) or
+# another (arm_models: the PiPER). Its chain stands in for so101_kinematics' module as `kin`.
+ARM = arm_models.get(prm.ARM_MODEL)
+kin = ARM.kin
+JAW_TIP_OFFSET_M = ARM.jaw_tip_offset_m
+MAX_JOINT_SPEED = ARM.max_joint_speed_dps
+IK_ARM_JOINTS = ARM.joints
+GRIPPER = ARM.gripper
 
 # Named poses, degrees. "rest" is the folded stow pose (RobotBridge's ARM_NEUTRAL_POS, what the
 # gamepad's reset button uses); "ready" is the URDF's zero pose (every joint 0: the arm straight
@@ -52,16 +57,8 @@ GRIPPER = "arm_gripper"
 # calibration's ranges) in degrees, 10 cm higher and tilted up; from either seed the planner
 # reaches the same hover and scene poses (within 0.09 deg, Nov 4 check). Until Oct 29 both were
 # in normalized units; rest is that physical pose, converted with the Oct 28 calibration.
-NAMED_POSES: dict[str, dict[str, float]] = {
-    "rest": {
-        "arm_shoulder_pan": -1.23,
-        "arm_shoulder_lift": -99.77,
-        "arm_elbow_flex": 81.29,
-        "arm_wrist_flex": 52.65,
-        "arm_wrist_roll": 88.25,
-    },
-    "ready": dict.fromkeys(IK_ARM_JOINTS, 0.0),
-}
+# Another arm's are its model's (arm_models: "ready" the PiPER's view pose, its zero pose folded).
+NAMED_POSES: dict[str, dict[str, float]] = {"rest": dict(ARM.rest), "ready": dict(ARM.ready)}
 # The commanded rest holds the elbow this much less folded than where the arm lies when set down
 # (LeKiwi, Oct 30: lies at 94.4, held at 81.29), so it doesn't press into what it lies on.
 REST_HOLD_ELBOW_DEG = 94.4 - 81.29
@@ -82,7 +79,7 @@ EE_ACCEL_MPS2 = 0.15  # straight-line moves speed up and slow down at this rate
 # Joint-space moves through free space (direct pose changes, reset), deg/s: under the Pi's
 # 60 deg/s cap with room for its smoothstep (1.5x peak over average: the Pi caps the average
 # at 40). Was 35 units/s (31-53 deg/s).
-FREE_JOINT_SPEED = 35.0
+FREE_JOINT_SPEED = min(35.0, 0.9 * MAX_JOINT_SPEED / 1.5)  # an arm with a lower cap (the PiPER's 17 deg/s): under it
 # A body keep-out for the clearance check: arm points past the elbow may not come back over
 # the robot (x below BODY_FRONT_X in the arm base frame) lower than BODY_TOP_Z. Observed, not
 # derived (Oct 31): consistent with the front camera at the base's front (8.5 cm out, calibrated)
@@ -124,10 +121,41 @@ class Calibration(JointAngles):
     until Oct 27, leaned the model's "straight down" ~26-30 deg), the joint limits, and, for
     data recorded in LeRobot's normalized units (teleop demos), to_deg()."""
 
+    described: dict[str, tuple[float, float]] | None = None  # an arm in degrees already: its limits
+
     @classmethod
     def from_robot(cls, robot) -> Calibration:
+        d = getattr(robot, "description", None)
+        if d is not None and d.arm_model != ARM.name:
+            raise PlanError(f"the robot's arm is {d.arm_model!r}, this robot's config plans for {ARM.name!r} (robot.toml [arm] model)")
+        if ARM is not arm_models.SO101:
+            return cls.for_model(d)
         c = robot.calibration()
         return cls(c.get("joints"), c.get("motor_resolution", 4096))
+
+    @classmethod
+    def for_model(cls, description=None) -> Calibration:
+        """An arm whose executor speaks degrees (the PiPER): its limits as the robot describes
+        them, or its model's offline."""
+        c = cls(None)
+        if description is not None:
+            c.described = {j.name: (j.min_deg, j.max_deg) for j in description.joints}
+            if description.gripper is not None:
+                c.described[description.gripper.name] = (description.gripper.min_deg, description.gripper.max_deg)
+        else:
+            c.described = {**ARM.limits_deg(), GRIPPER: (0.0, ARM.gripper_max or 0.0)}
+        return c
+
+    def to_deg(self, joint: str, units: float) -> float:
+        return units if self.described is not None else super().to_deg(joint, units)
+
+    def to_units(self, joint: str, deg: float) -> float:
+        return deg if self.described is not None else super().to_units(joint, deg)
+
+    def limits(self, joint: str) -> tuple[float, float]:
+        if self.described is not None:
+            return self.described.get(joint, (-math.inf, math.inf))
+        return super().limits(joint)
 
     def q(self, joints_deg: dict[str, float]) -> np.ndarray:
         """Joint angles (radians, the arm model's order) from joints in degrees."""
@@ -170,7 +198,7 @@ def held_rest(lying: dict[str, float], floor_z: float) -> dict[str, float]:
     return pose
 
 
-if prm.ROBOT_REST:  # a robot whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
+if prm.ROBOT_REST and ARM is arm_models.SO101:  # an SO-101 whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
     NAMED_POSES["rest"] = held_rest(prm.ROBOT_REST, DEFAULT_FLOOR_Z_M)
 
 def lowest_on_segment(calib: Calibration, a: dict[str, float], b: dict[str, float]) -> float:
@@ -184,7 +212,7 @@ def lowest_on_segment(calib: Calibration, a: dict[str, float], b: dict[str, floa
     return lo
 
 
-# The tool's reachable orientations, shared with the gamepad's IK jog (so101_kinematics).
+# The tool's reachable orientations, shared with the gamepad's IK jog (chain.py).
 tool_orientation = kin.tool_orientation
 tool_pitch_roll = kin.tool_pitch_roll
 

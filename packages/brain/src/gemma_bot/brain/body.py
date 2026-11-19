@@ -38,6 +38,13 @@ def has_camera(robot, role: str) -> bool:
     return role in OFFLINE_CAMERAS if d is None else d.camera(role) is not None
 
 
+def has_depth(robot, role: str) -> bool:
+    """The camera also gives depth (a stereo camera: the PiPER's D405); never without a description."""
+    d = _description(robot)
+    cam = None if d is None else d.camera(role)
+    return cam is not None and cam.depth
+
+
 def base_limits(robot) -> protocol.Base:
     """The base's limits as the robot reports them (its one-command limits, where it ends a drive
     or a turn), or params' values without a description (the offline tests)."""

@@ -1,0 +1,26 @@
+# The AgileX PiPER with its Pika gripper and the Pika's D405 wrist camera: LeKiwi's executor
+# (gemma_bot.lekiwi: the /v1 protocol, auto mode, the safety watches) on its own bridge, the arm
+# behind a small interface (io.py) that piper_sdk or the simulation (so101_sim) fills.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-piper"
+version = "0.1.0"
+description = "The AgileX PiPER's executor for gemma-bot"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = ["gemma-bot-lekiwi", "gemma-bot-models"]  # cv2 comes with LeKiwi's (LeRobot)
+
+[project.optional-dependencies]
+# The real arm (Linux: piper_sdk opens SocketCAN, slcand for a Cereb board), and the D405.
+real = ["piper_sdk>=0.6.2", "python-can>=4.3", "pyrealsense2>=2.55"]
+
+[project.scripts]
+piper-server = "gemma_bot.piper.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true

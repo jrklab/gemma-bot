@@ -54,6 +54,8 @@ def pick(sk: Skills, obj: str, drive: bool = True, start: str | None = None) -> 
         steps += [("hover", lambda: actions.hover(sk)), ("line_up", lambda: actions.line_up(sk, obj))]
     else:  # the desk arm: found from the hover, reached by the arm (actions.reach)
         steps = [("hover", lambda: actions.hover(sk)), ("reach", lambda: actions.reach(sk, obj))]
+        if body.has_depth(getattr(sk, "robot", None), "wrist"):  # its height from depth (the PiPER's D405)
+            steps += [("depth", lambda: actions.measure_by_depth(sk, obj))]
     steps += [
         ("plan", lambda: actions.plan_grasp(sk, obj)),
         ("align", lambda: actions.align(sk, obj)),

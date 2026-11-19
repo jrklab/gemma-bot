@@ -26,6 +26,8 @@ also serves the same handlers at the paths before /v1 (/auto/...) while older br
     POST /v1/stop                        stop whatever runs
     GET  /v1/status                      joints, targets, the running command, gripper hold, odom
     GET  /v1/frame/{role}?after=t        one JPEG captured after the executor's time t
+    GET  /v1/frame/{role}/depth?after=t  its depth (a camera described with depth): a 16-bit PNG
+                                         in mm, aligned to the colour frame, 0 where unknown
     GET  /v1/calibration                 the arm's joint calibration (degrees from it)
     POST /v1/calibration                 write it (the arm calibrating itself)
     GET  /v1/camera/{role}/controls      a camera's image controls; POST sets, .../reset resets
@@ -48,6 +50,10 @@ CALIBRATION = f"{PREFIX}/calibration"
 
 def frame(role: str) -> str:
     return f"{PREFIX}/frame/{role}"
+
+
+def frame_depth(role: str) -> str:
+    return f"{PREFIX}/frame/{role}/depth"
 
 
 def camera_controls(role: str) -> str:
@@ -85,5 +91,6 @@ __all__ = [
     "STATUS",
     "CALIBRATION",
     "frame",
+    "frame_depth",
     "camera_controls",
 ]

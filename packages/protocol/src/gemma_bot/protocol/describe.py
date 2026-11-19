@@ -31,8 +31,9 @@ class Joint:
 @dataclass
 class Gripper:
     name: str
-    min_deg: float  # degrees of opening, 0 = closed
+    min_deg: float  # its opening, 0 = closed: degrees (a jaw on a hinge) or mm (parallel jaws), as `units`
     max_deg: float
+    units: str = "deg"  # "deg" or "mm"
 
 
 @dataclass
@@ -51,6 +52,7 @@ class Camera:
     role: str  # "front", "scene", "wrist": what it looks at; also its name in /v1/frame/{role}
     mount: str  # "body" (fixed on the robot), "arm" (moves with the gripper), "world" (fixed in the room)
     controls: bool = False  # image controls at /v1/camera/{role}/controls
+    depth: bool = False  # a depth image at /v1/frame/{role}/depth (a stereo or depth camera)
 
 
 @dataclass
@@ -58,7 +60,7 @@ class Description:
     protocol: int
     embodiment: str  # "lekiwi", "so101_desk": which robot, for logs and configs, never for skills
     joint_units: str  # "deg"
-    arm_model: str  # the arm's kinematic model, e.g. "so101_new_calib"
+    arm_model: str  # the arm's kinematic model (gemma_bot.models.arm_models): "so101_new_calib", "piper"
     joints: list[Joint]  # the arm's joints, base to tip, without the gripper
     max_joint_speed_dps: float
     heartbeat_timeout_s: float  # the robot stops when the brain is silent this long

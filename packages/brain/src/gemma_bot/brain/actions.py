@@ -18,11 +18,13 @@ params.py or geometry.py one, so a new action adds a name, not a parameter to ca
 
 from __future__ import annotations
 
+import time
+
 import cv2
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
-from gemma_bot.brain.common.arm import EE_ROT_STEP_DEG, PlanError, plan_ee_line
+from gemma_bot.brain.common.arm import ARM, EE_ROT_STEP_DEG, PlanError, plan_ee_line, tool_orientation
 from gemma_bot.brain.common.vision import ELONGATED_ASPECT, brick_angle, side_profile, snap_top
 from gemma_bot.brain.geometry import (
     BOTTOM_CENTRE,
@@ -51,8 +53,7 @@ from gemma_bot.brain.goals import (
 )
 from gemma_bot.brain.markers import face_top_z, find_markers, marker_ids
 from gemma_bot.brain.params import Param
-from gemma_bot.brain.primitives import VERTICAL, Result, Skills
-from gemma_bot.models.so101_kinematics import tool_orientation
+from gemma_bot.brain.primitives import GRASP_PITCH, VERTICAL, Result, Skills
 
 
 def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[float, float] | None:
@@ -121,6 +122,58 @@ def outline_height(sk: Skills, obj: str) -> float:
     return p["outline_m"] if p is not None else sk.object_height(obj)
 
 
+def measure_by_depth(sk: Skills, obj: str) -> Result:
+    """The object's height, and for a rounded one where it is widest and how wide, from the wrist
+    camera's depth (a camera that has it: the PiPER's D405), what the front camera's side view
+    measures on a robot with one (approach). Its last wrist box's pixels as points in the arm's
+    frame (the measured TCP's pose and the camera's); those over the floor and below the jaw tips
+    (the fingers are in the frame above them) are the object's:
+      top      DEPTH_TOP_PERCENTILE of their heights
+      rounded  its outer ring (DEPTH_EDGE_SHARE of its points furthest from its middle, seen from
+               above) DEPTH_ROUND_SHARE of its top lower than the top (a ball; a flat top's ring
+               is at its top), and its middle (below) over the floor
+      width    across it: twice its points' furthest reach from the middle (DEPTH_REACH_PERCENTILE)
+      widest   for a rounded one, its top less half that width: a ball's middle. The ring's own
+               height is no good for it: the camera, close, sees the silhouette above the middle
+               (the 64.5 mm ball's at 47-49 mm, its middle at 32; Nov 19)
+    Not measured (too few points), the heights stay as they were: noted, not a failure."""
+    det = sk.seen.get(f"wrist:{obj}")
+    if det is None or not body.has_depth(getattr(sk, "robot", None), "wrist"):
+        return Result(True, "no depth")
+    depth, _ = sk.robot.frame_depth("wrist", after=time.time())
+    h, w = depth.shape
+    x0, y0, x1, y1 = det.box
+    us, vs = np.meshgrid(np.arange(int(x0 * w), int(np.ceil(x1 * w))), np.arange(int(y0 * h), int(np.ceil(y1 * h))))
+    us, vs = us.ravel().clip(0, w - 1), vs.ravel().clip(0, h - 1)
+    z = depth[vs, us].astype(float) / MM_PER_M
+    keep = z > 0
+    p_cam = sk.geom.cams.wrist.rays_z1(us[keep], vs[keep]) * z[keep][:, None]
+    cam = sk.arm.tcp() @ sk.geom.cams.T_tcp_cam
+    pts = p_cam @ cam[:3, :3].T + cam[:3, 3]
+    above = pts[:, 2] - sk.geom.floor_seen_z  # the cameras' floor, as their object heights are (geom.floor is the TCP's at a touch)
+    tips = sk.height()
+    on = (above > prm.DEPTH_OVER_FLOOR_M.value) & (above < tips - prm.DEPTH_OVER_FLOOR_M.value)
+    if on.sum() < prm.DEPTH_MIN_POINTS.value:
+        sk.ev("object_height", obj=obj, by="depth", measured=False, points=int(on.sum()))
+        return Result(True, "too few depth points on it")
+    pts, above = pts[on], above[on]
+    top = float(np.percentile(above, prm.DEPTH_TOP_PERCENTILE.value))
+    r = np.hypot(*(pts[:, :2] - np.median(pts[:, :2], axis=0)).T)
+    edge = r >= np.quantile(r, 1.0 - prm.DEPTH_EDGE_SHARE.value)
+    edge_h, width = float(np.median(above[edge])), 2 * float(np.percentile(r, prm.DEPTH_REACH_PERCENTILE.value))
+    # and its middle above the floor: a brick seen tilted shows its sides in the ring too (its ring
+    # 0.2 of its top lower, Nov 19), but half its 33 mm width is past its 12 mm top
+    rounded = top - edge_h > prm.DEPTH_ROUND_SHARE.value * top and top - width / 2 > prm.DEPTH_OVER_FLOOR_M.value
+    sk.heights[obj] = top
+    sk.ev("object_height", obj=obj, by="depth", height_m=round(top, 4), edge_m=round(edge_h, 4),
+          width_m=round(width, 4), rounded=bool(rounded), points=int(on.sum()))
+    if rounded:
+        middle = top - width / 2
+        sk.widest[obj] = (middle, middle)
+        sk.widths[obj] = width
+    return Result(True, data={"height_m": top, "rounded": bool(rounded)})
+
+
 def land(sk: Skills, obj: str | None = None) -> Result:
     """Down to GRASP_LIFT_M above the predicted floor without pressing into it (v1's touch
     pushed into the floor and slid 8-10 mm, Oct 27); the contact stop stays as the safety. A
@@ -134,7 +187,7 @@ def land(sk: Skills, obj: str | None = None) -> Result:
         r = sk.move("arm", height=look)
         if not r.ok:
             return r
-    if not body.has_base(getattr(sk, "robot", None)):  # the desk arm: room at the fixed jaw
+    if not body.has_base(getattr(sk, "robot", None)) and not ARM.parallel_jaws:  # the desk arm: room at the fixed jaw
         r = room_at_the_fixed_jaw(sk)
         if not r.ok:
             return r
@@ -544,7 +597,7 @@ def look_from_hover(sk: Skills, obj: str, height: float | None = None) -> Result
     hover = prm.HOVER_HEIGHT_M.value if height is None else height  # higher with a held object over a container
     width = 2 * view_half_width(sk.geom, hover, sk.object_height(obj))
     step = np.degrees((1 - prm.LOOK_OVERLAP.value) * width / r_m)
-    lo, hi = sk.arm.calib.limits("arm_shoulder_pan")
+    lo, hi = sk.arm.calib.limits(ARM.pan)
     at = 0.0
     sides = [o for o in look_offsets(step) if 0.0 < o < hi]  # the left half (the list ends facing backwards)
     for a in [0.0] + [h for o in sides for h in (o, -o)]:  # nearest first, either side in turn
@@ -591,10 +644,10 @@ def _in_arm_frame(sk: Skills, d) -> tuple[float, float]:
 
 
 def _unreachable(sk: Skills, x: float, y: float, z: float) -> str:
-    """Why the gripper can't point straight down at (x, y, z), planned from where it is with
+    """Why the gripper can't point at its working tilt (straight down, or GRASP_PITCH) at (x, y, z), planned from where it is with
     nothing sent; empty if it can."""
     try:
-        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, z], VERTICAL, sk.roll,
+        plan_ee_line(sk.arm.calib, sk.arm.targets(), [x, y, z], GRASP_PITCH, sk.roll,
                      prm.FREE_SPEED_MPS.value, sk.arm.z_min)
     except PlanError as e:
         return str(e)[:120]
@@ -704,7 +757,7 @@ def hover_at(sk: Skills, height: Param | float) -> Result:
     descent after it. Where the arm settles more than HEIGHT_TOL_M below it (sagging under a held
     load: measured), raised by the difference once."""
     h = height.value if isinstance(height, Param) else float(height)
-    r = _hover_tilted(sk, h, VERTICAL)
+    r = _hover_tilted(sk, h, GRASP_PITCH)
     measure = getattr(sk, "height", None)
     if not r.ok or measure is None:
         return r
@@ -727,7 +780,7 @@ def _hover_tilted(sk: Skills, h: float, pitch: float) -> Result:
         pitch = tilted
     if r.ok:
         sk.hover_pitch = pitch
-        if pitch != VERTICAL:
+        if pitch != GRASP_PITCH:
             sk.ev("hover_tilt", height_m=round(h, 4), pitch_deg=pitch)
     return r
 
@@ -875,7 +928,7 @@ def lower_to_release(sk: Skills, target: str | None = None) -> Result:
     h = place_height(sk, target, "release") if target else prm.RELEASE_ABOVE_FLOOR_M.value
     # At the hover's tilt: the held object's lowest point is where the straight-down close
     # measured it (hang) for a ball, which is round; a long object tilted hangs lower.
-    return sk.move("arm", height=h, until_contact=True, pitch=getattr(sk, "hover_pitch", VERTICAL))
+    return sk.move("arm", height=h, until_contact=True, pitch=getattr(sk, "hover_pitch", GRASP_PITCH))
 
 
 def release(sk: Skills) -> Result:

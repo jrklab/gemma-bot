@@ -59,25 +59,26 @@ def wrist_camera(calib_path: Path) -> dict:
 UNDISTORT_CRITERIA = (3, 50, 1e-10)  # convention: cv2 COUNT | EPS, to convergence (the brain's cameras.py)
 
 
-def lens(intr, dist) -> dict:
+def lens(intr, dist, size: tuple[int, int] = (WIDTH, HEIGHT)) -> dict:
     """How a camera with this lens is drawn: MuJoCo's camera is a pinhole, so it renders a wider
     pinhole view (the same focal lengths, `size` big enough for every pixel of the lens's frame,
     the principal point (its "K") moved by the margin), and `remap` (cv2.remap's map_x, map_y) takes
-    that render to the 640x480 frame the real lens makes: each frame pixel from where its ray
+    that render to the frame (`size`, 640x480 unless given) the real lens makes: each frame pixel from where its ray
     falls in the pinhole render. No distortion: the frame size, no remap. Nov 18: the replay of
     LeKiwi's run 20261117T195617-plan put the bowl filling the wrist frame 35-45 px off where
     the real lens (k1 -0.42) showed it; the corners move ~100 px."""
-    return _lens(tuple(np.asarray(intr, float).ravel()), tuple(np.asarray(dist, float).ravel()))
+    return _lens(tuple(np.asarray(intr, float).ravel()), tuple(np.asarray(dist, float).ravel()), tuple(size))
 
 
 @functools.lru_cache(maxsize=8)
-def _lens(k: tuple, d: tuple) -> dict:
+def _lens(k: tuple, d: tuple, size: tuple[int, int] = (WIDTH, HEIGHT)) -> dict:
     import cv2
 
     intr, dist = np.array(k).reshape(3, 3), np.array(d)
+    width, height = size
     if not np.any(dist):
-        return {"K": intr, "dist": dist, "size": (WIDTH, HEIGHT), "remap": None}
-    u, v = np.meshgrid(np.arange(WIDTH, dtype=float), np.arange(HEIGHT, dtype=float))
+        return {"K": intr, "dist": dist, "size": (width, height), "remap": None}
+    u, v = np.meshgrid(np.arange(width, dtype=float), np.arange(height, dtype=float))
     px = np.stack([u.ravel(), v.ravel()], -1).reshape(-1, 1, 2)
     if hasattr(cv2, "undistortPointsIter"):
         n = cv2.undistortPointsIter(px, intr, dist, None, None, UNDISTORT_CRITERIA)
@@ -90,7 +91,7 @@ def _lens(k: tuple, d: tuple) -> dict:
     wide = intr.copy()
     wide[0, 2] += ox
     wide[1, 2] += oy
-    remap = ((x + ox).reshape(HEIGHT, WIDTH).astype(np.float32), (y + oy).reshape(HEIGHT, WIDTH).astype(np.float32))
+    remap = ((x + ox).reshape(height, width).astype(np.float32), (y + oy).reshape(height, width).astype(np.float32))
     return {"K": wide, "dist": dist, "size": size, "remap": remap}
 
 
@@ -387,10 +388,10 @@ def _rgb(c) -> str:
 
 
 def _world(body: str, excludes: str, objects, extra_assets: str = "", room: bool = False,
-           offscreen: tuple[int, int] = (WIDTH, HEIGHT)) -> str:
+           offscreen: tuple[int, int] = (WIDTH, HEIGHT), table_half_m: float = 0.6) -> str:
 
     from gemma_bot.so101_sim import textures
-    floor = ('<geom name="table" type="plane" size="0.6 0.6 0.01" material="table"/>' if not room else
+    floor = (f'<geom name="table" type="plane" size="{table_half_m} {table_half_m} 0.01" material="table"/>' if not room else
              f'<geom name="floor" type="plane" size="{ROOM_HALF_M} {ROOM_HALF_M} 0.01" material="floor"/>\n' +
              "\n".join(f'    <geom type="box" size="{sx} {sy} {ROOM_WALL_M / 2}" pos="{px} {py} {ROOM_WALL_M / 2}" material="wall"/>'
                        for sx, sy, px, py in ((0.01, ROOM_HALF_M, ROOM_HALF_M, 0), (0.01, ROOM_HALF_M, -ROOM_HALF_M, 0),

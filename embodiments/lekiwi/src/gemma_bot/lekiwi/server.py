@@ -47,10 +47,9 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from gemma_bot import protocol
+from gemma_bot.lekiwi import auto_control
 from gemma_bot.lekiwi.auto_control import (
-    GRIPPER,
     HEARTBEAT_TIMEOUT_S,
-    IK_ARM_JOINTS,
     MAX_BASE_MOVE_M,
     MAX_BASE_THETA_SPEED,
     MAX_BASE_TURN_DEG,
@@ -70,9 +69,9 @@ from gemma_bot.lekiwi.robot_bridge import (
     MockLeKiwi,
     RobotBridge,
 )
+from gemma_bot.models import arm_models
 from gemma_bot.models.joint_angles import JointAngles
 from gemma_bot.models.lekiwi_base import BASE_POS_TOL_M, BASE_THETA_TOL_DEG
-from gemma_bot.models.so101 import MAX_JOINT_SPEED
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger(__name__)
@@ -182,14 +181,21 @@ async def video_feed(cam_name: str):
 class Embodiment:
     """The robot this executor drives: its name (for the brain's logs and configs), its cameras
     by role and where each is mounted, whether it has a base, how to make its LeRobot robot from
-    the command line, and the command line's defaults for it."""
+    the command line, and the command line's defaults for it.
+
+    An arm that isn't an SO-101 on Feetech motors names its arm model (arm_models) and brings its
+    own bridge (make_bridge: the RobotBridge's surface this server uses, e.g. gemma_bot.piper);
+    make_robot is then unused. depth_cameras: the roles that also give a depth image."""
 
     name: str
     camera_mounts: dict[str, str]
     has_base: bool
-    make_robot: Callable[[argparse.Namespace], Any]
+    make_robot: Callable[[argparse.Namespace], Any] | None
     defaults: dict[str, Any] = field(default_factory=dict)
     add_args: Callable[[argparse.ArgumentParser], None] | None = None
+    arm_model: str = "so101_new_calib"
+    make_bridge: Callable[[argparse.Namespace], Any] | None = None
+    depth_cameras: tuple[str, ...] = ()
 
 
 def _make_lekiwi(args: argparse.Namespace):
@@ -214,16 +220,17 @@ EMBODIMENT = LEKIWI  # the one this process drives (main)
 def describe():
     """This robot, for the brain (gemma_bot.protocol.Description): the joints' reachable ranges
     under the current calibration, the gripper, the base and its limits, the cameras."""
-    angles = JointAngles(bridge.get_arm_calibration(), MOTOR_RESOLUTION)
+    arm = arm_models.get(EMBODIMENT.arm_model)
+    angles = bridge.joint_angles() if hasattr(bridge, "joint_angles") else JointAngles(bridge.get_arm_calibration(), MOTOR_RESOLUTION)
     return protocol.Description(
         protocol=protocol.VERSION,
         embodiment=EMBODIMENT.name,
         joint_units="deg",
-        arm_model="so101_new_calib",
-        joints=[protocol.Joint(j, *angles.limits(j)) for j in IK_ARM_JOINTS],
-        max_joint_speed_dps=MAX_JOINT_SPEED,
+        arm_model=arm.name,
+        joints=[protocol.Joint(j, *angles.limits(j)) for j in arm.joints],
+        max_joint_speed_dps=arm.max_joint_speed_dps,
         heartbeat_timeout_s=HEARTBEAT_TIMEOUT_S,
-        gripper=protocol.Gripper(GRIPPER, *angles.limits(GRIPPER)),
+        gripper=protocol.Gripper(arm.gripper, *angles.limits(arm.gripper), units=arm.gripper_units),
         base=None
         if not EMBODIMENT.has_base
         else protocol.Base(
@@ -236,7 +243,8 @@ def describe():
             turn_tol_deg=BASE_THETA_TOL_DEG,
         ),
         cameras=[
-            protocol.Camera(role, mount, controls=camera_controls is not None and role in camera_controls.devices)
+            protocol.Camera(role, mount, controls=camera_controls is not None and role in camera_controls.devices,
+                            depth=role in EMBODIMENT.depth_cameras)
             for role, mount in EMBODIMENT.camera_mounts.items()
         ],
         calibration=bridge.arm_calibration_state(),
@@ -382,6 +390,19 @@ def auto_frame(cam_name: str, after: float = 0.0):
         return Response(status_code=504)
     jpeg, captured = got
     return Response(jpeg, media_type="image/jpeg", headers={"X-Capture-Time": f"{captured:.4f}"})
+
+
+@app.get(protocol.frame_depth("{cam_name}"))
+def auto_frame_depth(cam_name: str, after: float = 0.0):
+    """The depth image aligned to the colour frame (a 16-bit PNG, mm, 0 where there is none),
+    captured after `after`, for a camera described with depth."""
+    if cam_name not in EMBODIMENT.depth_cameras:
+        return JSONResponse({"ok": False, "reason": f"the {cam_name} camera has no depth here"}, status_code=404)
+    got = bridge.get_depth_png_after(cam_name, after)
+    if got is None:
+        return Response(status_code=504)
+    png, captured = got
+    return Response(png, media_type="image/png", headers={"X-Capture-Time": f"{captured:.4f}"})
 
 
 @app.websocket("/ws/control")
@@ -677,6 +698,15 @@ def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
 
     global bridge, gamepad, camera_controls, EMBODIMENT
     EMBODIMENT = embodiment
+    if embodiment.make_bridge is not None:  # an arm with its own driver (not LeRobot's Feetech bus)
+        auto_control.use_arm(arm_models.get(embodiment.arm_model))
+        bridge = embodiment.make_bridge(args)
+        bridge.start()
+        try:
+            asyncio.run(_run_servers(args))
+        finally:
+            bridge.stop()
+        return
     if args.mock:
         logger.info("Starting with MockLeKiwi (no hardware).")
         robot = MockLeKiwi()

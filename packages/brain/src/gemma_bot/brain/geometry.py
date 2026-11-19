@@ -42,7 +42,7 @@ import numpy as np
 
 from gemma_bot.brain import params as prm, paths
 from gemma_bot.brain.cameras import Cameras, on_plane, to_image
-from gemma_bot.brain.common.arm import tool_orientation
+from gemma_bot.brain.common.arm import ARM, tool_orientation
 
 MAKERS = {
     "floor_tcp_z_m": "calibrate_floor.py",
@@ -178,12 +178,12 @@ class Geometry:
     # --- the wrist camera, the gripper vertical over the reach point ---
 
     def tcp_pose(self, height: float, roll_deg: float = 0.0, dx: float = 0.0, dy: float = 0.0) -> np.ndarray:
-        """The TCP pointing straight down over the reach point (plus dx, dy), the jaw tips
-        `height` above the floor, turned roll_deg about its axis: the pose the wrist skills
-        look from."""
+        """The TCP at the robot's working tilt (straight down, or prm.GRASP_PITCH_DEG) over the reach
+        point (plus dx, dy), the jaw tips `height` above the floor, turned roll_deg about its axis:
+        the pose the wrist skills look from."""
         x, y = prm.REACH_POINT_X_M.value + dx, dy
         pose = np.eye(4)  # convention: a 4x4 pose
-        pose[:3, :3] = tool_orientation(x, y, 90.0, roll_deg)  # convention: pointing straight down
+        pose[:3, :3] = tool_orientation(x, y, prm.GRASP_PITCH_DEG.value, roll_deg)
         pose[:3, 3] = [x, y, self.floor(x, y) + height]
         return pose
 
@@ -428,7 +428,9 @@ def modelled_grasp_target(geom: Geometry) -> tuple[np.ndarray, list[float]]:
     x, y = geom.tcp_pose(h)[:2, 3]
     half, w = prm.TAUGHT_OBJECT_LENGTH_M.value / 2, prm.TAUGHT_OBJECT_WIDTH_M.value
     target = np.asarray(geom.wrist_image([x, y, top], h), float)
-    corners = np.array([geom.wrist_image([x + dx, y + dy, top], h) for dx in (0.0, w) for dy in (-half, half)])
+    # Parallel jaws (the Pika) hold it centred on the TCP, its middle the target (goals._WristPointGoal).
+    near = -w / 2 if ARM.parallel_jaws else 0.0
+    corners = np.array([geom.wrist_image([x + dx, y + dy, top], h) for dx in (near, near + w) for dy in (-half, half)])
     return target, [*corners.min(axis=0).tolist(), *corners.max(axis=0).tolist()]
 
 

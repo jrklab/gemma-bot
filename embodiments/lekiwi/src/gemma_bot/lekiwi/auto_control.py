@@ -67,6 +67,19 @@ IK_ARM_JOINTS = [f"arm_{name}" for name in kin.JOINT_NAMES]
 GRIPPER = "arm_gripper"
 ARM_JOINTS = [*IK_ARM_JOINTS, GRIPPER]
 
+
+def use_arm(model) -> None:
+    """Drive another arm model than the SO-101 (gemma_bot.models.arm_models; one per process):
+    its chain, joint names, jaw tip offset and joint speed cap replace the SO-101's here. Called
+    once, before the first AutoController is made (server.main with the embodiment's model)."""
+    global kin, IK_ARM_JOINTS, GRIPPER, ARM_JOINTS, JAW_TIP_OFFSET_M, MAX_JOINT_SPEED
+    kin = model.kin
+    IK_ARM_JOINTS = model.joints
+    GRIPPER = model.gripper
+    ARM_JOINTS = [*IK_ARM_JOINTS, GRIPPER]
+    JAW_TIP_OFFSET_M = model.jaw_tip_offset_m
+    MAX_JOINT_SPEED = model.max_joint_speed_dps
+
 # 1.5 s (was 0.6): over the robot's Wi-Fi hotspot the Mac's heartbeats arrive with 1.5-4 s
 # gaps a few times a minute (Oct 24: 11 gaps > 0.6 s in 84 s), while the cable never exceeded
 # 32 ms. Worst case after a real loss: the arm keeps moving ~1.5 s (a few mm at these

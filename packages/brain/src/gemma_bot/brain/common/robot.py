@@ -221,6 +221,20 @@ class Robot:
         headers, jpeg = self._request("GET", f"{protocol.frame(cam)}?after={after_pi:.4f}", timeout=3.0)
         return jpeg, float(headers.get("X-Capture-Time", "0")) - off
 
+    def frame_depth(self, cam: str, after: float = 0.0):
+        """The camera's depth image (uint16 mm, aligned to its colour frame, 0 where unknown)
+        captured after `after` (Mac wall-clock time), and its capture time on the Mac clock."""
+        import cv2
+        import numpy as np
+
+        if self._clock_offset is None:
+            self.status()
+        off = self._clock_offset
+        after_pi = after + off if after > 0 else 0.0
+        headers, png = self._request("GET", f"{protocol.frame_depth(cam)}?after={after_pi:.4f}", timeout=3.0)
+        depth = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
+        return depth, float(headers.get("X-Capture-Time", "0")) - off
+
     def stop(self) -> None:
         self._json("POST", protocol.STOP)
 

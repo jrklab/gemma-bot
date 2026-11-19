@@ -55,6 +55,9 @@ def _robot_section(name: str) -> dict[str, float]:
 # Where this robot's arm lies when set down, placed by hand ([rest]: the self-calibration's
 # reference, measured in its calibration); {} for the built-in SO-101 rest (LeKiwi's).
 ROBOT_REST = _robot_section("rest")
+# This robot's arm (gemma_bot.models.arm_models): its kinematics, joints and constants ([arm] model;
+# the SO-101's when not given). The robot's /v1/describe must say the same (common/arm.Calibration).
+ARM_MODEL = str(_ROBOT_CONFIG.get("arm", {}).get("model", "so101_new_calib"))
 JAW_COLOUR = str(_ROBOT_CONFIG.get("gripper", {}).get("jaw_colour", "blue"))  # vision.JAW_HUES
 # How this robot's cameras are calibrated, if not as LeKiwi ([calibration]: the floor board's place,
 # the views' heights and shapes, an upright board or not; calibration/capture_cameras.py).
@@ -136,6 +139,7 @@ PUT_DOWN_FREE_M = Param(0.03, "RULE", "the desk arm's put-down goes freely down 
 SERVO_GAIN = Param(0.8, "RULE", "fraction of the measured error corrected per look: 0.5 until Oct 28; with a measured image Jacobian (the fitted one until Oct 30, the camera model's since, within 3 px of each other on logged moves) less damping is needed, and the simulated servo converges at 0.8 with the Jacobian 30% off either way")
 STEP_IN_VIEW_FRACTION = Param(0.25, "RULE", "one move may shift the target by at most this share of the image, so it stays in view")
 REACH_POINT_X_M = Param(_robot("arm.reach_point_x_m"), "ROBOT", "where the base parks the object (arm x): vertical reach at 10 cm is 0.14-0.28 m; owner: 0.22 sat too close to the base")
+GRASP_PITCH_DEG = Param(_robot("arm.grasp_pitch_deg"), "ROBOT", "the gripper's tilt down from horizontal for its looks, servo and grasps (90: straight down): the SO-101s straight down; the PiPER's long Pika at 75, where straight down its J5 stops the tips 8.2 cm over the table, under a tennis ball's final look (8.4 cm), and at 75 every joint stays 8.6 deg inside its limits from 10 cm up to the table (piper_sim/robot.toml)")
 HOVER_HEIGHT_M = Param(_robot("arm.hover_height_m"), "ROBOT", "line-up and first servo height (LeKiwi's 10 cm; the desk arm reaches no higher than 8.9 cm straight down): the object fills a small part of the view, with room to line up (the fitted image Jacobian was measured at 9.4 cm; the camera model holds at any height)")
 ROUND_CLOSE_BELOW_M = Param(0.0075, "RULE", "a round object's close this far below the middle of its widest part: the jaws hold it above their tips, and closed at the middle the tennis ball was held above its middle (owner, Nov 6: 5-10 mm lower)")
 JAW_DEPTH_M = Param(_robot("gripper.jaw_depth_m"), "ROBOT", "how far up an object the jaws reach from their tips (to the gripper's palm): a close lower than the object's height less this would press its top into the palm. SO-101 jaws, 6.3 cm by the owner's ruler (Nov 4; the URDF has the jaws as meshes only, no such length)")
@@ -143,6 +147,12 @@ PROFILE_BAND_M = Param(0.003, "RULE", "the side silhouette's rows within this of
 MARKED_MISS_SPAN = Param(3.0, "RULE", "after a place by a container's marker, an object seen on the floor further from the release than this many times how far inside the near wall it was let go (actions.release_inside, ~4.3 cm for the tennis ball) is another one, not a miss off the rim (Nov 6: three balls on the floor)")
 MIN_HOVER_PITCH_DEG = Param(45.0, "RULE", "the shallowest tilt a hover takes when the gripper can't reach its height pointing straight down (actions.hover_at): at the reach point straight down reaches 16 cm, 75 deg 22 cm, 45 deg 30 cm (computed, Nov 6), under the 11.5 cm shoe box's hover of 17.6 cm")
 HEIGHT_TOL_M = Param(0.005, "RULE", "a carry or hover settling more than this below its goal (the arm's measured height: it sags under a load, ~2 cm stretched out, more holding the 60 g tennis ball, which then pushed the cup, Nov 5) is raised by the difference, once")
+DEPTH_OVER_FLOOR_M = Param(0.004, "RULE", "a depth point this far over the floor plane is on the object, not the table: twice the D405's noise at the hover's ~0.2 m (sd ~0.8 mm, bench-results.md's 8 mm spread at 467 mm scaled by distance squared) and the floor fit's flatness (3.3 mm over 12 cm, Oct 27)")
+DEPTH_TOP_PERCENTILE = Param(95.0, "RULE", "an object's top from depth: this percentile of its points' heights (the highest few are noise; the D405's own spread)")
+DEPTH_EDGE_SHARE = Param(0.15, "RULE", "an object's outer ring from depth: its points this share furthest from its middle, seen from above")
+DEPTH_ROUND_SHARE = Param(0.15, "RULE", "a top this much higher than its outer ring (as a share of the top) is rounded: the 64.5 mm ball's ring 0.23-0.27 of its top lower in the sim (Nov 19; at 0.25 one of two read flat), a flat top's ~0")
+DEPTH_REACH_PERCENTILE = Param(98.0, "RULE", "an object's half width from depth: this percentile of its points' distances from its middle (the furthest few are noise)")
+DEPTH_MIN_POINTS = Param(30, "RULE", "fewer depth points on the object than this: not measured (the D405 gives none on plain, dark or close surfaces)")
 LOOK_CLEARANCE_M = Param(0.02, "RULE", "jaw tips above the object's measured top at the last look (Skills.final_look_height): more than the front camera's height error (~2 mm over 149 approaches) and the servo's jitter; the fixed 3 cm before Oct 31 left 1.9 cm over the 11.4 mm brick, 7 mm over the 23 mm light green block")
 FINAL_LOOK_HEIGHT_M = Param(TAUGHT_OBJECT_HEIGHT_M.value + LOOK_CLEARANCE_M.value, "RULE", "the last look height for the taught object, where no object's height applies (the lift's least rise, setting down beside another object)")
 ON_CONTAINER_SHARE = Param(0.8, "RULE", "the place check: an object box with this share of its area inside the container's box, and not reaching below it, is the container's own print, not the object fallen beside it (Nov 4: the cup's green band boxed as the light green block, which was in the cup)")

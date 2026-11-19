@@ -124,3 +124,21 @@ def shifted_calibration(
         if c["range_min"] < 0 or c["range_max"] > resolution - 1:
             raise ValueError(f"{joint}: shifting by {ticks} ticks puts its range outside 0..{resolution - 1}")
     return out
+
+
+class DegreeAngles:
+    """JointAngles' interface for an arm whose driver already works in degrees (the PiPER's
+    piper_sdk, the gripper in mm): no conversion, the limits from its arm model."""
+
+    def __init__(self, limits: dict[str, tuple[float, float]], gripper: str = GRIPPER):
+        self._limits = dict(limits)  # every joint's, the gripper's included
+        self.gripper = gripper
+
+    def to_deg(self, joint: str, units: float) -> float:
+        return units
+
+    def to_units(self, joint: str, deg: float) -> float:
+        return deg
+
+    def limits(self, joint: str) -> tuple[float, float]:
+        return self._limits.get(joint, (-math.inf, math.inf))

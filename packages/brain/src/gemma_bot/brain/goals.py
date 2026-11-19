@@ -34,6 +34,7 @@ import numpy as np
 
 from gemma_bot.brain import body, params as prm
 from gemma_bot.brain.cameras import IMAGE_PX
+from gemma_bot.brain.common.arm import ARM
 from gemma_bot.brain.geometry import MissingCalibrationError, front_view_margin, require_grasp_target
 
 
@@ -99,7 +100,9 @@ class _WristPointGoal:
 
     def error(self, det: Detection, sk) -> np.ndarray:
         h = sk.height()
-        return self.target(sk, h) - np.array([det.box[2], det.center[1]])
+        # Parallel jaws (the Pika) close on the TCP: the object's middle goes there, not its edge.
+        u = det.center[0] if ARM.parallel_jaws else det.box[2]
+        return self.target(sk, h) - np.array([u, det.center[1]])
 
     def done(self, err: np.ndarray, sk) -> bool:
         j = self._jac(sk, sk.height())
