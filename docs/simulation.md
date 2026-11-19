@@ -491,6 +491,36 @@ The arm's friction and response (Nov 18, afternoon; not settled):
     the lift's read at 6.3 mm low.
   - None of the defaults changed: `LEKIWI_STIFFNESS` 0.025, the model's friction.
 
+Phase 5, first batches (Nov 18, afternoon; `tools/sim_lekiwi_trials.py`, judged by the truth):
+- **The runner:** the robot back at the room's middle, the room reset, the task's two objects at
+  seeded spots, a seeded light (`POST /v1/sim/light`: the four lights moved up to 0.5 m, their and
+  the ambient share within +/-1/3, each camera's exposure target within the robot's 31-42 L*),
+  then `plan-brain` with the owner's command. It watches the moved object (when it left the floor,
+  where it came down) and keeps the end positions.
+- **Results:** mixed, half far (`20261118T133232`): 0 of 10. Near only (`20261118T144204`): 2 of
+  10, both brick into bowl. Ball only, near (`20261118T151956`): 2 of 5.
+- **The sim's faults found:**
+  - The bowl's fitted colour, applied at last, made its outside the floor's brightness (L* 39 vs
+    40): Gemma lost it past 0.6 m (0 of 4; 7 of 8 before). Its outside now has its own colour,
+    fitted to the front camera (0.66 of the floor's L*, the robot's 0.64); still against the sim's
+    bright white walls, where the robot's room is dim and cluttered (step 4).
+  - The ball slips out of the jaws during the base's quick turns (2-3 of 5 ball trials, 12-17 s
+    after the pick). The sim's jaws stop at 46.6-48.7 deg on the rigid ball; the robot's close on
+    it reads 44.0 deg, its felt squeezed. The robot's ball carries held (2 in plan runs, 5 of 5
+    trials).
+  - Harness: objects 1.17 m out pressed the arm into the 3 x 3 m room's wall (now 1.0 m at most); a
+    timed-out brain left running (now its process group is stopped, and each trial waits for the
+    executor to be idle).
+- **The brain's, for later** (they would happen on the robot too):
+  - The place doesn't check the grip before its release, and its check after counts "not on the
+    floor near" as in: a ball dropped in the carry made 3 false successes.
+  - A remembered sighting that is wrong (the red brick boxed as the ball and as the box, run
+    `20261118T134126-plan`) or gone traps the approach: done by the odometry, it re-looks from
+    there 8 times, three times over, without looking round.
+  - The pick refused when the brick's roll lands past the wrist's limit (161.3 deg; limit 162.8):
+    the brick is symmetric, so the roll the other way would do (run `20261118T151004-plan`).
+  - The ball's aim met the ball at 5-6 cm (open item 4 again, run `20261118T151957-plan`).
+
 Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
 holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
 `make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),

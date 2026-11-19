@@ -106,7 +106,6 @@ class SimCamera(Camera):
 
     def _run(self) -> None:
         lens = self.world.lenses.get(self.config.name, model.lens(np.eye(3), np.zeros(5)))
-        sensor = getattr(self.world, "sensors", {}).get(self.config.name)
         rng = np.random.default_rng()
         renderer = mujoco.Renderer(self.world.m, lens["size"][1], lens["size"][0])
         try:
@@ -116,6 +115,7 @@ class SimCamera(Camera):
                 with self.world.lock:
                     renderer.update_scene(self.world.d, camera=self.config.name)
                 frame = model.frame(renderer.render(), lens)
+                sensor = getattr(self.world, "sensors", {}).get(self.config.name)  # each frame: a trial may change it
                 frame = develop(frame, sensor, rng) if sensor is not None else frame.copy()
                 self._frame, self._frame_t = frame, time.monotonic()
                 self._new.set()

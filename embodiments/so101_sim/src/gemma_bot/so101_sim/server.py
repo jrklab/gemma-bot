@@ -70,6 +70,17 @@ def sim_place(body: dict = Body(...)):
     return _truth(world)
 
 
+@server.app.post("/v1/sim/light")
+def sim_light(body: dict = Body(...)):
+    """{xy: [[x, y], ...] one per room light, diffuse, ambient, mean_l: {camera: L*}}, any of
+    them: the room's light changed (SimWorld.set_lighting); returns it as it now is."""
+    world = _world()
+    try:
+        return world.set_lighting(body.get("xy"), body.get("diffuse"), body.get("ambient"), body.get("mean_l"))
+    except (KeyError, ValueError) as e:
+        raise HTTPException(400, f"can't light it so: {e}") from e
+
+
 SO101_SIM = server.Embodiment(
     name="so101_sim",
     camera_mounts={"wrist": "arm"},

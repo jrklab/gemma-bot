@@ -191,3 +191,18 @@ def test_the_sensor_white_balances_exposes_and_adds_noise():
     assert lab[..., 0].mean() * 100 / 255 == pytest.approx(40.0, abs=1.5)  # exposed to the target
     assert abs(out[..., 0].mean() - out[..., 2].mean()) < 3  # grey world: no colour cast left
     assert np.std(out[60:, 100:, 1].astype(float)) == pytest.approx(3.0, abs=0.6)  # the noise
+
+
+def test_a_trial_can_change_the_rooms_light():
+    from gemma_bot.so101_sim.camera import Sensor
+    from gemma_bot.so101_sim.robot import LEKIWI_CALIB
+
+    world = SimWorld(LEKIWI_CALIB)
+    world.sensors = {"front": Sensor(mean_l=37.8, noise_sd=4.0)}
+    before = world.lighting()
+    assert len(before["xy"]) == 4  # model.ROOM_LIGHT_GRID
+    after = world.set_lighting(xy=[[0.1 * k, -0.2] for k in range(4)], diffuse=0.3, ambient=0.5, mean_l={"front": 33.0})
+    assert after["xy"][3] == [0.3, -0.2] and after["diffuse"] == pytest.approx(0.3)
+    assert after["ambient"] == pytest.approx(0.5) and after["mean_l"] == {"front": 33.0}
+    with pytest.raises(ValueError):
+        world.set_lighting(xy=[[0, 0]])

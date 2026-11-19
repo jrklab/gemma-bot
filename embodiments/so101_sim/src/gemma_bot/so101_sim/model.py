@@ -359,7 +359,7 @@ def _lights(room: bool) -> str:
         for j in range(ny):
             x = (i + 0.5) / nx * ROOM_LIGHT_SPAN_M[0] - ROOM_LIGHT_SPAN_M[0] / 2
             y = (j + 0.5) / ny * ROOM_LIGHT_SPAN_M[1] - ROOM_LIGHT_SPAN_M[1] / 2
-            out.append(f'<light pos="{x:.3f} {y:.3f} {ROOM_LIGHT_Z_M}" dir="0 0 -1" directional="false" '
+            out.append(f'<light name="room_light_{i}_{j}" pos="{x:.3f} {y:.3f} {ROOM_LIGHT_Z_M}" dir="0 0 -1" directional="false" '
                        f'diffuse="{each:.4f} {each:.4f} {each:.4f}" specular="0 0 0" castshadow="true"/>')
     return "\n    ".join(out)
 
@@ -433,10 +433,11 @@ def brick_xml(name: str, colour: str = "dark green") -> str:
 
 
 def bowl_xml(name: str, diameter: float | None = None, height: float | None = None, rgba: str | None = None,
-             base_diameter: float | None = None, band=None) -> str:
+             base_diameter: float | None = None, band=None, outside: str | None = None) -> str:
     """A thin-walled bowl, BOWL's unless the scene gives its size: `diameter` across the rim,
     `base_diameter` across the base (None: straight), and its printed band (centre and height as
-    shares of the bowl's height, its RGBA; None: BOWL's thin stripe at 0.65). LeKiwi's paper bowl:
+    shares of the bowl's height, its RGBA; None: BOWL's thin stripe at 0.65), and its outside's own
+    colour (`outside`, a skin over the wall; None: the wall's). LeKiwi's paper bowl:
     6.3 cm tall, 9.5 cm across, tapered (configs/lekiwi_sim/scenes/room.toml)."""
     rt, h, t, n = (diameter or BOWL["diameter"]) / 2, height or BOWL["height"], BOWL["wall"], BOWL["segments"]
     rb = (base_diameter or 2 * rt) / 2
@@ -451,11 +452,13 @@ def bowl_xml(name: str, diameter: float | None = None, height: float | None = No
         q = _quat(np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1]]) @ np.array([[ct, 0, st], [0, 1, 0], [-st, 0, ct]]))  # yaw, then the taper's tilt
         seg = 2 * np.pi * rm / n
         walls.append(f'      <geom type="box" size="{t / 2} {seg / 2 + 0.0004:.5f} {slant / 2:.5f}" pos="{rm * np.cos(a):.5f} {rm * np.sin(a):.5f} {h / 2}" quat="{q}" rgba="{rgba or COLOURS["bowl"]}" mass="{BOWL["mass"] * 0.8 / n:.6f}" {GRIP_CONTACT}/>')
-        z = centre * h
-        r = rb + (rt - rb) * centre + (t / 2 + 0.0002) * np.cos(tilt)
-        z -= (t / 2 + 0.0002) * np.sin(tilt)
-        seg_b = 2 * np.pi * r / n
-        walls.append(f'      <geom type="box" size="0.0002 {seg_b / 2 + 0.0004:.5f} {share * slant / 2:.5f}" pos="{r * np.cos(a):.5f} {r * np.sin(a):.5f} {z:.5f}" quat="{q}" rgba="{band_rgba}" mass="0" contype="0" conaffinity="0"/>')
+        for colour, z_share, z_len, out in ((outside, 0.5, 1.0, 0.0002), (band_rgba, centre, share, 0.0006)):
+            if colour is None:
+                continue
+            z = z_share * h - (t / 2 + out) * np.sin(tilt)  # on the wall's outside, out this far
+            r = rb + (rt - rb) * z_share + (t / 2 + out) * np.cos(tilt)
+            seg_b = 2 * np.pi * r / n
+            walls.append(f'      <geom type="box" size="0.0002 {seg_b / 2 + 0.0004:.5f} {z_len * slant / 2:.5f}" pos="{r * np.cos(a):.5f} {r * np.sin(a):.5f} {z:.5f}" quat="{q}" rgba="{colour}" mass="0" contype="0" conaffinity="0"/>')
     wall_xml = "\n".join(walls)
     return f"""    <body name="{name}" pos="0.18 -0.08 0">
       <freejoint name="{name}"/>
@@ -556,7 +559,8 @@ def object_xml(obj: dict) -> str:
         # its colour by name or as RGBA (the fitted colour was an RGBA string, read as no colour: Nov 18)
         colour = obj.get("colour")
         return bowl_xml(name, obj.get("diameter"), obj.get("height"), COLOURS.get(colour, colour) if colour else obj.get("rgba"),
-                        obj.get("base_diameter"), None if band is None else (band["centre"], band["height"], band["colour"]))
+                        obj.get("base_diameter"), None if band is None else (band["centre"], band["height"], band["colour"]),
+                        obj.get("outside_colour"))
     if kind == "ball":
         return ball_xml(name, obj.get("diameter"))
     if kind == "box":

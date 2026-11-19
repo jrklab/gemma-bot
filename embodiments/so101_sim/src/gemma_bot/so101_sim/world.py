@@ -280,6 +280,38 @@ class SimWorld:
                 out[key] = [round(float(x), 4) for x in v[np.argmin(v[:, 2])]]
             return out
 
+    def lighting(self) -> dict:
+        """The room's lights (model.ROOM_LIGHT_GRID: each one's x, y), their diffuse share all
+        together, the ambient share, and each camera's exposure target (camera.Sensor mean_l)."""
+        with self.lock:
+            ids = [i for i in range(self.m.nlight) if self.m.light(i).name.startswith("room_light")]
+            return {"xy": [[round(float(v), 3) for v in self.m.light_pos[i][:2]] for i in ids],
+                    "diffuse": round(float(sum(self.m.light_diffuse[i][0] for i in ids)), 4),
+                    "ambient": round(float(self.m.vis.headlight.ambient[0]), 4),
+                    "mean_l": {k: s.mean_l for k, s in self.sensors.items()}}
+
+    def set_lighting(self, xy=None, diffuse: float | None = None, ambient: float | None = None,
+                     mean_l: dict | None = None) -> dict:
+        """Change the room's light for a trial (lighting()'s fields; those not given stay)."""
+        import dataclasses
+
+        with self.lock:
+            ids = [i for i in range(self.m.nlight) if self.m.light(i).name.startswith("room_light")]
+            if xy is not None:
+                if len(xy) != len(ids):
+                    raise ValueError(f"the room has {len(ids)} lights, {len(xy)} positions given")
+                for i, p in zip(ids, xy, strict=True):
+                    self.m.light_pos[i][:2] = p
+            if diffuse is not None:
+                for i in ids:
+                    self.m.light_diffuse[i][:] = diffuse / len(ids)
+            if ambient is not None:
+                self.m.vis.headlight.ambient[:] = ambient
+            for k, v in (mean_l or {}).items():
+                self.sensors[k] = dataclasses.replace(self.sensors[k], mean_l=float(v))
+            mujoco.mj_forward(self.m, self.d)
+        return self.lighting()
+
     def cameras(self) -> dict[str, dict]:
         """Each camera's pose in the world's frame, OpenCV's way (z along the view, y down): its
         position (m) and the rotation from the camera's axes to the world's, to cast a real

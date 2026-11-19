@@ -44,7 +44,12 @@ colour = "0.645 0.655 0.675 1"  # fitted to LeKiwi's frames (so101_sim/model.py 
 # 0.80 of the rim's width); its green band low, centred 0.36 of the height up and 0.17 of it tall,
 # half the body's brightness (RGB 0.48 0.54 0.53 of it in that frame).
 base_diameter = 0.076
-band = { centre = 0.36, height = 0.17, colour = "0.31 0.35 0.355 1" }
+# Its outside darker than its inside, as the robot's front camera sees it (L* 26 against the inside's
+# 45 at the wrist, sim_look_fit): with the inside's colour all over, the sim's outside read 39 against
+# the floor's 40, and Gemma lost it past 0.6 m (0 of 4; 7 of 8 before the colour applied, Nov 18). L*
+# 39 -> 26 is 0.69 of the sRGB value; the band half the outside's, as measured.
+outside_colour = "0.445 0.452 0.466 1"
+band = { centre = 0.36, height = 0.17, colour = "0.214 0.243 0.245 1" }
 x = 0.75
 y = -0.30
 
