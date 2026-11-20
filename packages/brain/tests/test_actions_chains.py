@@ -237,6 +237,39 @@ def test_look_around_backs_up_first_for_an_object_remembered_too_close_to_see():
     assert moves == [((-prm.LOOK_BACK_M.value, 0.0), None)]
 
 
+def test_a_drop_while_carrying_ends_the_look_around_before_the_next_base_move():
+    # Sim set B (run 20261119T154757-plan): the ball taken from the jaws on a turn of the search
+    # for the box, which went on round and backed 0.3 m onto it.
+    from gemma_bot.brain.primitives import Result
+
+    moves = []
+    events = []
+
+    class W:
+        geom = geom(-0.11)
+        holding = "tennis ball"
+        find = staticmethod(lambda obj, cam, fast_ok=True: None)
+        ev = staticmethod(lambda name, **k: events.append(name))
+
+        def held(self):
+            return len(moves) < 2  # taken out on the second turn
+
+        def move(self, part, **k):
+            moves.append(k)
+            return Result(True)
+
+    w = W()
+    w.geom.front = {"u_per_deg": 0.0184}
+    r = actions.look_around(w, "box")
+    assert not r.ok and r.data["dropped"] and "dropped the tennis ball" in r.reason
+    assert len(moves) == 2 and events == ["dropped"]
+    # Not carrying (a pick's search): the jaws aren't asked.
+    w = W()
+    w.holding, moves[:] = None, []
+    w.held = lambda: pytest.fail("asked the jaws while not carrying")
+    assert not actions.look_around(w, "box").ok and len(moves) > 2
+
+
 def test_look_around_starts_from_memory_instead_of_looking_all_round():
     from gemma_bot.brain.primitives import Result
 

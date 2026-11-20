@@ -382,6 +382,17 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
     fast_ok: as Skills.find. look: what one look is (default the front camera's find), returning
     what it found or None (find_marker)."""
     look = look or (lambda: sk.find(obj, "front", fast_ok=fast_ok))
+    held = getattr(sk, "holding", None)
+
+    def base(**k) -> Result:
+        # Carrying: the jaws checked before every base move, so a drop on a turn ends the search
+        # there, not after more driving blind (sim set B, run 20261119T154757-plan: the ball
+        # taken on a turn, the place went on round and backed 0.3 m onto it, 62 N, and timed out).
+        if held and not sk.held():
+            sk.ev("dropped", obj=held, looking_for=obj)
+            return Result(False, f"dropped the {held} while looking for the {obj}", {"dropped": True})
+        return sk.move("base", **k)
+
     if not body.has_base(getattr(sk, "robot", None)):  # nothing to turn: the one view there is
         det = look()
         if det is None:
@@ -396,7 +407,7 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
         turn = sk.geom.front_turn_and_distance(p)[0]
         if abs(turn) > sk.geom.front_view_deg() / 2:
             sk.ev("turn_to_remembered", obj=obj, turn_deg=round(turn, 1))
-            r = sk.move("base", roll=wrap_deg(turn))
+            r = base(roll=wrap_deg(turn))
             if not r.ok:
                 return r
         # Closer than the nearest floor the front camera sees: back up first, not after a whole
@@ -405,7 +416,7 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
         nearest = near_distance(sk.geom.cams, sk.geom.front_point(BOTTOM_CENTRE))
         if near_distance(sk.geom.cams, p) < nearest:
             sk.ev("back_up_to_see", obj=obj)
-            r = sk.move("base", delta=(-prm.LOOK_BACK_M.value, 0.0))
+            r = base(delta=(-prm.LOOK_BACK_M.value, 0.0))
             if not r.ok:
                 return r
     det = look()
@@ -416,7 +427,7 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
     step = (1 - prm.LOOK_OVERLAP.value) * sk.geom.front_view_deg()  # share of the view's width, in deg
     for backed in (False, True):
         if backed:
-            r = sk.move("base", delta=(-prm.LOOK_BACK_M.value, 0.0))
+            r = base(delta=(-prm.LOOK_BACK_M.value, 0.0))
             if not r.ok:
                 return r
             det = look()
@@ -426,7 +437,7 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
         for off in look_offsets(step):
             # The short way round: from 163 deg right to facing backwards is 17 deg, not 343
             # (Oct 28: asked for 343 and refused).
-            r = sk.move("base", roll=wrap_deg(off - at))
+            r = base(roll=wrap_deg(off - at))
             if not r.ok:
                 return r
             at = off
@@ -435,7 +446,7 @@ def look_around(sk: Skills, obj: str, fast_ok: bool = True, look=None, from_memo
             det = look()
             if det is not None:
                 return Result(True, data={"turned": at, "backed": backed, "det": det})
-        r = sk.move("base", roll=-at)  # face the start again before backing up or giving up
+        r = base(roll=-at)  # face the start again before backing up or giving up
         if not r.ok:
             return r
     return Result(False, f"no {obj} in a full look around, nor after backing up")
@@ -552,6 +563,8 @@ def approach_marker(sk: Skills, container: str, stop_short: float, look: bool = 
     inside = release_inside(sk)
     if look:
         r = look_around(sk, container, look=lambda: find_marker(sk, container))
+        if not r.ok and r.data.get("dropped"):
+            return r
         if not r.ok:
             return Result(False, f"no marker of the {container} in view", {"no_marker": True})
         m = r.data["det"]
