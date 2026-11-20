@@ -71,6 +71,28 @@ def client(monkeypatch, piper_arm):
     bridge.stop()
 
 
+def test_read_only_it_serves_the_arm_and_camera_but_never_enables_sends_or_takes_commands(monkeypatch, piper_arm):
+    arm = FakeArm({"j2": 30.0, "j3": -40.0, "j5": 20.0})
+    bridge = PiperBridge(arm, {"wrist": FakeCamera()}, {"j5": 2.72}, read_only=True)
+    bridge.start()
+    monkeypatch.setattr(server, "bridge", bridge)
+    monkeypatch.setattr(server, "EMBODIMENT", PIPER)
+    c = TestClient(server.app)
+    try:
+        assert c.get(protocol.STATUS).json()["joints"]["arm_j5"] == pytest.approx(22.72)
+        assert c.get(protocol.frame("wrist")).status_code == 200
+        r = c.post(protocol.ENABLE)
+        assert r.status_code == 409 and "read-only" in r.json()["reason"]
+        r = c.post(protocol.CMD, json={"cmd": "joints", "joints": {"arm_j6": 10.0}})
+        assert r.status_code == 409 and "not in auto mode" in r.json()["reason"]
+        c.post(protocol.STOP)
+        bridge.emergency_stop()
+        time.sleep(0.1)  # a few of the loop's ticks
+    finally:
+        bridge.stop()
+    assert not arm.enabled and arm.sent == []
+
+
 def test_it_describes_the_piper_its_pika_in_mm_and_the_wrist_cameras_depth(client):
     c, _, _ = client
     d = protocol.Description.from_dict(c.get(protocol.DESCRIBE).json())

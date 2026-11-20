@@ -1,0 +1,43 @@
+# The real AgileX PiPER with the Pika gripper and its D405 (executor: gemma_bot.piper's piper-server
+# on the Linux laptop the arm and camera are plugged into; the brain here reaches it over HTTP).
+# Copied from configs/piper_sim (Nov 19): the sim's values, from the real arm's work in
+# dual-piper-teleop and this arm's model, not re-measured on the real arm yet. calib.json's wrist K
+# is the datasheet's until `piper-check --write-calib configs/piper/calib.json` on the laptop.
+
+[executor]
+# The laptop's address: edit, or set GEMMA_BOT_EXECUTOR_URL (it wins). A name here, not a guess
+# at an address, so a wrong one fails to connect rather than reaching another robot.
+url = "http://piper-laptop.local:8000"  # piper-server's default port
+
+[arm]
+model = "piper"            # gemma_bot.models.arm_models
+# Straight down the Pika's tips reach at most 8.7 cm over the table, 20-28 cm out (8.2 at 18 and
+# 30), J5 at its 70 deg limit (this model's IK, Nov 19; dual-piper-teleop: "6 cm up at 33 cm out"):
+# a 7 cm hover cleared the tennis ball by 5 mm, and its final look (8.4 cm) was refused (run
+# 20261119T093653-skills-pick). Tilted 75 deg (outwards, along the reach), every joint stays 8.6 deg
+# inside its limits from 10 cm up down to the table over x 0.20-0.30, y +/-0.10 (80: 4.6; 90: out of
+# reach at 10 cm); dual-piper-teleop grasped at 60-80. The hover at LeKiwi's 10 cm.
+grasp_pitch_deg = 75.0
+reach_point_x_m = 0.25
+hover_height_m = 0.10
+free_speed_mps = 0.03      # dual-piper-teleop's straight-line speed on the real arm (tcp_speed_m_s)
+near_speed_mps = 0.02
+roll_from_rest_deg = 120.0 # J6's +/-120 (piper_kinematics' limit, dual-piper-teleop's clamp)
+fold_clear_m = 0.2         # convention: the folded Pika's tips are ~22 cm up (the zero pose), over anything on the table
+
+[gripper]                  # the Pika: parallel fingers, its opening in mm on the wire
+jaw_depth_m = 0.108        # its fingers, 81.5 to 190 mm from the flange
+empty_max_mm = 3.0         # dual-piper-teleop grasp_min_mm: closed wider than this holds something
+close_speed_dps = 39.0     # mm/s here (the Pika's units); as the SO-101's close, a convention
+jaw_colour = "red"         # unused by the sim's runs (the jaw calibration's); the Pika is dark grey
+
+[base]                     # unused: this robot has no base (its description says so); kept for params' keys
+speed_mps = 0.12
+turn_dps = 40.0
+min_turn_deg = 3.0
+
+[body]
+# No robot body around the arm: the table is what it must keep clear of, and it is the floor.
+front_x_m = 0.0
+top_z_m = 0.0
+floor_z_m = -0.027         # the table 2.7 cm below the base (dual-piper-teleop's fingertip touches)

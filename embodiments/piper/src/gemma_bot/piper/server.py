@@ -1,5 +1,6 @@
 """The PiPER's executor: LeKiwi's server (the /v1 protocol, auto mode) on the PiPER's bridge.
 
+    uv run piper-server --can can0 --read-only     the real arm, motors off: its state and frames only
     uv run piper-server --can can0                 the real arm (Linux: SocketCAN; piper_sdk, pyrealsense2)
 
 The simulated PiPER is gemma_bot.so101_sim's piper-sim-server, the same bridge on a MuJoCo arm.
@@ -24,6 +25,9 @@ J5_OFFSET_DEG = 2.72
 def _add_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--can", default="can0", help="The arm's SocketCAN interface (candleLight, or Cereb through slcand).")
     parser.add_argument("--d405-serial", default=None, help="The Pika's D405 (the first D405 found if not given).")
+    parser.add_argument("--read-only", action="store_true",
+                        help="Never enable the motors or send a command (only piper_sdk's start-up queries: firmware, limits): serve the arm's state and the camera.")
+    parser.add_argument("--no-camera", action="store_true", help="Without the D405 (the arm alone).")
     parser.add_argument("--j5-offset", type=float, default=J5_OFFSET_DEG, help="J5's zero offset, deg (added to readings).")
 
 
@@ -32,7 +36,8 @@ def _make_bridge(args: argparse.Namespace):
     from gemma_bot.piper.d405 import D405Source
     from gemma_bot.piper.io import SdkPiperIO
 
-    return PiperBridge(SdkPiperIO(args.can), {"wrist": D405Source(args.d405_serial)}, {"j5": args.j5_offset})
+    cameras = {} if args.no_camera else {"wrist": D405Source(args.d405_serial)}
+    return PiperBridge(SdkPiperIO(args.can), cameras, {"j5": args.j5_offset}, read_only=args.read_only)
 
 
 PIPER = server.Embodiment(

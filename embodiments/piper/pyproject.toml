@@ -19,6 +19,7 @@ real = ["piper_sdk>=0.6.2", "python-can>=4.3", "pyrealsense2>=2.55"]
 
 [project.scripts]
 piper-server = "gemma_bot.piper.server:main"
+piper-check = "gemma_bot.piper.check:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

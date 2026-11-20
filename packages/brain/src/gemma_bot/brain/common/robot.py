@@ -27,6 +27,7 @@ import contextlib
 import http.client
 import json
 import logging
+import os
 import threading
 import time
 import tomllib
@@ -46,8 +47,12 @@ DEFAULT_URL = CANDIDATE_URLS[0]
 
 
 def configured_url() -> str | None:
-    """This robot's executor, if its config names it ([executor] url in configs/<robot>/robot.toml:
-    the desk arm's runs on this computer); else None, and find_url looks on LeKiwi's links."""
+    """This robot's executor: GEMMA_BOT_EXECUTOR_URL if set (an executor on another computer whose
+    address changes, the real PiPER's on the Linux laptop), else its config's ([executor] url in
+    configs/<robot>/robot.toml: the desk arm's runs on this computer); else None, and find_url
+    looks on LeKiwi's links."""
+    if os.environ.get("GEMMA_BOT_EXECUTOR_URL"):
+        return os.environ["GEMMA_BOT_EXECUTOR_URL"]
     try:
         return tomllib.loads((paths.DATA / "robot.toml").read_text()).get("executor", {}).get("url")
     except OSError:

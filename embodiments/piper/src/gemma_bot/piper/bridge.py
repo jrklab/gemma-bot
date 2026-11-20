@@ -7,6 +7,11 @@ Only auto mode drives the arm here: no gamepad, VR, recording or playback (those
 that this robot has none). Out of auto mode, and after any abort, the arm holds its targets.
 Nothing here ever disables the motors: a disabled PiPER drops a raised arm.
 
+Read-only (read_only=True, piper-server --read-only): the motors are never enabled and no target
+is sent (piper_sdk's ConnectPort still sends its start-up queries: firmware, limits); the arm's state and the camera's frames are served, and auto mode is refused, so every
+command answers "not in auto mode". The real arm's first runs: the brain's looks and the page
+against the real feedback, before any motion (the owner's rule: confirm each new kind of motion).
+
 Zero offsets: joints read `offset` degrees short of their true angle get it added to every
 reading and taken off every command (dual-piper-teleop: J5 +2.72, its board calibration, Oct 23).
 """
@@ -47,8 +52,9 @@ def wire(name: str) -> str:
 
 class PiperBridge:
     def __init__(self, arm: PiperIO, cameras: dict[str, CameraSource] | None = None,
-                 offsets_deg: dict[str, float] | None = None):
+                 offsets_deg: dict[str, float] | None = None, read_only: bool = False):
         self.arm = arm
+        self.read_only = read_only
         self.cameras = dict(cameras or {})
         self.offsets = {wire(j): float((offsets_deg or {}).get(j, 0.0)) for j in JOINTS}
         limits = PIPER.limits_deg()
@@ -86,8 +92,9 @@ class PiperBridge:
         self._targets = {j: s["pos"] for j, s in state.items()}
         with self._lock:
             self._state = state
-        self._send(self._targets)
-        self.arm.enable()
+        if not self.read_only:
+            self._send(self._targets)
+            self.arm.enable()
         self._auto.sync_targets(self._targets)
         self._thread = threading.Thread(target=self._run, name="piper_bridge", daemon=True)
         self._thread.start()
@@ -105,7 +112,8 @@ class PiperBridge:
                     self._auto.step(t, self._targets, state, {})
                 else:
                     self._auto.sync_targets(self._targets)
-                self._send(self._targets)
+                if not self.read_only:
+                    self._send(self._targets)
             except Exception:
                 logger.exception("piper bridge tick failed")
             self._stop.wait(max(0.0, period - (time.monotonic() - t)))
@@ -132,6 +140,8 @@ class PiperBridge:
             return self._mode
 
     def set_control_mode(self, mode: str) -> None:
+        if mode == "auto" and self.read_only:
+            raise ValueError("read-only: this executor was started with --read-only (motors off, nothing sent)")
         with self._lock:
             if mode == self._mode:
                 return
@@ -155,11 +165,13 @@ class PiperBridge:
     def health(self) -> dict:
         with self._lock:
             fault = self._fault
-        return {"bus_ok": fault is None, "bus_error_age_s": None, "fault": fault}
+        return {"bus_ok": fault is None, "bus_error_age_s": None, "fault": fault, "read_only": self.read_only}
 
     def emergency_stop(self) -> None:
         """Stop the command and hold where the arm is (never cut the motors: a raised arm falls)."""
         self._auto.abort("emergency stop")
+        if self.read_only:
+            return  # nothing was ever sent
         state = self._measure()
         self._targets.update({j: s["pos"] for j, s in state.items() if j != PIPER.gripper})
 

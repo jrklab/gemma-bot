@@ -254,7 +254,10 @@ def describe():
 @route("post", protocol.ENABLE)
 def auto_enable():
     bridge.auto.heartbeat()
-    bridge.set_control_mode("auto")
+    try:
+        bridge.set_control_mode("auto")
+    except ValueError as e:  # a bridge that won't drive (gemma_bot.piper's --read-only)
+        return JSONResponse({"ok": False, "reason": str(e), "mode": bridge.get_control_mode()}, status_code=409)
     return {"ok": True, "mode": bridge.get_control_mode()}
 
 

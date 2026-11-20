@@ -79,3 +79,13 @@ def test_enable_keeps_the_description():
     r, _ = _robot("calibrated")
     r.enable()
     assert r.description.joints[0].name == "arm_shoulder_pan" and r.description.base is None
+
+
+def test_the_executor_url_from_the_environment_wins_over_the_config(monkeypatch):
+    # The real PiPER's executor is on the Linux laptop, whose address can change (Nov 20).
+    from gemma_bot.brain.common import robot as robot_mod
+
+    monkeypatch.setenv("GEMMA_BOT_EXECUTOR_URL", "http://192.168.1.50:8000")
+    assert robot_mod.configured_url() == "http://192.168.1.50:8000"
+    monkeypatch.delenv("GEMMA_BOT_EXECUTOR_URL")
+    assert robot_mod.configured_url() != "http://192.168.1.50:8000"

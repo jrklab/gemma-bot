@@ -1,0 +1,90 @@
+{
+  "cameras": {
+    "value": {
+      "wrist": {
+        "K": [
+          [
+            433.0,
+            0.0,
+            424.0
+          ],
+          [
+            0.0,
+            433.0,
+            240.0
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "dist": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "size": [
+          848,
+          480
+        ],
+        "T_tcp_cam": [
+          [
+            0.005171,
+            0.99995,
+            0.008504,
+            -0.046376
+          ],
+          [
+            -0.999987,
+            0.005172,
+            -4.6e-05,
+            0.008791
+          ],
+          [
+            -9e-05,
+            -0.008504,
+            0.999964,
+            -0.111286
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "floor_z": -0.027
+    },
+    "meaning": "the Pika's D405 colour camera: intrinsics (K, dist: OpenCV) at size (w, h), its pose in the TCP frame (the Pika's pad centre, piper_kinematics); floor_z: the table in the arm base frame",
+    "method": "T_tcp_cam: dual-piper-teleop's board calibration of T_link6_camera (configs/pika-cam-calibration.yaml, ChArUco, 18 views, 0.73 px / 1.9 mm, 2026-10-23) with the TCP 0.175 m along link6 z. K PROVISIONAL: the D405 datasheet's field of view (87 x 58 deg) at 848 x 480, centred, no distortion; it puts the open tips' centre at 0.125 m depth at (455, 398) px, where that calibration put it (455, 397). floor_z: the table 2.7 cm below the base (fingertip touches 2026-10-19: -2.5 to -2.8 cm)",
+    "date": "2026-11-19"
+  },
+  "floor_tcp_z_m": {
+    "value": -0.012,
+    "unit": "m",
+    "frame": "arm base (piper_kinematics), TCP pointing straight down, gripper closed",
+    "method": "the table (-0.027) plus the Pika's tips past the TCP (0.015): from the model, not touched in the sim yet",
+    "date": "2026-11-19"
+  },
+  "gripper_opening": {
+    "value": {
+      "curve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          78.0,
+          78.0
+        ]
+      ]
+    },
+    "meaning": "jaw opening (mm) against the gripper's command: the Pika's executor already speaks mm (protocol Gripper units mm)",
+    "method": "identity",
+    "date": "2026-11-19"
+  }
+}
