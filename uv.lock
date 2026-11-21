@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "gemma-bot-brain",
+    "gemma-bot-feetech",
     "gemma-bot-lekiwi",
     "gemma-bot-models",
     "gemma-bot-piper",
@@ -539,6 +540,21 @@ requires-dist = [
     { name = "sounddevice", marker = "extra == 'voice'" },
 ]
 provides-extras = ["voice", "demos", "targets"]
+
+[[package]]
+name = "gemma-bot-feetech"
+version = "0.1.0"
+source = { editable = "packages/feetech" }
+dependencies = [
+    { name = "feetech-servo-sdk" },
+    { name = "pyserial" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "feetech-servo-sdk", specifier = ">=1.0.0,<2.0.0" },
+    { name = "pyserial", specifier = ">=3.5,<4.0" },
+]
 
 [[package]]
 name = "gemma-bot-lekiwi"

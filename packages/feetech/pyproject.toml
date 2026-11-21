@@ -1,0 +1,24 @@
+# The Feetech STS/SMS servo bus that LeKiwi's and the desk arm's executors (and the sim) drive: a
+# port of the subset of LeRobot's FeetechMotorsBus gemma-bot calls, behaviour unchanged, with the
+# calibration files at LeRobot's path and in its format. No LeRobot: the serial packets come from
+# Feetech's SDK (feetech-servo-sdk, imported as scservo_sdk), at the version LeRobot's feetech
+# extra requires.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-feetech"
+version = "0.1.0"
+description = "The Feetech servo bus for gemma-bot's SO-101 and LeKiwi executors"
+requires-python = ">=3.12"
+dependencies = [
+    "feetech-servo-sdk>=1.0.0,<2.0.0",
+    "pyserial>=3.5,<4.0",
+]
+license = { text = "Apache-2.0" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true
