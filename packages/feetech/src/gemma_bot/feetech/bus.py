@@ -17,8 +17,9 @@
 # and lerobot/utils/utils.py's enter_pressed and move_cursor_up.
 
 """The Feetech servo bus: LeRobot's SerialMotorsBus and FeetechMotorsBus as one class, FeetechBus,
-keeping only what gemma-bot calls and behaving as LeRobot's does, packet for packet (the parity
-tests, tests/test_parity_with_lerobot.py, run both through the same scripted transport).
+keeping only what gemma-bot calls and behaving as LeRobot's does, packet for packet (checked by
+test_parity_with_lerobot.py, which ran both through the same scripted transport; at 5ba6e8b,
+deleted with LeRobot).
 
 Left out of LeRobot's: protocol 1 and the SCS series (every servo here is an STS3215 on protocol
 0), scan_port (tqdm), the Dynamixel side and the abstract base classes. DeepDiff is replaced by a
@@ -480,7 +481,7 @@ class FeetechBus:
         except (FileNotFoundError, OSError, serial.SerialException) as e:
             raise ConnectionError(
                 f"\nCould not connect on port '{self.port}'. Make sure you are using the correct port."
-                "\nTry running `lerobot-find-port`\n"
+                "\nList the serial ports (ls /dev/tty.usb* on a Mac, /dev/ttyUSB* or /dev/ttyACM* on Linux)\n"
             ) from e
 
     @check_if_not_connected

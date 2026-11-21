@@ -13,10 +13,9 @@ gemma-bot-lekiwi = { workspace = true }
 gemma-bot-so101-desk = { workspace = true }
 gemma-bot-so101-sim = { workspace = true }
 gemma-bot-piper = { workspace = true }
-# LeKiwi's executor runs on the fork's LeRobot, branch lerobot-gemma-bot: LeRobot (Apr 2026) plus six
-# commits (camera connect retry, torch-free imports, wrist-roll range, torque feedback, LeKiwi's
-# config and observations), pinned. Upstream LeRobot once those are merged there or moved here.
-lerobot = { git = "https://github.com/jrklab/lerobot", rev = "548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" }
+# No LeRobot: the servo bus, LeKiwi's robot, cameras and leader arm were ported from the fork
+# jrklab/lerobot@548f2ec (packages/feetech, embodiments/lekiwi; NOTICE), checked packet for packet
+# against it before it was dropped (the parity tests, in git history before this change).
 
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.8", "pre-commit>=4", "httpx>=0.27"]

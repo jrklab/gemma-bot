@@ -2,7 +2,7 @@
 robot). Saves its latest frame to scene_cam/latest.jpg once a second. Run it from Terminal, which
 has the camera permission (Claude Code's background sessions can't get it):
 
-    cd ~/Work/lerobot && uv run python examples/lekiwi/scene_cam/scene_cam.py
+    uv run python tools/scene_cam/scene_cam.py
 """
 
 import os

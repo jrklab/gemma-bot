@@ -11,7 +11,7 @@ version = "0.1.0"
 description = "The AgileX PiPER's executor for gemma-bot"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-dependencies = ["gemma-bot-lekiwi", "gemma-bot-models"]  # cv2 comes with LeKiwi's (LeRobot)
+dependencies = ["gemma-bot-lekiwi", "gemma-bot-models", "opencv-python-headless>=4.9.0,<4.14.0"]
 
 [project.optional-dependencies]
 # The real arm (Linux: piper_sdk opens SocketCAN, slcand for a Cereb board), and the D405.

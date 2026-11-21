@@ -27,6 +27,8 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
 ## Layout
 
 - `packages/protocol`: `gemma_bot.protocol`, the `/v1` paths and the robot `Description`.
+- `packages/feetech`: `gemma_bot.feetech`, the Feetech (STS3215) servo bus and the motors'
+  calibration files (LeRobot's path and format, `~/.cache/huggingface/lerobot/calibration`).
 - `packages/models`: SO-101 kinematics (`so101_kinematics`), `joint_angles`, the arm's
   constants.
 - `packages/brain`: `gemma_bot.brain`. The layers:
@@ -47,8 +49,10 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
   `GEMMA_BOT_ROBOT` (default `lekiwi`; the desk arm is `so101_desk`), through
   `gemma_bot.brain.paths`.
 - `runs/`: every robot run's log (`log.jsonl`) and its frames. Not in git.
-- LeRobot is pinned to the fork's branch `lerobot-gemma-bot` (`pyproject.toml`). LeRobot
-  changes go there, not here.
+- No LeRobot. The Feetech bus (`packages/feetech`, `gemma_bot.feetech`) and LeKiwi's robot,
+  cameras and leader arm (`embodiments/lekiwi`) were ported from the fork
+  `jrklab/lerobot@548f2ec` and checked packet for packet against it before it was dropped
+  (`NOTICE`). Servo changes go in `gemma_bot.feetech`.
 
 ## Running on the robots
 

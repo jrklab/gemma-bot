@@ -17,7 +17,7 @@
 """Joint positions in degrees, for the auto interface (web_server/auto_control.py) and the planner on the
 Mac (gemma_brain/common/arm.py), from one robot calibration.
 
-LeRobot's bus works in normalized units: -100..100 over each arm joint's recorded range,
+The Feetech bus (gemma_bot.feetech, ported from LeRobot's) works in normalized units: -100..100 over each arm joint's recorded range,
 0..100 over the gripper's. A unit's size depends on that range (0.88-1.52 deg on this arm,
 Oct 29), so every value stored in units changes meaning when a range is recalibrated. Degrees
 don't:
@@ -102,7 +102,7 @@ def shifted_calibration(
     degrees higher. A Feetech motor reports Present_Position = Actual_Position - Homing_Offset,
     and its recorded range and position limits are in those reported ticks, so all three move
     by the same number of ticks (the sign flipped for a reversed drive_mode). The motor stores
-    Homing_Offset in sign-magnitude with 11 bits (+/-2047: lerobot.motors.feetech's encoding
+    Homing_Offset in sign-magnitude with 11 bits (+/-2047: gemma_bot.feetech's encoding
     table), and an offset matters only modulo a turn (the encoder wraps), so it is brought back
     into that range: this arm's elbow sits at 2014, and a correction of more than -3 deg would
     otherwise overflow it. Refuses the gripper (not in the arm model) and a range pushed outside

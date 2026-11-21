@@ -1,6 +1,6 @@
 # LeKiwi's executor, on its Raspberry Pi: the /v1 protocol (auto mode), the web page, gamepad and VR,
 # the cameras, on its own LeKiwi robot class (robot.py, camera.py: ported from LeRobot's) and Feetech bus
-# (gemma-bot-feetech). LeRobot stays a dependency, for the parity tests only, until phase 5 of dropping it.
+# (gemma-bot-feetech). No LeRobot (dropped Nov 2026; its fork's last pin: jrklab/lerobot@548f2ec).
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -14,13 +14,15 @@ license = { text = "Apache-2.0" }
 dependencies = [
     "gemma-bot-protocol",
     "gemma-bot-models",
-    "gemma-bot-feetech",
-    "lerobot[lekiwi]",
+    "gemma-bot-feetech",  # the servos (gemma_bot.feetech, on Feetech's own SDK)
+    "numpy>=2.0.0,<2.3.0",
+    "opencv-python-headless>=4.9.0,<4.14.0",  # the cameras (camera.py) and the MJPEG feeds
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.34.0,<1.0.0",
-    # episode_recorder.py writes LeRobotDataset v3.0 files itself, without lerobot.datasets, which
-    # imports torch (its wheel dies with SIGILL on the Pi): av, pandas and pyarrow are torch-free.
-    "lerobot[av-dep]",
+    # episode_recorder.py writes LeRobotDataset v3.0 files itself (no torch: its wheel dies with
+    # SIGILL on the Pi), and uploads them to the Hub from the web app.
+    "av>=15.0.0,<16.0.0",
+    "huggingface-hub>=1.0.0,<2.0.0",
     "pandas>=2.0.0,<3.0.0",
     "pyarrow>=21.0.0,<30.0.0",
     "evdev>=1.9.3; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)

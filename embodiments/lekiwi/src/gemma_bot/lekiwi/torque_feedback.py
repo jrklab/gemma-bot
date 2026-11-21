@@ -16,7 +16,7 @@
 #
 # Ported from LeRobot (huggingface/lerobot, fork jrklab/lerobot@548f2ec)
 # lerobot/teleoperators/torque_feedback.py (a fork-only file), unchanged in behaviour
-# (tests/test_parity_leader_with_lerobot.py).
+# (test_parity_leader_with_lerobot.py at 5ba6e8b, deleted with LeRobot).
 
 """Torque feedback for the leader arm: the follower's motor loads mapped to the leader's
 Torque_Limit, so the operator feels the follower stall (leader_keyboard_client.py; the design is in

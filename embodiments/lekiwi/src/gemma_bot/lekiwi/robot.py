@@ -23,7 +23,7 @@
 two cameras. LeRobot's LeKiwi with the fork's additions (the arm's loads and speeds, the
 gripper's temperature every TEMP_READ_EVERY reads, the read-time log every READ_STATS_EVERY, the
 faster wheels' max_raw 4500, the cameras by USB port in MJPG with a connect retry), behaving as
-LeRobot's does, packet for packet (tests/test_parity_lekiwi_with_lerobot.py).
+LeRobot's does, packet for packet (test_parity_lekiwi_with_lerobot.py at 5ba6e8b, deleted with LeRobot).
 
 Differences from LeRobot's:
 - A plain dataclass config, no draccus RobotConfig registry; no Robot base class (its calibration
