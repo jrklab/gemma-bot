@@ -44,7 +44,11 @@ STILL = {"x.vel": 0.0, "y.vel": 0.0, "theta.vel": 0.0}
 
 @dataclass
 class SO101DeskConfig(LeKiwiConfig):
-    port: str = "/dev/cu.usbmodem5B8F0877801"  # this Mac's USB serial port for the arm's board
+    # The arm's servo bus on this Mac: a Cereb node in wired mode (an ESP32-C3's native USB, the
+    # bytes passed through to the bus at 1 Mbit/s; ~/Work/Cereb docs/guides/wired.md), Nov 21. The
+    # name follows the USB socket it's plugged into, not the board. The board before it, a Feetech
+    # adapter: /dev/cu.usbmodem5B8F0877801 (--port-name).
+    port: str = "/dev/cu.usbmodem1101"
     id: str = "so101_desk"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)  # the wrist camera, set by the server
     # The servos' position gain (P_Coefficient) where it differs from LeRobot's 16 for the SO-101:
