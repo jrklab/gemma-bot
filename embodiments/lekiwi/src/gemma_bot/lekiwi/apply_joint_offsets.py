@@ -31,7 +31,7 @@ compares them and, on a mismatch, asks at the keyboard for a recalibration, whic
 can't answer. --restore <backup> writes a backup back the same way.
 
 Teleop, the Pi's auto interface and the Mac planner all read the corrected zeros from here:
-there is no second offset table to keep in step. LeRobot's normalized units don't change (the
+there is no second offset table to keep in step. The bus's normalized units don't change (the
 reading and the recorded range move together: teleop and recorded demos are unaffected); the
 homing-based degrees the planner and the Pi use do, by the correction. Homing_Offset is stored
 in 11-bit sign-magnitude (+/-2047), so a shifted offset is wrapped by a turn
@@ -74,11 +74,11 @@ def main() -> None:
     ap.add_argument("--write", action="store_true")
     args = ap.parse_args()
 
-    from lerobot.motors import MotorCalibration
-    from lerobot.robots.lekiwi import LeKiwi
-    from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
+    from gemma_bot.feetech import MotorCalibration
+    from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
 
-    robot = LeKiwi(LeKiwiConfig(port=args.port_name, id=args.robot_id))
+    # No cameras: only the motors and the calibration file are touched.
+    robot = LeKiwi(LeKiwiConfig(port=args.port_name, id=args.robot_id, cameras={}))
     current = {m: dataclasses.asdict(c) for m, c in robot.calibration.items()}
     if args.restore:
         new = json.loads(args.restore.read_text())
@@ -119,7 +119,7 @@ def main() -> None:
         robot.bus.write_calibration({m: MotorCalibration(**new[m]) for m in changed}, cache=False)
         robot.calibration = {m: MotorCalibration(**c) for m, c in new.items()}
         robot.bus.calibration = robot.calibration
-        robot._save_calibration()
+        robot.save_calibration()
         if not robot.bus.is_calibrated:
             raise SystemExit(
                 f"the motors don't match the saved file: restore with --restore {backup} --write"

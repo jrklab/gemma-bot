@@ -5,4 +5,6 @@ This product includes code derived from LeRobot (https://github.com/huggingface/
 Copyright 2024-2026 The HuggingFace Inc. team, licensed under the Apache License, Version 2.0
 (see LICENSE). The derived files say so in their headers and name the LeRobot file each was
 ported from (from the fork jrklab/lerobot at 548f2ec); among them packages/feetech
-(gemma_bot.feetech), ported from lerobot/motors.
+(gemma_bot.feetech), ported from lerobot/motors, and LeKiwi's robot and camera
+(embodiments/lekiwi: gemma_bot.lekiwi.robot, gemma_bot.lekiwi.camera), ported from
+lerobot/robots/lekiwi and lerobot/cameras.

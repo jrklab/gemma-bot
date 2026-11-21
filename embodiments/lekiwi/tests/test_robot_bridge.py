@@ -20,8 +20,8 @@ import threading
 import time
 
 import pytest
-from lerobot.motors import MotorCalibration
 
+from gemma_bot.feetech import MotorCalibration
 from gemma_bot.lekiwi.robot_bridge import ARM_JOINTS, MockLeKiwi, RobotBridge
 
 RES = 4096
@@ -149,7 +149,7 @@ class FakeLeKiwi:
     def is_calibrated(self):
         return self.bus.is_calibrated
 
-    def _save_calibration(self):
+    def save_calibration(self):
         self.saved = dict(self.calibration)
 
     def get_observation(self):
@@ -365,7 +365,7 @@ class _Wheels(FakeLeKiwi):
         bus.port_handler = type("PH", (), {"opened": 0, "is_using": False, "closePort": lambda s: None,
                                            "openPort": lambda s: setattr(s, "opened", s.opened + 1) or True})()
 
-    def _wheel_raw_to_body(self, left, back, right):
+    def wheel_raw_to_body(self, left, back, right):
         return {"x.vel": 0.0, "y.vel": 0.0, "theta.vel": (left + back + right) / 10.0}
 
     def stop_base(self):

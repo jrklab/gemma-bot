@@ -19,9 +19,9 @@ calibrate_joint.py -- Recalibrate a single joint on LeKiwi or a standalone SO101
 follower arm (e.g. after replacing one motor) without redoing the whole robot's
 calibration.
 
-`lerobot-calibrate` always recalibrates every motor in one pass, even if only one was
-touched. The underlying bus methods (`set_half_turn_homings`, `record_ranges_of_motion`,
-`write_calibration`) already support operating on a single motor -- this script just
+The full calibration (LeKiwi.calibrate(), or LeRobot's `lerobot-calibrate`) always recalibrates
+every motor in one pass, even if only one was touched. The underlying bus methods
+(`set_half_turn_homings`, `record_ranges_of_motion`, `write_calibration`) already support operating on a single motor -- this script just
 does that, leaving every other motor's calibration in the file and on-device completely
 untouched.
 
@@ -56,18 +56,77 @@ Usage:
 """
 
 import argparse
+from dataclasses import dataclass, field
 
-from lerobot.motors import MotorCalibration
-from lerobot.motors.feetech import OperatingMode
-from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
-from lerobot.robots.lekiwi.lekiwi import LeKiwi
-from lerobot.robots.so_follower.config_so_follower import SOFollowerRobotConfig
-from lerobot.robots.so_follower.so_follower import SOFollower
+from gemma_bot.feetech import FeetechBus, Motor, MotorCalibration, MotorNormMode, OperatingMode
+from gemma_bot.feetech.calibration_store import calibration_path, load_calibration, save_calibration
+from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
+
+
+@dataclass
+class SOFollowerConfig:
+    """A standalone SO-100/SO-101 follower arm (LeRobot's SOFollowerRobotConfig, the fields used here)."""
+
+    port: str
+    id: str
+    use_degrees: bool = True
+    disable_torque_on_disconnect: bool = True
+    cameras: dict = field(default_factory=dict)
+
+
+class SOFollower:
+    """The part of LeRobot's SOFollower (lerobot/robots/so_follower/so_follower.py, fork
+    jrklab/lerobot@548f2ec, Apache-2.0) this script uses: its 6 motors, its calibration file
+    (robots/so_follower/<id>.json at LeRobot's calibration path) and configure()."""
+
+    name = "so_follower"
+
+    def __init__(self, config: SOFollowerConfig):
+        self.config = config
+        self.id = config.id
+        self.calibration_fpath = calibration_path(self.name, self.id)
+        self.calibration_fpath.parent.mkdir(parents=True, exist_ok=True)
+        self.calibration: dict[str, MotorCalibration] = {}
+        if self.calibration_fpath.is_file():
+            self.calibration = load_calibration(self.calibration_fpath)
+        body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
+        self.bus = FeetechBus(
+            port=config.port,
+            motors={
+                "shoulder_pan": Motor(1, "sts3215", body),
+                "shoulder_lift": Motor(2, "sts3215", body),
+                "elbow_flex": Motor(3, "sts3215", body),
+                "wrist_flex": Motor(4, "sts3215", body),
+                "wrist_roll": Motor(5, "sts3215", body),
+                "gripper": Motor(6, "sts3215", MotorNormMode.RANGE_0_100),
+            },
+            calibration=self.calibration,
+        )
+
+    def save_calibration(self) -> None:
+        save_calibration(self.calibration, self.calibration_fpath)
+
+    def configure(self) -> None:
+        with self.bus.torque_disabled():
+            self.bus.configure_motors()
+            for motor in self.bus.motors:
+                self.bus.write("Operating_Mode", motor, OperatingMode.POSITION.value)
+                # Set P_Coefficient to lower value to avoid shakiness (Default is 32)
+                self.bus.write("P_Coefficient", motor, 16)
+                # Set I_Coefficient and D_Coefficient to default value 0 and 32
+                self.bus.write("I_Coefficient", motor, 0)
+                self.bus.write("D_Coefficient", motor, 32)
+
+                if motor == "gripper":
+                    self.bus.write("Max_Torque_Limit", motor, 500)  # 50% of max torque to avoid burnout
+                    self.bus.write("Protection_Current", motor, 250)  # 50% of max current to avoid burnout
+                    self.bus.write("Overload_Torque", motor, 25)  # 25% torque when overloaded
+
 
 ROBOT_CLASSES = {
     "lekiwi": (LeKiwiConfig, LeKiwi),
     # so100_follower uses the exact same config/robot classes as so101_follower.
-    "so101_follower": (SOFollowerRobotConfig, SOFollower),
+    "so101_follower": (SOFollowerConfig, SOFollower),
 }
 
 
@@ -93,7 +152,7 @@ def main():
     args = parser.parse_args()
 
     config_cls, robot_cls = ROBOT_CLASSES[args.robot_type]
-    robot = robot_cls(config_cls(port=args.port, id=args.robot_id, use_degrees=False))  # normalized units, as LeKiwi
+    robot = robot_cls(config_cls(port=args.port, id=args.robot_id, use_degrees=False, cameras={}))  # normalized units, as LeKiwi
 
     # LeKiwi exposes .arm_motors/.base_motors; a standalone follower arm has neither
     # attribute (there's no base) -- every one of its motors counts as an "arm motor".
@@ -117,7 +176,7 @@ def main():
     if not robot.calibration:
         raise SystemExit(
             f"No existing calibration file found at {robot.calibration_fpath} -- run the full "
-            "`lerobot-calibrate` once first; this script only replaces one motor's entry in an "
+            "calibration once first (LeKiwi: lekiwi-server in a terminal, without --allow-uncalibrated); this script only replaces one motor's entry in an "
             "existing file."
         )
 
@@ -165,7 +224,7 @@ def main():
         # unchanged motors -- harmless, and keeps bus.calibration's in-memory cache consistent
         # (it replaces the cache wholesale, not merges, so a partial dict here would be wrong).
         robot.bus.write_calibration(robot.calibration)
-        robot._save_calibration()
+        robot.save_calibration()
         print(f"Saved updated calibration to {robot.calibration_fpath}")
 
         # The calibration data above is already saved -- this is just a nice-to-have to

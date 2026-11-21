@@ -1,5 +1,6 @@
 # LeKiwi's executor, on its Raspberry Pi: the /v1 protocol (auto mode), the web page, gamepad and VR,
-# the cameras, on LeRobot's LeKiwi robot class.
+# the cameras, on its own LeKiwi robot class (robot.py, camera.py: ported from LeRobot's) and Feetech bus
+# (gemma-bot-feetech). LeRobot stays a dependency for the operator's tools until phase 5 of dropping it.
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -13,6 +14,7 @@ license = { text = "Apache-2.0" }
 dependencies = [
     "gemma-bot-protocol",
     "gemma-bot-models",
+    "gemma-bot-feetech",
     "lerobot[lekiwi]",
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.34.0,<1.0.0",

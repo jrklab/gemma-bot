@@ -563,6 +563,7 @@ source = { editable = "embodiments/lekiwi" }
 dependencies = [
     { name = "evdev", marker = "sys_platform == 'linux'" },
     { name = "fastapi" },
+    { name = "gemma-bot-feetech" },
     { name = "gemma-bot-models" },
     { name = "gemma-bot-protocol" },
     { name = "lerobot", extra = ["av-dep", "lekiwi", "pynput-dep"] },
@@ -576,6 +577,7 @@ dependencies = [
 requires-dist = [
     { name = "evdev", marker = "sys_platform == 'linux'", specifier = ">=1.9.3" },
     { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
+    { name = "gemma-bot-feetech", editable = "packages/feetech" },
     { name = "gemma-bot-models", editable = "packages/models" },
     { name = "gemma-bot-protocol", editable = "packages/protocol" },
     { name = "lerobot", extras = ["av-dep"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },

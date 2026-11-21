@@ -180,7 +180,7 @@ async def video_feed(cam_name: str):
 @dataclass
 class Embodiment:
     """The robot this executor drives: its name (for the brain's logs and configs), its cameras
-    by role and where each is mounted, whether it has a base, how to make its LeRobot robot from
+    by role and where each is mounted, whether it has a base, how to make its robot from
     the command line, and the command line's defaults for it.
 
     An arm that isn't an SO-101 on Feetech motors names its arm model (arm_models) and brings its
@@ -199,8 +199,7 @@ class Embodiment:
 
 
 def _make_lekiwi(args: argparse.Namespace):
-    from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
-    from lerobot.robots.lekiwi.lekiwi import LeKiwi
+    from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
 
     return LeKiwi(LeKiwiConfig(port=args.port_name, id=args.robot_id))
 
@@ -701,7 +700,7 @@ def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
 
     global bridge, gamepad, camera_controls, EMBODIMENT
     EMBODIMENT = embodiment
-    if embodiment.make_bridge is not None:  # an arm with its own driver (not LeRobot's Feetech bus)
+    if embodiment.make_bridge is not None:  # an arm with its own driver (not the Feetech bus)
         auto_control.use_arm(arm_models.get(embodiment.arm_model))
         bridge = embodiment.make_bridge(args)
         bridge.start()
