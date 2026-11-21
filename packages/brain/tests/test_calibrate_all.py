@@ -327,3 +327,25 @@ def test_the_gripper_steps_base_moves_are_undone_by_their_sum():
     assert sent == [(-0.05, 0.15)]
     ca.undo_moves(R(), [])
     assert len(sent) == 1  # nothing moved, nothing sent
+
+
+@pytest.mark.parametrize("full_turn", [(), ("arm_wrist_roll",)])
+def test_the_coarse_stage_probes_a_stopped_roll_and_leaves_a_full_turn_one_at_rest(monkeypatch, full_turn):
+    # An SO-101's roll has a stop and is probed; an SO-100's turns all the way ([calibration]
+    # full_turn): not probed, no one at the keyboard, its zero at rest and the URDF's range (write).
+    from gemma_bot.brain.calibration import self_calibrate as sc
+
+    probed, wrote = [], []
+    monkeypatch.setattr(sc, "FULL_TURN", full_turn)
+    monkeypatch.setattr(sc, "bootstrap", lambda robot, keep=(): None)
+    monkeypatch.setattr(sc, "probe_joint", lambda robot, j: probed.append(j) or {"-": -1.0, "+": 1.0})
+    monkeypatch.setattr(sc, "write", lambda robot, dry_run: wrote.append(dry_run))
+
+    class R:
+        def status(self):
+            return {"arm_calibration": "provisional"}
+
+    log = {"ends": {}}
+    ca.coarse(R(), log)
+    assert probed == [j for j in sc.ORDER if j not in full_turn] and wrote == [False]
+    assert ("arm_wrist_roll" in log["ends"]) == (not full_turn)

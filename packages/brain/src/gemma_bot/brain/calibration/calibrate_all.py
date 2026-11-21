@@ -35,7 +35,8 @@ the floor clear to the side board; the Pi's service with --allow-uncalibrated. T
 
   0. checks, no motion: the Pi answers in degrees; the front camera sees the front board, the
      wrist camera (at rest) the floor board
-  1. coarse (self_calibrate.py): bootstrap from rest, each joint's two ends probed, the
+  1. coarse (self_calibrate.py): bootstrap from rest, each joint's two ends probed (a full-turn
+     joint, [calibration] full_turn, isn't: its zero at rest, the URDF's range), the
      calibration written and saved
   2. fine (capture_cameras.py, solve_cameras.py --fit-offsets): a scene captured and solved;
      zero offsets larger than their spread are applied (self_calibrate.py correct) and the
@@ -292,6 +293,11 @@ def coarse(robot: Robot, log: dict) -> None:
     calibrated = robot.status().get("arm_calibration") == "calibrated"
     sc.bootstrap(robot, keep=sc.KEEP_WHEN_CALIBRATED if calibrated else ())
     for joint in sc.ORDER:
+        if joint in sc.FULL_TURN:
+            # No stop to probe (an SO-100's roll): its zero the rest placement's, its range the
+            # URDF's (self_calibrate.write).
+            print(f"{joint}: full turn, not probed: zero at rest, the URDF's range")
+            continue
         log["ends"][joint] = sc.probe_joint(robot, joint)
     sc.write(robot, dry_run=False)
 

@@ -62,6 +62,11 @@ JAW_COLOUR = str(_ROBOT_CONFIG.get("gripper", {}).get("jaw_colour", "blue"))  # 
 # How this robot's cameras are calibrated, if not as LeKiwi ([calibration]: the floor board's place,
 # the views' heights and shapes, an upright board or not; calibration/capture_cameras.py).
 ROBOT_CALIBRATION = dict(_ROBOT_CONFIG.get("calibration", {}))
+# Joints that turn all the way round, no mechanical stop ([calibration] full_turn, e.g. an SO-100's
+# ["arm_wrist_roll"]): the self-calibration doesn't probe them (the first thing a probe would meet
+# is the cable); their zero is the rest placement's, their range the URDF's (the owner, Nov 21). Both SO-101s here have roll stops (probed: LeKiwi -154..163, the desk arm -141..150 deg);
+# upstream LeRobot calls every SO-101's roll full-turn since Jan 2026 (#2763).
+FULL_TURN_JOINTS = tuple(str(j) for j in ROBOT_CALIBRATION.get("full_turn", ()))
 
 
 def _robot(key: str) -> float:

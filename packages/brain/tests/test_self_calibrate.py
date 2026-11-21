@@ -237,3 +237,28 @@ def test_rest_is_clipped_to_the_joints_limits(monkeypatch):
     monkeypatch.setattr(sc.Calibration, "from_robot", staticmethod(lambda robot: C()))
     pose = sc.rest_within_limits(None)
     assert pose["arm_elbow_flex"] == 91.8 and pose["arm_wrist_flex"] == sc.REST["arm_wrist_flex"]
+
+
+@pytest.fixture
+def full_turn_roll(state, monkeypatch):
+    """A wrist roll with no stop (upstream LeRobot's SO-101, Jan 2026): no wall to find."""
+    monkeypatch.setattr(sc, "FULL_TURN", ("arm_wrist_roll",))
+    monkeypatch.delitem(ENDS, "arm_wrist_roll")
+    robot = NewArm()
+    sc.bootstrap(robot)
+    for j in sc.ORDER:
+        if j != "arm_wrist_roll":
+            sc.probe_joint(robot, j)
+    return robot
+
+
+def test_a_full_turn_joint_is_never_probed(full_turn_roll):
+    with pytest.raises(RobotError, match="no stop to probe"):
+        sc.probe_joint(full_turn_roll, "arm_wrist_roll")
+
+
+def test_a_full_turn_joint_is_zeroed_at_rest_with_the_urdfs_range(full_turn_roll):
+    robot, j = full_turn_roll, "arm_wrist_roll"
+    sc.write(robot, dry_run=False)
+    assert robot.state == "calibrated"
+    assert JointAngles(robot.calib, RES).limits(j) == pytest.approx(URDF_LIMITS_DEG[j], abs=0.5)

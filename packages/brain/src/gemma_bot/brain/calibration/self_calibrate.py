@@ -46,8 +46,10 @@ write       zeros: shoulder lift, elbow and wrist flex from their two ends, the 
             taken as the URDF limits' midpoint; shoulder pan and wrist roll keep the rest
             placement (their ends aren't symmetric about the URDF's zero, and the cameras
             can't see their zeros). Ranges: the ends less the probe's back-off (the URDF clips
-            what a command may reach, joint_angles.limits). The gripper's range: closed end to
-            open end. Then saved to the robot's calibration file, the old one kept in
+            what a command may reach, joint_angles.limits). A full-turn joint ([calibration]
+            full_turn in configs/<robot>/robot.toml, e.g. an SO-100's roll: no mechanical stop,
+            so probe refuses it; an SO-101's roll has one and is probed): its zero the rest
+            placement's, its range the URDF's. The gripper's range: closed end to open end. Then saved to the robot's calibration file, the old one kept in
             configs/lekiwi/self_calibration.json for restore.
 
 Order (one joint moving at a time): gripper, wrist roll, shoulder pan (the arm folded: nothing
@@ -127,6 +129,8 @@ PROBE_TORQUE = 0.3  # of the motor's maximum
 PROBE_BACKOFF_DEG = 3.0  # web_server/auto_control.py: where a probe parks after an end
 START_STEP_DEG = 15.0  # convention: the step a probed joint's own start moves by in the search
 POSE_GRID_DEG = 5.0  # convention: the step of the pose search (15 misses the shoulder lift's forward end)
+# Joints with no stop to probe (params.FULL_TURN_JOINTS, the robot's [calibration] full_turn).
+FULL_TURN = prm.FULL_TURN_JOINTS
 
 
 # --- the provisional calibration ---
@@ -408,19 +412,27 @@ def _retrace(arm: Arm, joint: str, pose: dict[str, float]) -> None:
     _move(arm, pose, "back to the probe pose")
 
 
+def _close_gripper(robot: Robot) -> None:
+    """Closed, the jaws can't catch the wrist's cable or anything else as a joint turns
+    (Oct 30: the roll probed with the gripper open stopped 80 deg short)."""
+    closed = _load().get("ends", {}).get(GRIPPER, {}).get("-")
+    if closed is None:
+        raise RobotError("probe the gripper first: the others are probed with it closed")
+    robot.gripper(closed + GRIPPER_CLOSED_MARGIN_DEG, speed=MOVE_SPEED)
+
+
 def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
     """Both ends of one joint, each from its probe_pose, back to rest after."""
+    if joint in FULL_TURN:
+        raise RobotError(
+            f"{joint} has no stop to probe ([calibration] full_turn): its zero at rest, the URDF's range"
+        )
     if robot.calibration().get("state") != "provisional":
         raise RobotError("bootstrap first: the arm isn't on a provisional calibration")
     arm = Arm(robot)
     found = {}
     if joint != GRIPPER:
-        # Closed, the jaws can't catch the wrist's cable or anything else as the joint turns
-        # (Oct 30: the roll probed with the gripper open stopped 80 deg short).
-        closed = _load().get("ends", {}).get(GRIPPER, {}).get("-")
-        if closed is None:
-            raise RobotError("probe the gripper first: the others are probed with it closed")
-        robot.gripper(closed + GRIPPER_CLOSED_MARGIN_DEG, speed=MOVE_SPEED)
+        _close_gripper(robot)
     pose = reached = None
     try:
         for d in (-1, +1):
@@ -507,18 +519,20 @@ def _end(ends: dict[str, float], side: str) -> str:
 
 def write(robot: Robot, dry_run: bool) -> None:
     state = _load()
-    missing = [j for j in ORDER if j not in state.get("ends", {})]
+    missing = [j for j in ORDER if j not in state.get("ends", {}) and j not in FULL_TURN]
     if missing:
         raise SystemExit(f"probe these first: {', '.join(missing)}")
+    # A full-turn joint: its range the URDF's (final_calibration, an end not probed).
+    ends = {**{j: {} for j in FULL_TURN}, **state["ends"]}
     # The ends were read in the provisional calibration (bootstrap): from it, not whatever the motors
     # carry now (Nov 15: a second write, after the first had saved the final one, read the gripper's
     # ends a whole range off and refused).
     cal = robot.calibration()["joints"]
     cal = {j: {**c, **state.get("provisional", {}).get(j, {})} for j, c in cal.items()}
-    new, zeros = final_calibration(cal, state["ends"])
+    new, zeros = final_calibration(cal, ends)
     for j in ORDER:
         print(
-            f"  {j:18s} ends {_end(state['ends'][j], '-')} {_end(state['ends'][j], '+')}  zero {zeros.get(j, 0.0):+5.1f} deg"
+            f"  {j:18s} ends {_end(ends[j], '-')} {_end(ends[j], '+')}  zero {zeros.get(j, 0.0):+5.1f} deg"
             f"  -> offset {new[j]['homing_offset']}, range {new[j]['range_min']}..{new[j]['range_max']}"
         )
     if dry_run:
