@@ -1,6 +1,6 @@
-"""The simulated SO-101 as LeRobot sees it: the desk arm's robot class (so101_desk.SO101Desk:
-LeKiwi's arm, no base) with its motor bus and wrist camera simulated (bus.py, camera.py) on one
-MuJoCo world (world.py), so LeKiwi's executor runs on it unchanged.
+"""The simulated SO-101: the desk arm's robot class (so101_desk.SO101Desk: LeKiwi's arm, no
+base) with its motor bus and wrist camera simulated (bus.py, camera.py) on one MuJoCo world
+(world.py), so LeKiwi's executor runs on it unchanged.
 
 Its calibration is ideal, written once to LeRobot's calibration folder (robots/so101_sim/
 so101_sim.json): no homing offset, each joint's range its model limits around tick 2047 (the
@@ -16,12 +16,9 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from lerobot.cameras import CameraConfig
-from lerobot.motors import MotorCalibration
-from lerobot.robots.config import RobotConfig
-from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
-from lerobot.robots.lekiwi.lekiwi import LeKiwi
-
+from gemma_bot.feetech import MotorCalibration
+from gemma_bot.lekiwi.camera import CameraConfig
+from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 from gemma_bot.so101_sim.bus import ADDR, RESOLUTION, ZERO_TICK, SimBus
 from gemma_bot.so101_sim.camera import Sensor, SimCamera, SimCameraConfig
@@ -35,7 +32,6 @@ CAMERA_CALIB = REPO / "configs" / "so101_desk" / "calib.json"
 REST = REPO / "configs" / "so101_desk" / "robot.toml"
 
 
-@RobotConfig.register_subclass("so101_sim")
 @dataclass
 class SO101SimConfig(SO101DeskConfig):
     port: str = "sim"
@@ -70,7 +66,7 @@ def ideal_calibration(world: SimWorld, motors) -> dict[str, MotorCalibration]:
 
 
 class Simulated:
-    """What makes a LeRobot robot class simulated (mixed in before it): its world, an ideal
+    """What makes a LeKiwi robot class (gemma_bot.lekiwi.robot) simulated (mixed in before it): its world, an ideal
     calibration (written once), its bus answered by the world (SimBus), a camera for each of the
     world's (SimCamera), the world's clock running while connected."""
 
@@ -78,7 +74,7 @@ class Simulated:
         self.world = world
         if not self.calibration:
             self.calibration = ideal_calibration(self.world, self.bus.motors)
-            self._save_calibration()
+            self.save_calibration()
             logger.info("%s: an ideal calibration written to %s", self.name, self.calibration_fpath)
         self.bus = SimBus(self.world, self.bus.motors, calibration=self.calibration)
         # The motors as calibrated (their registers hold it), so connect() asks nothing.
@@ -138,7 +134,6 @@ LEKIWI_REST_DEG = {"shoulder_pan": -1.23, "shoulder_lift": -99.77, "elbow_flex":
                    "wrist_roll": 88.25}
 
 
-@RobotConfig.register_subclass("lekiwi_sim")
 @dataclass
 class LeKiwiSimConfig(LeKiwiConfig):
     port: str = "sim"
@@ -148,7 +143,7 @@ class LeKiwiSimConfig(LeKiwiConfig):
 
 
 class LeKiwiSim(Simulated, LeKiwi):
-    """LeRobot's LeKiwi, its nine motors (the arm's six, the three wheels) and two cameras
+    """LeKiwi (gemma_bot.lekiwi.robot), its nine motors (the arm's six, the three wheels) and two cameras
     simulated: the arm on its chassis in a room (model.py, lekiwi_chassis.py)."""
 
     config_class = LeKiwiSimConfig

@@ -53,4 +53,4 @@ def test_the_robot_is_lekiwis_arm_without_wheels():
     assert list(r.bus.motors) == ["arm_shoulder_pan", "arm_shoulder_lift", "arm_elbow_flex", "arm_wrist_flex",
                                   "arm_wrist_roll", "arm_gripper"]
     assert r.base_motors == [] and r.name == "so101_desk"
-    assert r.send_action.__qualname__.startswith("SO101Desk") and r._wheel_raw_to_body(1, 2, 3)["x.vel"] == 0.0
+    assert r.send_action.__qualname__.startswith("SO101Desk") and r.wheel_raw_to_body(1, 2, 3)["x.vel"] == 0.0

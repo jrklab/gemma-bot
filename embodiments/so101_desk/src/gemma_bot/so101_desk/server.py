@@ -43,7 +43,7 @@ def _add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_robot(args: argparse.Namespace) -> SO101Desk:
-    from lerobot.cameras.opencv import OpenCVCameraConfig
+    from gemma_bot.lekiwi.camera import OpenCVCameraConfig
 
     cam = int(args.wrist_camera) if str(args.wrist_camera).isdigit() else args.wrist_camera
     wrist = OpenCVCameraConfig(index_or_path=cam, fps=30, width=640, height=480, warmup_s=2,

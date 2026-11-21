@@ -12,6 +12,7 @@ description = "The SO-101 desk arm's executor for gemma-bot"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = [
+    "gemma-bot-feetech",
     "gemma-bot-lekiwi",
     # The wrist camera's image controls on macOS (UVC requests over USB, camera_controls_uvc.py)
     "pyusb>=1.2; sys_platform == 'darwin'",

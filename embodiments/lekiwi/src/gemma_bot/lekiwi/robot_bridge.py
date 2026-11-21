@@ -230,19 +230,6 @@ def _write_calibration_registers(bus, calibration: dict) -> None:
             bus.write(reg, motor, value, num_retry=CALIBRATION_WRITE_RETRIES)
 
 
-def _save_calibration(robot) -> None:
-    """The robot's calibration to its file (gemma_bot.lekiwi.robot.LeKiwi.save_calibration)."""
-    # Until so101_desk and so101_sim move onto gemma_bot.lekiwi.robot (phase 3 of dropping
-    # LeRobot), their robots are LeRobot's LeKiwi, which has only the private name.
-    (getattr(robot, "save_calibration", None) or robot._save_calibration)()
-
-
-def _wheel_raw_to_body(robot):
-    """The robot's wheel speeds -> body velocity (gemma_bot.lekiwi.robot.LeKiwi.wheel_raw_to_body);
-    LeRobot's private name until phase 3, as _save_calibration."""
-    return getattr(robot, "wheel_raw_to_body", None) or robot._wheel_raw_to_body
-
-
 class RobotLike(Protocol):
     def connect(self) -> None: ...
     def disconnect(self) -> None: ...
@@ -878,7 +865,7 @@ class RobotBridge:
                 robot.calibration = calib
                 bus.calibration = calib
                 if req["save"]:
-                    _save_calibration(robot)
+                    robot.save_calibration()
                 matches = bus.is_calibrated
                 # The motors' goal registers count from the old offsets: set them to where the
                 # arm is now, before the torque comes back, or it would jump by the change.
@@ -935,7 +922,7 @@ class RobotBridge:
             return
         try:
             raw = bus.sync_read("Present_Velocity", motors)
-            vel = _wheel_raw_to_body(self._robot)(raw["base_left_wheel"], raw["base_back_wheel"], raw["base_right_wheel"])
+            vel = self._robot.wheel_raw_to_body(raw["base_left_wheel"], raw["base_back_wheel"], raw["base_right_wheel"])
         except Exception as e:
             logger.exception("reading the wheels failed too")
             self._reads_failed()

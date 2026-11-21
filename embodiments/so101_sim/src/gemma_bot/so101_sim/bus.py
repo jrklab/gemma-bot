@@ -1,6 +1,6 @@
-"""The simulated SO-101's motor bus: LeRobot's FeetechMotorsBus with its four transfers
+"""The simulated SO-101's motor bus: gemma_bot.feetech's FeetechBus (LeRobot's, ported) with its four transfers
 (_read, _write, _sync_read, _sync_write) answered by six emulated STS3215s on a SimWorld instead
-of a serial port. Everything above them is LeRobot's own: register names, sign encoding,
+of a serial port. Everything above them is the real bus's own: register names, sign encoding,
 normalization, calibration, torque on and off, so the executor meets the same bus as on the desk.
 
 The servo's rules emulated (STS3215, LeRobot's feetech tables):
@@ -24,10 +24,9 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from lerobot.motors import Motor
-from lerobot.motors.feetech import FeetechMotorsBus
-from lerobot.motors.feetech.tables import STS_SMS_SERIES_CONTROL_TABLE as TABLE
 
+from gemma_bot.feetech import FeetechBus, Motor
+from gemma_bot.feetech.tables import STS_SMS_SERIES_CONTROL_TABLE as TABLE
 from gemma_bot.so101_sim.world import SimWorld
 
 COMM_SUCCESS = 0
@@ -72,7 +71,7 @@ def radians(tick: float) -> float:
     return (tick - ZERO_TICK) * 2 * math.pi / RESOLUTION
 
 
-class SimBus(FeetechMotorsBus):
+class SimBus(FeetechBus):
     def __init__(self, world: SimWorld, motors: dict[str, Motor], calibration=None, joints: dict[str, str] | None = None):
         """joints: each motor's joint in the world (default: the motor's name less "arm_")."""
         super().__init__(port="sim", motors=motors, calibration=calibration)

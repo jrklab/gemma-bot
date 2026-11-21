@@ -636,6 +636,7 @@ name = "gemma-bot-so101-desk"
 version = "0.1.0"
 source = { editable = "embodiments/so101_desk" }
 dependencies = [
+    { name = "gemma-bot-feetech" },
     { name = "gemma-bot-lekiwi" },
     { name = "libusb-package", marker = "sys_platform == 'darwin'" },
     { name = "pyusb", marker = "sys_platform == 'darwin'" },
@@ -643,6 +644,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "gemma-bot-feetech", editable = "packages/feetech" },
     { name = "gemma-bot-lekiwi", editable = "embodiments/lekiwi" },
     { name = "libusb-package", marker = "sys_platform == 'darwin'", specifier = ">=1.0.26" },
     { name = "pyusb", marker = "sys_platform == 'darwin'", specifier = ">=1.2" },
@@ -653,6 +655,8 @@ name = "gemma-bot-so101-sim"
 version = "0.1.0"
 source = { editable = "embodiments/so101_sim" }
 dependencies = [
+    { name = "gemma-bot-feetech" },
+    { name = "gemma-bot-lekiwi" },
     { name = "gemma-bot-models" },
     { name = "gemma-bot-piper" },
     { name = "gemma-bot-so101-desk" },
@@ -661,6 +665,8 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "gemma-bot-feetech", editable = "packages/feetech" },
+    { name = "gemma-bot-lekiwi", editable = "embodiments/lekiwi" },
     { name = "gemma-bot-models", editable = "packages/models" },
     { name = "gemma-bot-piper", editable = "embodiments/piper" },
     { name = "gemma-bot-so101-desk", editable = "embodiments/so101_desk" },

@@ -12,11 +12,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The SO-101 desk arm as LeRobot sees it: LeKiwi's arm without the base. The same six STS3215
+"""The SO-101 desk arm's robot class: LeKiwi's arm without the base (gemma_bot.lekiwi.robot). The same six STS3215
 motors, ids 1-6, named as on LeKiwi (arm_shoulder_pan ... arm_gripper), so LeKiwi's executor
 (gemma_bot.lekiwi.robot_bridge, auto_control) runs on it unchanged; no wheels: the base reads
 still and every base action is dropped. Its calibration is its own file (robots/so101_desk/<id>.json
-under LeRobot's calibration folder)."""
+under LeRobot's calibration folder, gemma_bot.feetech.calibration_store). It behaves as it did on
+LeRobot's LeKiwi, packet for packet (tests/test_parity_so101_desk_with_lerobot.py)."""
 
 from __future__ import annotations
 
@@ -24,19 +25,23 @@ import time
 from dataclasses import dataclass, field
 
 import numpy as np
-from lerobot.cameras import CameraConfig
-from lerobot.motors import Motor, MotorNormMode
-from lerobot.motors.feetech import FeetechMotorsBus
-from lerobot.robots.config import RobotConfig
-from lerobot.robots.lekiwi.config_lekiwi import LeKiwiConfig
-from lerobot.robots.lekiwi.lekiwi import READ_STATS_EVERY, TEMP_READ_EVERY, LeKiwi, logger
-from lerobot.types import RobotAction, RobotObservation
-from lerobot.utils.decorators import check_if_not_connected
+
+from gemma_bot.feetech import FeetechBus, Motor, MotorNormMode
+from gemma_bot.feetech.bus import check_if_not_connected
+from gemma_bot.lekiwi.camera import CameraConfig
+from gemma_bot.lekiwi.robot import (
+    READ_STATS_EVERY,
+    TEMP_READ_EVERY,
+    LeKiwi,
+    LeKiwiConfig,
+    RobotAction,
+    RobotObservation,
+    logger,
+)
 
 STILL = {"x.vel": 0.0, "y.vel": 0.0, "theta.vel": 0.0}
 
 
-@RobotConfig.register_subclass("so101_desk")
 @dataclass
 class SO101DeskConfig(LeKiwiConfig):
     port: str = "/dev/cu.usbmodem5B8F0877801"  # this Mac's USB serial port for the arm's board
@@ -58,7 +63,7 @@ class SO101Desk(LeKiwi):
     def __init__(self, config: SO101DeskConfig):
         super().__init__(config)  # LeKiwi's bus, with wheels: replaced before anything connects
         body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
-        self.bus = FeetechMotorsBus(
+        self.bus = FeetechBus(
             port=config.port,
             motors={
                 "arm_shoulder_pan": Motor(1, "sts3215", body),
@@ -121,5 +126,7 @@ class SO101Desk(LeKiwi):
     def stop_base(self) -> None:
         pass
 
-    def _wheel_raw_to_body(self, *wheels) -> dict[str, float]:
+    def wheel_raw_to_body(self, *wheels) -> dict[str, float]:
         return dict(STILL)
+
+    _wheel_raw_to_body = wheel_raw_to_body

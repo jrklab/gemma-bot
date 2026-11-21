@@ -1,6 +1,6 @@
-"""The simulated wrist camera: a LeRobot Camera rendering a SimWorld's camera at its fps on its
+"""The simulated wrist camera: a Camera (gemma_bot.lekiwi.camera) rendering a SimWorld's camera at its fps on its
 own thread (an OpenGL context belongs to the thread that made it), the latest frame kept for
-read_latest(), as LeRobot's OpenCVCamera keeps its capture thread's. Frames are RGB, as
+read_latest(), as OpenCVCamera keeps its capture thread's. Frames are RGB, as
 OpenCVCamera's default color mode, which the executor turns into JPEGs; drawn through the real
 lens (model.lens: a wider pinhole render, remapped by the lens's distortion), and developed as
 the real camera's sensor does where the world has one (Sensor: its white balance, exposure,
@@ -15,8 +15,8 @@ from dataclasses import dataclass
 
 import mujoco
 import numpy as np
-from lerobot.cameras import Camera, CameraConfig
 
+from gemma_bot.lekiwi.camera import Camera, CameraConfig
 from gemma_bot.so101_sim import model
 from gemma_bot.so101_sim.world import SimWorld
 
@@ -64,7 +64,6 @@ def develop(rgb: np.ndarray, sensor: Sensor, rng: np.random.Generator) -> np.nda
     return np.clip(out + 0.5, 0, 255).astype(np.uint8)
 
 
-@CameraConfig.register_subclass("so101_sim")
 @dataclass
 class SimCameraConfig(CameraConfig):
     name: str = "wrist"  # the camera in the MuJoCo world
@@ -144,3 +143,6 @@ class SimCamera(Camera):
         if self._thread is not None:
             self._thread.join(timeout=2)
             self._thread = None
+
+
+SimCameraConfig.camera_class = SimCamera  # make_cameras_from_configs builds a SimCamera from its config

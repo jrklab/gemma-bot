@@ -47,7 +47,7 @@ def _drive(robot, x, y, theta_dps, seconds):
     robot.bus.sync_write("Goal_Velocity", robot._body_to_wheel_raw(x, y, theta_dps))
     robot.world.step(seconds)
     speeds = robot.bus.sync_read("Present_Velocity", robot.base_motors)
-    odo = robot._wheel_raw_to_body(*(speeds[m] for m in robot.base_motors))
+    odo = robot.wheel_raw_to_body(*(speeds[m] for m in robot.base_motors))
     robot.bus.sync_write("Goal_Velocity", dict.fromkeys(robot.base_motors, 0))
     p1 = robot.world.base_pose()
     c, s = math.cos(p0[2]), math.sin(p0[2])
