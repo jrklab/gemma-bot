@@ -11,15 +11,16 @@ add needed dependency with `--extra`
 ./run_lekiwi_host.sh
 ```
 
-## Run teleoperation with SO101 arm, only working on host laptop
+## Run teleoperation with SO101 arm + keyboard, only working on host laptop
+With `lekiwi-server` running on the Pi, and "Leader arm + keyboard" selected in its web page
+(see CONTROLS.md):
 ```bash
-uv run python embodiments/lekiwi/scripts/teleoperate.py
+uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
+    --server ws://raspberrypi.local:8000/ws/control --leader-port /dev/ttyUSB0 --leader-id leader_arm_1
 ```
 
-## Run teleoperation with gamepad, working on both host laptop and on raspberrypi
-```bash
-uv run python embodiments/lekiwi/scripts/gamepad_teleoperate.py
-```
+## Run teleoperation with gamepad
+The gamepad pairs with the Pi and is read by `lekiwi-server` itself (gamepad_input.py; see CONTROLS.md).
 
 ## Run calibration on Leader arm
 ```bash

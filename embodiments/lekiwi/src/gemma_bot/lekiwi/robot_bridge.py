@@ -149,8 +149,8 @@ JOINT_RANGE = dict.fromkeys(
 )
 JOINT_RANGE["arm_gripper"] = (0.0, 100.0)
 
-# Neutral/rest pose in normalized units, matching ARM_NEUTRAL_POS_NORM in
-# embodiments/lekiwi/scripts/gamepad_teleoperate.py (LeKiwi's default is use_degrees=False).
+# Neutral/rest pose in normalized units, as ARM_NEUTRAL_POS_NORM in the old ZMQ gamepad script
+# (gamepad_teleoperate.py, since removed; LeKiwi's default is use_degrees=False).
 ARM_NEUTRAL_POS = {
     "arm_shoulder_pan": 0.0,
     "arm_shoulder_lift": -98.0,
@@ -161,7 +161,7 @@ ARM_NEUTRAL_POS = {
 }
 
 WATCHDOG_TIMEOUT_S = 0.4
-# Matches embodiments/lekiwi/scripts/teleoperate.py's single combined read+write loop rate.
+# The rate of LeRobot's LeKiwi teleop loop (its examples/lekiwi/teleoperate.py, one read+write per tick).
 FPS = 30
 
 # How long get_observation() must keep failing (e.g. a wedged USB camera -- see
@@ -1242,7 +1242,7 @@ class RobotBridge:
             self._camera_reconnect_in_progress = False
 
     def _control_loop(self) -> None:
-        # Single combined read+write loop at FPS, matching embodiments/lekiwi/scripts/teleoperate.py's
+        # Single combined read+write loop at FPS, matching LeRobot's LeKiwi teleop example's
         # pattern (send_action + get_observation together every iteration, not split rates) --
         # split rates introduced extra latency/irregularity in send_action timing that felt
         # jerky, since get_observation (camera decode + motor bus read) could stall the loop

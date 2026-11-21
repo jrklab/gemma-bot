@@ -19,8 +19,8 @@ Bluetooth/USB gamepad input for LeKiwi, feeding the same RobotBridge used by the
 (see lekiwi_web_server.md's "Input Multiplexer" -- gamepad and web UI both drive the same
 underlying control loop rather than competing for the robot connection).
 
-Axis/button reading is adapted from the original embodiments/lekiwi/scripts/gamepad_teleoperate.py
-(SHANWAN Android Gamepad mapping), auto-detecting USB or Bluetooth via evdev the same way.
+Axis/button reading is adapted from the old ZMQ gamepad script (gamepad_teleoperate.py, since
+removed: SHANWAN Android Gamepad mapping), auto-detecting USB or Bluetooth via evdev the same way.
 The specific controller this was verified against (via embodiments/lekiwi/scripts/probe_gamepad.py,
 one button/axis at a time) reports different codes than that reference script assumed:
 
@@ -81,8 +81,8 @@ LIVENESS_CHECK_INTERVAL_S = 1.0
 SPEED_NAMES = ["slow", "medium", "fast"]
 
 # Verified against the actual paired controller via embodiments/lekiwi/scripts/probe_gamepad.py --
-# this gamepad's HID descriptor differs from the SHANWAN reference mapping in
-# gamepad_teleoperate.py's docstring (right stick axes and face-button codes are
+# this gamepad's HID descriptor differs from the SHANWAN reference mapping of the old
+# gamepad_teleoperate.py, since removed (right stick axes and face-button codes are
 # different, and LT/RT are ABS_Z/ABS_RZ here rather than ABS_BRAKE/ABS_GAS).
 #   Left stick:  ABS_X / ABS_Y
 #   Right stick: ABS_RX / ABS_RY
@@ -369,7 +369,7 @@ class GamepadInput:
             1.0 if self._buttons.get("BTN_NORTH", False) else 0.0
         )
 
-        # Sign conventions match the original gamepad_teleoperate.py mapping.
+        # Sign conventions match the old gamepad_teleoperate.py's mapping (since removed).
         dirs = {
             "arm_shoulder_pan": lx,
             "arm_shoulder_lift": -ly,

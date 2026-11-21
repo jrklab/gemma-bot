@@ -566,10 +566,15 @@ dependencies = [
     { name = "gemma-bot-feetech" },
     { name = "gemma-bot-models" },
     { name = "gemma-bot-protocol" },
-    { name = "lerobot", extra = ["av-dep", "lekiwi", "pynput-dep"] },
+    { name = "lerobot", extra = ["av-dep", "lekiwi"] },
     { name = "pandas" },
     { name = "pyarrow" },
     { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.optional-dependencies]
+operator = [
+    { name = "pynput" },
     { name = "websockets" },
 ]
 
@@ -582,12 +587,13 @@ requires-dist = [
     { name = "gemma-bot-protocol", editable = "packages/protocol" },
     { name = "lerobot", extras = ["av-dep"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
     { name = "lerobot", extras = ["lekiwi"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
-    { name = "lerobot", extras = ["pynput-dep"], git = "https://github.com/jrklab/lerobot?rev=548f2ecc3b25dbf5c9fd40afe76a5380b4c010a6" },
     { name = "pandas", specifier = ">=2.0.0,<3.0.0" },
     { name = "pyarrow", specifier = ">=21.0.0,<30.0.0" },
+    { name = "pynput", marker = "extra == 'operator'", specifier = ">=1.7.8,<1.9.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0,<1.0.0" },
-    { name = "websockets", specifier = ">=13.0,<17.0" },
+    { name = "websockets", marker = "extra == 'operator'", specifier = ">=13.0,<17.0" },
 ]
+provides-extras = ["operator"]
 
 [[package]]
 name = "gemma-bot-models"
@@ -952,9 +958,6 @@ lekiwi = [
     { name = "feetech-servo-sdk" },
     { name = "pyserial" },
     { name = "pyzmq" },
-]
-pynput-dep = [
-    { name = "pynput" },
 ]
 
 [[package]]

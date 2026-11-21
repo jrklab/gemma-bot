@@ -1,6 +1,6 @@
 # LeKiwi's executor, on its Raspberry Pi: the /v1 protocol (auto mode), the web page, gamepad and VR,
 # the cameras, on its own LeKiwi robot class (robot.py, camera.py: ported from LeRobot's) and Feetech bus
-# (gemma-bot-feetech). LeRobot stays a dependency for the operator's tools until phase 5 of dropping it.
+# (gemma-bot-feetech). LeRobot stays a dependency, for the parity tests only, until phase 5 of dropping it.
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -18,14 +18,20 @@ dependencies = [
     "lerobot[lekiwi]",
     "fastapi>=0.115.0,<1.0.0",
     "uvicorn[standard]>=0.34.0,<1.0.0",
-    "websockets>=13.0,<17.0",  # leader_keyboard_client.py: the web server's control socket
-    "lerobot[pynput-dep]",  # leader_keyboard_client.py: the keyboard
     # episode_recorder.py writes LeRobotDataset v3.0 files itself, without lerobot.datasets, which
     # imports torch (its wheel dies with SIGILL on the Pi): av, pandas and pyarrow are torch-free.
     "lerobot[av-dep]",
     "pandas>=2.0.0,<3.0.0",
     "pyarrow>=21.0.0,<30.0.0",
     "evdev>=1.9.3; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)
+]
+
+[project.optional-dependencies]
+# The operator's leader arm + keyboard client (leader_keyboard_client.py), run on the operator's
+# computer, not the Pi. (The server's own WebSocket gets websockets through uvicorn[standard].)
+operator = [
+    "websockets>=13.0,<17.0",  # the web server's control socket
+    "pynput>=1.7.8,<1.9.0",  # the keyboard (keyboard_input.py)
 ]
 
 [project.scripts]

@@ -31,8 +31,11 @@ commands to take effect -- it does not switch modes itself, but it does print a 
 the server confirms that mode is (or stops being) active, so it's obvious whether anything
 you do here currently has an effect.
 
-Torque feedback (leader arm resists when the follower stalls, same as examples/lekiwi/
-teleoperate.py) is available -- press 'b' to toggle it on/off, starts disabled.
+Torque feedback (leader arm resists when the follower stalls; torque_feedback.py, design in
+embodiments/lekiwi/torque_feedback.md) is available -- press 'b' to toggle it on/off, starts disabled.
+
+Needs the `operator` extra of gemma-bot-lekiwi (pynput, websockets); the leader arm (leader.py)
+and the keyboard (keyboard_input.py) are gemma-bot's own, ported from LeRobot's.
 
 Usage:
   uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
@@ -48,17 +51,16 @@ import logging
 import time
 
 import websockets
-from lerobot.teleoperators.keyboard.teleop_keyboard import KeyboardTeleop, KeyboardTeleopConfig
-from lerobot.teleoperators.so_leader import SO101Leader, SO101LeaderConfig
-from lerobot.teleoperators.torque_feedback import TorqueFeedbackConfig, map_load_to_torque_limit
 
-# force=True: lerobot.utils.import_utils's `_pynput_available = is_package_available("pynput")`
-# (evaluated at import time, before this line runs, since it's pulled in transitively via
-# KeyboardTeleop) calls logging.debug() internally, which is the *first* bare logging.xxx()
-# call in the process -- Python auto-configures the root logger to level WARNING right there
-# if nothing's configured yet, which makes a later plain basicConfig() a silent no-op (per
-# the logging docs). Without force=True, every logger.info() below (including the startup
-# and mode-change lines) gets swallowed with no error, even though the script is running fine.
+from gemma_bot.lekiwi.keyboard_input import KeyboardListener
+from gemma_bot.lekiwi.leader import SO101Leader, SO101LeaderConfig
+from gemma_bot.lekiwi.torque_feedback import TorqueFeedbackConfig, map_load_to_torque_limit
+
+# force=True: replaces any root-logger setup made before this line, so logger.info() below (the
+# startup and mode-change lines) shows. It was needed with LeRobot's KeyboardTeleop, whose import
+# made the process's first bare logging call (auto-configuring the root logger at WARNING and
+# turning a plain basicConfig() into a silent no-op); nothing imported here does that now, so it's
+# kept only as a harmless guard.
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", force=True
 )
@@ -68,8 +70,8 @@ FPS = 30
 SPEED_NAMES = ["slow", "medium", "fast"]
 ARM_MOTORS = ["shoulder_pan", "shoulder_lift", "elbow_flex", "wrist_flex", "wrist_roll", "gripper"]
 
-# Matches LeKiwiConfig.teleop_keys' defaults (embodiments/lekiwi/scripts/teleoperate.py's reference
-# keyboard-base mapping), so this feels the same as the existing ZMQ-based teleop script.
+# LeRobot's LeKiwi keyboard-base mapping (LeKiwiClientConfig.teleop_keys' defaults, used by its
+# ZMQ teleop example), so this feels the same as LeRobot's keyboard teleop.
 TELEOP_KEYS = {
     "forward": "w",
     "backward": "s",
@@ -81,8 +83,8 @@ TELEOP_KEYS = {
     "speed_down": "f",
 }
 
-# Testing max resistance: per_motor_scales raised to 1.0 (ceiling) across the board, up from
-# embodiments/lekiwi/scripts/teleoperate.py's recommended starting point (0.5 / 0.3 for gripper).
+# Testing max resistance: per_motor_scales raised to 1.0 (ceiling) across the board, up from the
+# recommended starting point in embodiments/lekiwi/torque_feedback.md (0.5 / 0.3 for gripper).
 TORQUE_FEEDBACK_CONFIG = TorqueFeedbackConfig(
     enabled=False,  # starts disabled; toggle with 'b'
     global_scale_factor=1.0,
@@ -225,7 +227,7 @@ def _apply_torque_feedback(leader: SO101Leader, state: _ServerState, stall_hold:
     leader.send_feedback({f"{motor}.torque": val for motor, val in torque_limits.items()})
 
 
-async def _control_loop(ws, leader: SO101Leader, keyboard: KeyboardTeleop, state: _ServerState) -> None:
+async def _control_loop(ws, leader: SO101Leader, keyboard: KeyboardListener, state: _ServerState) -> None:
     speed_cycle = _SpeedCycle()
     stall_hold = _StallHold()
     prev_b_pressed = False
@@ -266,7 +268,7 @@ async def _control_loop(ws, leader: SO101Leader, keyboard: KeyboardTeleop, state
 
 async def main_async(args: argparse.Namespace) -> None:
     leader = SO101Leader(SO101LeaderConfig(port=args.leader_port, id=args.leader_id, use_degrees=False))  # LeKiwi's units
-    keyboard = KeyboardTeleop(KeyboardTeleopConfig(id="leader_keyboard_client"))
+    keyboard = KeyboardListener(id="leader_keyboard_client")
     leader.connect()
     keyboard.connect()
     if not keyboard.is_connected:

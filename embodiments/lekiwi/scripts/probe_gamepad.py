@@ -23,7 +23,7 @@ Usage:
 
 Move every stick, press every button, and the script will print the raw
 event code, symbolic name, and value. Use this output to verify (or customise)
-the axis/button mappings in gamepad_teleoperate.py.
+the axis/button mappings in gemma_bot/lekiwi/gamepad_input.py.
 
 Press Ctrl+C to quit.
 """

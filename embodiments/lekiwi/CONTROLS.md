@@ -164,8 +164,8 @@ verified on hardware.
 | RT | `gripper` close (proportional) | |
 
 Same caveat as base mode — these directions come from the code's sign conventions
-(`gamepad_input.py`'s `_dispatch_arm()`), inherited from the original
-`gamepad_teleoperate.py` mapping, but not yet re-confirmed by hand on this specific unit
+(`gamepad_input.py`'s `_dispatch_arm()`), inherited from the old ZMQ gamepad script's
+mapping (since removed), but not yet re-confirmed by hand on this specific unit
 since the code changed. Verify on hardware and flip any sign that feels backwards.
 
 ### Motion mapping — Arm mode, Cartesian/IK sub-mode
@@ -221,8 +221,9 @@ evdev event at all — so LB/RB are used instead.
 
 ### Verified button/axis mapping
 Confirmed one control at a time via `embodiments/lekiwi/scripts/probe_gamepad.py` against the actual
-paired controller — this differs from the SHANWAN reference mapping in the original
-`gamepad_teleoperate.py`'s docstring (different right-stick axes and face-button codes):
+paired controller — this differs from the SHANWAN reference mapping of the old ZMQ gamepad
+script, since removed (different right-stick axes and face-button codes; the mapping in use
+lives in `gamepad_input.py`):
 
 | Physical control | evdev code |
 |---|---|
@@ -254,13 +255,15 @@ uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
     --leader-port /dev/ttyACM0 --leader-id leader_arm_1
 ```
 
-This needs a real desktop session on the machine you run it from (keyboard capture uses
-`pynput`, which requires `DISPLAY` on Linux) — run it on your workstation, not the headless
+This needs the `operator` extra (`uv sync --all-packages --extra operator`, or `pip install
+'gemma-bot-lekiwi[operator]'`: pynput and websockets) and a real desktop session on the machine
+you run it from (keyboard capture uses `pynput`, which requires `DISPLAY` on Linux) — run it on your workstation, not the headless
 Pi. Running the script alone doesn't drive anything by itself: you still need to select
 **Leader arm + keyboard** in the web app's Control selector for its commands to take effect.
 
 ### Base key mapping
-Same keys as `embodiments/lekiwi/scripts/teleoperate.py`'s reference mapping (`LeKiwiConfig.teleop_keys`):
+LeRobot's LeKiwi keyboard mapping (its `LeKiwiClientConfig.teleop_keys` defaults); the keys are
+`TELEOP_KEYS` in `leader_keyboard_client.py`:
 
 | Key | Action |
 |---|---|
@@ -275,10 +278,11 @@ stops being) active, so it's clear whether anything you do here currently has an
 after connecting, it otherwise runs quietly (no per-tick logging).
 
 ### Torque feedback
-Same behavior as `embodiments/lekiwi/scripts/teleoperate.py`: when enabled, the leader arm resists more
-as the corresponding follower joint's load rises (using the follower's live load/speed,
-fetched from the server's periodic state broadcast rather than a local reading). Same
-recommended per-motor scales/thresholds as the reference script.
+When enabled, the leader arm resists more as the corresponding follower joint's load rises
+(using the follower's live load/speed, fetched from the server's periodic state broadcast
+rather than a local reading). The map is `torque_feedback.py` (design and tuning in
+`torque_feedback.md`); `leader_keyboard_client.py`'s `TORQUE_FEEDBACK_CONFIG` currently sets
+every per-motor scale to 1.0, above `torque_feedback.md`'s recommended starting point.
 
 ### Safety notes
 - If the gamepad disconnects (Bluetooth drop, battery, etc.) mid-use, the server detects

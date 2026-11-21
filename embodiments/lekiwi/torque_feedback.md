@@ -135,7 +135,7 @@ $$
 - `observation_features` extended to include `_speed_ft`.
 - `_remote_state_from_obs()` passes `arm_{motor}.speed` values through from the ZMQ observation.
 
-#### `embodiments/lekiwi/scripts/teleoperate.py`
+#### The teleop script (`examples/lekiwi/teleoperate.py`; in gemma-bot, now `leader_keyboard_client.py`)
 
 - Imports `TorqueFeedbackConfig` and `map_load_to_torque_limit`.
 - Instantiates `torque_feedback_config` with per-motor scales, thresholds, and `speed_threshold=50` for all six SO101 joints.
@@ -157,7 +157,7 @@ $$
 | `per_motor_thresholds` (`θ`) | `dict[str, float]` each in [0, 1] | `1.0` (disabled) | Dead-zone threshold as a fraction of full load. Motors not listed default to `1.0`, meaning feedback is **off** unless explicitly configured. Higher threshold = less sensitivity, more noise rejection. |
 | `speed_threshold` ($v_t$) | `float` ≥ 0 | `0.0` (disabled) | Raw `Present_Velocity` magnitude above which a motor is considered moving rather than stalled. Feedback is suppressed for fast-moving motors. `0` disables the gate. Start around **50** (≈ 4 deg/s) and increase if false positives occur when the arm moves quickly. |
 
-### Recommended starting point (SO101, from `teleoperate.py`)
+### Recommended starting point (SO101, from the teleop script)
 
 ```python
 TorqueFeedbackConfig(
