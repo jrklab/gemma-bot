@@ -19,7 +19,10 @@
 
 Run it in Terminal, which may use the microphone (Claude's sessions can't). Press Enter, then
 speak: listening ends after a second of quiet. The plan is read back; answer "go" or "cancel"
-(no Enter needed). During the task, say "stop" at any time: the robot halts as with Ctrl-C. The
+(no Enter needed). On the desk arm, which can't measure a container's height, a plan that puts
+something in a container whose height it wasn't given (--height) asks for it first: answer in
+centimetres ("two and a half", "2.5 centimetres", "两厘米半"); it is kept for the session's later
+tasks. During the task, say "stop" at any time: the robot halts as with Ctrl-C. The
 gamepad's RB and the web page's STOP stay the emergency stops: speech takes a second or two.
 
 Speech to text: whisper.cpp (whisper-cli, the small model: on the owner's voice through the Anker
@@ -49,14 +52,14 @@ from pathlib import Path
 
 import numpy as np
 
-from gemma_bot.brain import paths
+from gemma_bot.brain import body, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.planner import Step
 from gemma_bot.brain.common.robot import OperatorTookOverError, Robot, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.geometry import Geometry
-from gemma_bot.brain.plan_brain import FAST_URL, PLANNER_URL
+from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, given_heights
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.task_loop import PlanBrain
 
@@ -67,6 +70,10 @@ MAX_UTTERANCE_S = 15.0
 SPEECH_OVER_NOISE = 3.0  # a block is speech when this much louder than the room's noise
 MIN_SPEECH_RMS = 300.0  # and at least this loud (int16), so a silent room doesn't count its hiss
 ANSWER_WAIT_S = 8.0  # how long a go/cancel answer is waited for
+HEIGHT_TRIES = 2  # a container's height asked this many times before the task is cancelled
+# A spoken container height is believed within these (m): the desk arm's containers, a paper bowl
+# 2.5 cm, a cup ~9 cm (Nov 17); a misheard number (2.5 heard as 25 m) is asked again instead.
+HEIGHT_RANGE_M = (0.005, 0.30)
 WHISPER_MODEL = Path.home() / "models" / "whisper" / "ggml-small.bin"
 LEAD_IN_MS = 300  # silence said before each sentence, while the speaker fades in
 DEVICE_NAME = "PowerConf"  # the Anker speakerphone, microphone and speaker; else the defaults
@@ -177,6 +184,97 @@ def nearest(text: str, options: list[str]) -> str | None:
     return option if clear and d <= best[option][1] else None
 
 
+# A spoken number's words (whisper mostly writes digits, but not always) and units, to metres.
+_EN_NUMBERS = {w: i for i, w in enumerate(
+    ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+     "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"])}
+_EN_NUMBERS.update({"thirty": 30, "forty": 40, "fifty": 50})
+_ZH_DIGITS = {"零": 0, "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5, "六": 6, "七": 7, "八": 8, "九": 9}
+_UNITS = [  # longest first: "millimetre" before "metre", 厘米 before 米
+    (("millimet", "毫米", "mm"), 0.001),
+    (("centimet", "厘米", "公分", "cm"), 0.01),
+    (("inch", "英寸"), 0.0254),
+    (("met", "米"), 1.0),
+]
+
+
+def _zh_number(s: str) -> float | None:
+    """A Chinese numeral up to 99 with 点 (decimal point) or a trailing 半 (and a half): 两 2,
+    十二 12, 二十五 25, 二点五 2.5, 两个半 2.5."""
+    s = s.replace("个", "")
+    half = s.endswith("半")
+    s = s.removesuffix("半")
+    whole, _, frac = s.partition("点")
+    if "十" in whole:
+        tens, _, ones = whole.partition("十")
+        n = (_ZH_DIGITS.get(tens, 0) if tens else 1) * 10 + (_ZH_DIGITS.get(ones, 0) if ones else 0)
+    elif whole and all(c in _ZH_DIGITS for c in whole):
+        n = int("".join(str(_ZH_DIGITS[c]) for c in whole))
+    elif not whole and half:
+        n = 0
+    else:
+        return None
+    if frac:
+        if not all(c in _ZH_DIGITS for c in frac):
+            return None
+        n = float(f"{n}.{''.join(str(_ZH_DIGITS[c]) for c in frac)}")
+    return n + (0.5 if half else 0.0)
+
+
+def parse_height(text: str) -> float | None:
+    """A spoken height in metres: "2.5 centimetres", "about 3 cm", "25 millimetres", "two and a
+    half", "two point five", "两厘米半", "二点五厘米"; centimetres when no unit is said. None when
+    no number is heard or it falls outside HEIGHT_RANGE_M."""
+    t = text.lower().replace(",", ".")
+    scale = next((f for words, f in _UNITS if any(w in t for w in words)), 0.01)
+    value = None
+    if m := re.search(r"\d+(?:\.\d+)?", t):
+        value = float(m.group())
+        if re.search(r"\d\s*(and a half|半)", t):
+            value += 0.5
+    elif m := re.search(r"[零一二两三四五六七八九十点个半]+", t):
+        value = _zh_number(m.group())
+        if value is not None and "半" not in m.group() and "半" in t[m.end():]:
+            value += 0.5  # 两厘米半: the half after the unit
+    else:
+        words = re.findall(r"[a-z]+", t)
+        nums = [i for i, w in enumerate(words) if w in _EN_NUMBERS]
+        if nums:
+            i = nums[0]
+            value = float(_EN_NUMBERS[words[i]])
+            if i + 1 < len(words) and words[i + 1] in _EN_NUMBERS and _EN_NUMBERS[words[i]] >= 20:
+                value += _EN_NUMBERS[words[i + 1]]  # twenty five
+            if "point" in words[i:]:
+                j = words.index("point", i)
+                if j + 1 < len(words) and words[j + 1] in _EN_NUMBERS:
+                    value += _EN_NUMBERS[words[j + 1]] / 10
+            if "half" in words[i:]:
+                value += 0.5
+        elif "half" in words:
+            value = 0.5
+    if value is None:
+        return None
+    metres = value * scale
+    return metres if HEIGHT_RANGE_M[0] <= metres <= HEIGHT_RANGE_M[1] else None
+
+
+def needed_heights(steps: list[Step], heights: dict[str, float], robot) -> list[str]:
+    """The containers whose height the plan needs and nobody has given: without a base (the desk
+    arm) a place-in holds the object over the rim at a known height (chains.place_in_by_arm), and
+    its wrist camera alone can't measure one. A robot with a base measures its own."""
+    if body.has_base(robot):
+        return []
+    out: list[str] = []
+    for s in steps:
+        if s.verb != "pick" and s.rel == "in" and s.target and s.target not in heights and s.target not in out:
+            out.append(s.target)
+    return out
+
+
+def _cm(metres: float) -> str:
+    return f"{round(metres * 100, 1):g} centimetres"
+
+
 # --- speaking ---
 
 
@@ -244,6 +342,22 @@ class SpokenLog(Log):
 # --- the task ---
 
 
+def ask_height(voice: Voice, mic: Mic, lang: str, container: str) -> float | None:
+    """The container's height asked aloud and the answer heard (parse_height), up to HEIGHT_TRIES
+    times; None when no believable number is heard."""
+    question = f"How tall is the {container}? Say it in centimetres."
+    for _ in range(HEIGHT_TRIES):
+        voice.say(question, wait=True)
+        audio = mic.utterance(wait_s=ANSWER_WAIT_S)
+        heard = transcribe(audio, lang) if audio is not None else ""
+        metres = parse_height(heard)
+        print(f"  you: {heard!r} -> {metres if metres is None else _cm(metres)}")
+        if metres is not None:
+            return metres
+        question = f"I didn't get a height. How tall is the {container}, in centimetres?"
+    return None
+
+
 def run_task(robot: Robot, args, voice: Voice, mic: Mic, goal: str) -> None:
     out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-voice")
     log = SpokenLog(out, voice)
@@ -258,12 +372,24 @@ def run_task(robot: Robot, args, voice: Voice, mic: Mic, goal: str) -> None:
             main=LlamaCpp(args.vision_url),
             fast=LlamaCpp(args.fast_url, "gemma4-e2b"),
         )
+        given_heights(sk, args.height)
+        sk.heights.update(args.heights_said)  # told earlier this session
         pb = PlanBrain(sk, args.planner, log, robot)
         voice.say("Planning.")
         steps, why = pb.prepare(goal)
         if steps is None:
             voice.say(f"I can't do that. {why}")
             return
+        for container in needed_heights(steps, sk.heights, robot):
+            metres = ask_height(voice, mic, args.lang, container)
+            if metres is None:
+                log.ev("answer", height_for=container, metres=None)
+                voice.say(f"I can't put anything in the {container} without its height. Cancelled.")
+                pb.fold()
+                return
+            sk.heights[container] = args.heights_said[container] = metres
+            log.ev("object_height", obj=container, height_m=round(metres, 4), by="the owner (spoken)")
+            voice.say(f"The {container}: {_cm(metres)}.")
         voice.say(f"The plan: {plan_words(steps)}. Say go, or cancel.", wait=True)
         answer = None
         audio = mic.utterance(wait_s=ANSWER_WAIT_S)
@@ -341,10 +467,12 @@ def main() -> int:
     ap.add_argument("--planner-url", default=PLANNER_URL)
     ap.add_argument("--vision-url", default=PLANNER_URL)
     ap.add_argument("--fast-url", default=FAST_URL)
+    ap.add_argument("--height", action="append", default=[], metavar="OBJECT=M", help=HEIGHT_HELP)
     ap.add_argument(
         "--lang", default="auto", help="whisper's language: auto (English or Chinese, as spoken), en, zh"
     )
     args = ap.parse_args()
+    args.heights_said = {}  # container heights told aloud, kept for the session's later tasks
     logging.basicConfig(level=logging.WARNING)
     if not WHISPER_MODEL.exists():
         sys.exit(f"no whisper model at {WHISPER_MODEL}")

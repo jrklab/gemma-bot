@@ -49,6 +49,19 @@ PLANNER_URL = "http://127.0.0.1:8081"  # 26B-A4B, 70 image tokens
 FAST_URL = "http://127.0.0.1:8082"  # E2B Q4_K_M, 70 image tokens: repeat looks inside the skills
 
 
+HEIGHT_HELP = ("an object's height in metres, given by the owner, e.g. 'grey paper bowl=0.025' (the desk arm "
+               "can't measure a container's height; the name as the planner keeps it, the request's words; repeatable)")
+
+
+def given_heights(sk, items: list[str]) -> None:
+    """The owner's --height OBJECT=M values into the skills' heights (the desk arm can't measure a
+    container's height), each logged."""
+    for item in items:
+        name, _, metres = item.rpartition("=")
+        sk.heights[name.strip()] = float(metres)
+        sk.ev("object_height", obj=name.strip(), height_m=float(metres), by="the owner (--height)")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("goal", help="what the robot should do, in plain words")
@@ -64,9 +77,7 @@ def main() -> int:
     ap.add_argument("--frames", nargs=2, metavar=("FRONT_JPG", "WRIST_JPG"), default=None,
                     help="with --plan-only: plan from these saved frames instead of the robot's cameras")
     ap.add_argument("--no-base", action="store_true", help="lock the base: arm-only picks within reach")
-    ap.add_argument("--height", action="append", default=[], metavar="OBJECT=M",
-                    help="an object's height in metres, given by the owner, e.g. 'grey paper bowl=0.025' (the "
-                    "desk arm can't measure a container's height; repeatable)")
+    ap.add_argument("--height", action="append", default=[], metavar="OBJECT=M", help=HEIGHT_HELP)
     ap.add_argument("--no-park", action="store_true",
                     help="after a task done, leave the base where it ended (default: back where it began)")
     args = ap.parse_args()
@@ -96,10 +107,7 @@ def main() -> int:
             subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
         sk = Skills(robot, arm, Geometry.load(), log, main=LlamaCpp(args.vision_url),
                      fast=None if args.no_fast else LlamaCpp(args.fast_url, "gemma4-e2b"))
-        for item in args.height:
-            name, _, metres = item.rpartition("=")
-            sk.heights[name.strip()] = float(metres)
-            log.ev("object_height", obj=name.strip(), height_m=float(metres), by="the owner (--height)")
+        given_heights(sk, args.height)
         pb = PlanBrain(sk, planner, log, robot, args.holding)
         try:
             ok, summary = pb.run(args.goal)
