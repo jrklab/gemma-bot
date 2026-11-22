@@ -632,7 +632,7 @@ class Skills:
         if by == "main":
             self.looks[key] = sample_look(jpeg, a.value)
         look = self.looks.get(key)
-        box = snap_box(jpeg, a.value, look=look)[0] if cam == "wrist" else list(a.value)
+        box = snap_box(jpeg, a.value, look=look, jaw_colour=prm.JAW_COLOUR)[0] if cam == "wrist" else list(a.value)
         if cam == "front":
             uv = ((box[0] + box[2]) / 2, box[3])
             stand_in = self._tracked(obj, self.geom.front_point(uv), jpeg, uv)

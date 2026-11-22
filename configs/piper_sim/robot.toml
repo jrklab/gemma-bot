@@ -25,7 +25,7 @@ fold_clear_m = 0.2         # convention: the folded Pika's tips are ~22 cm up (t
 jaw_depth_m = 0.108        # its fingers, 81.5 to 190 mm from the flange
 empty_max_mm = 3.0         # dual-piper-teleop grasp_min_mm: closed wider than this holds something
 close_speed_dps = 39.0     # mm/s here (the Pika's units); as the SO-101's close, a convention
-jaw_colour = "red"         # unused by the sim's runs (the jaw calibration's); the Pika is dark grey
+jaw_colour = "none"         # the Pika's jaws are dark grey: no hue masked as jaw (vision.JAW_HUES)
 
 [base]                     # unused: this robot has no base (its description says so); kept for params' keys
 speed_mps = 0.12

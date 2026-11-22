@@ -159,3 +159,29 @@ def test_a_dark_grey_finger_beside_a_coloured_ball_is_not_the_ball():
     box, how = vision.snap_box(jpeg, [364 / 848, 320 / 480, 530 / 848, 479 / 480], look=look)
     assert how == "snapped"
     assert box[2] < 475 / 848  # stops where the ball shows, not at the finger's far edge (530)
+
+
+def _bowl_over_red_jaws() -> tuple[bytes, list[float]]:
+    """A desk-arm wrist frame in miniature: a white bowl filling the top, the red jaws and a held
+    pink brick rising into it from the bottom edge, on a table as colourless as the bowl (the
+    run's: floor a, b 132, 128; so the bowl's own pixels read as floor and the sample is the
+    brick's and the jaws')."""
+    img = np.full((480, 640, 3), (70, 70, 72), np.uint8)  # a grey table (BGR)
+    cv2.circle(img, (320, 150), 230, (225, 225, 225), -1)  # the white bowl
+    cv2.rectangle(img, (130, 300), (540, 480), (40, 40, 170), -1)  # the red jaws, one blob as in the run (BGR)
+    cv2.rectangle(img, (275, 220), (360, 380), (200, 160, 225), -1)  # the held pink brick
+    ok, jpeg = cv2.imencode(".jpg", img)
+    return jpeg.tobytes(), [0.14, 0.0, 0.86, 0.78]  # the main model's box: the bowl
+
+
+def test_a_white_bowls_box_never_snaps_onto_red_jaws():
+    # Nov 21, run 20261121T170944-voice: the desk arm's jaws are red, but the jaw mask was blue
+    # only; the white bowl's sampled colour took the brick's and the jaws', and its rim boxes
+    # snapped onto the jaws (33 of 54 re-snapped from that run; 0 with the jaws' own colour).
+    jpeg, box = _bowl_over_red_jaws()
+    look = sample_look(jpeg, box)
+    wrong, _ = vision.snap_box(jpeg, box, look=look, jaw_colour="blue")
+    assert wrong[1] > 0.5 and wrong[3] == 1.0, wrong  # masked as blue: onto the jaws, as in the run
+    snapped, _ = vision.snap_box(jpeg, box, look=look, jaw_colour="red")
+    assert snapped[1] < 0.2, snapped  # the jaws' own colour: still the bowl from the top
+    assert all(b[3] < 0.99 for b in vision.coloured_blobs(jpeg, jaw_colour="red"))  # no jaw blob from the edge

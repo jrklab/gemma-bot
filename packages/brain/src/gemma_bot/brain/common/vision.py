@@ -112,8 +112,17 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
 
 
 # The jaws' colour as hue ranges (OpenCV's 0-180), saturated and not dark: LeKiwi's are blue, the
-# desk arm's red (red wraps round 0).
-JAW_HUES = {"blue": ((95, 135),), "red": ((0, 10), (170, 180))}
+# desk arm's red (red wraps round 0); "none" for jaws of no strong colour (the Pika's dark grey),
+# so no object's colour is taken for them.
+JAW_HUES = {"blue": ((95, 135),), "red": ((0, 10), (170, 180)), "none": ()}
+
+
+def _jaw_hue(hsv: np.ndarray, colour: str) -> np.ndarray:
+    """Pixels of the jaws' hue (JAW_HUES[colour]); saturation and brightness are the caller's."""
+    hue = np.zeros(hsv.shape[:2], bool)
+    for lo, hi in JAW_HUES[colour]:
+        hue |= (hsv[..., 0] >= lo) & (hsv[..., 0] <= hi) if lo == 0 or hi == 180 else (hsv[..., 0] > lo) & (hsv[..., 0] < hi)
+    return hue
 
 
 def jaw_geometry(jpeg: bytes, fixed: dict | None = None, band: float = 0.06, colour: str = "blue") -> dict | None:
@@ -131,10 +140,7 @@ def jaw_geometry(jpeg: bytes, fixed: dict | None = None, band: float = 0.06, col
         return None
     h, w = img.shape[:2]
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    hue = np.zeros(hsv.shape[:2], bool)
-    for lo, hi in JAW_HUES[colour]:
-        hue |= (hsv[..., 0] >= lo) & (hsv[..., 0] <= hi) if lo == 0 or hi == 180 else (hsv[..., 0] > lo) & (hsv[..., 0] < hi)
-    blue = (hue & (hsv[..., 1] > 120) & (hsv[..., 2] > 50)).astype(np.uint8)
+    blue = (_jaw_hue(hsv, colour) & (hsv[..., 1] > 120) & (hsv[..., 2] > 50)).astype(np.uint8)
     blue[: h // 2] = 0
     blue = cv2.morphologyEx(blue, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, labels, stats, cents = cv2.connectedComponentsWithStats(blue)
@@ -172,16 +178,17 @@ BLOB_MIN_CHROMA = 35.0
 BLOB_MIN_AREA = 0.002
 
 
-def coloured_blobs(jpeg: bytes, min_chroma: float = BLOB_MIN_CHROMA) -> list[list[float]]:
-    """The boxes (image fractions) of the strongly coloured, not jaw-blue blobs in a frame,
-    largest first: what the calibration's gripper step finds a brick by, without a model."""
+def coloured_blobs(jpeg: bytes, min_chroma: float = BLOB_MIN_CHROMA, jaw_colour: str = "blue") -> list[list[float]]:
+    """The boxes (image fractions) of the strongly coloured blobs in a frame, not the jaws'
+    colour (JAW_HUES), largest first: what the calibration's gripper step finds a brick by,
+    without a model."""
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return []
     h, w = img.shape[:2]
     lab = cv2.cvtColor(cv2.GaussianBlur(img, (5, 5), 0), cv2.COLOR_BGR2LAB).astype(float)
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
-    jaw = (hsv[..., 0] > 95) & (hsv[..., 0] < 135) & (hsv[..., 1] > 120)
+    jaw = _jaw_hue(hsv, jaw_colour) & (hsv[..., 1] > 120)
     mask = ((np.hypot(lab[..., 1] - 128, lab[..., 2] - 128) > min_chroma) & ~jaw).astype(np.uint8) * 255
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, _, stats, _ = cv2.connectedComponentsWithStats(mask)
@@ -253,21 +260,26 @@ def snap_top(jpeg: bytes, box) -> tuple[list[float], str]:
     return [x0, y / h, x1, y1], f"raised {top - y} px"
 
 
-def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = None) -> tuple[list[float], str]:
+def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = None,
+             jaw_colour: str = "blue") -> tuple[list[float], str]:
     """Gemma's box moved onto the coloured blob it was aimed at. E4B's wrist boxes can land a
     brick-height off the brick (Oct 24, red brick next to the jaws: the box on bare floor just
     above it, while the centring chased it); the brick itself is plain to colour segmentation.
 
     Searches a window of the box padded by one box size each way for strongly coloured pixels
-    (L*a*b* chroma, not the jaws' blue, not dark), and takes the blob that overlaps the box
+    (L*a*b* chroma, not the jaws' colour, not dark), and takes the blob that overlaps the box
     most, else the nearest one. The box is replaced by that blob's bounding box when the blob
     is a plausible size for it (0.3x-3x the area); otherwise the box comes back unchanged.
 
     With the object's sampled colour (`look`), the blob is the pixels nearer its colour than the
     floor's, and blobs of another colour are skipped: Oct 26, lining up a held red brick over a
     blue one, the blue brick was masked out as jaw and the box snapped onto the held red brick.
-    A saturated blue target is still masked as jaw, so its box comes back unsnapped. Returns
-    (box, how)."""
+    A saturated blue target is still masked as jaw, so its box comes back unsnapped.
+
+    jaw_colour: the robot's jaws (JAW_HUES; params.JAW_COLOUR). Masked as blue on the desk arm,
+    whose jaws are red, they weren't masked at all: a white bowl's sampled colour took the held
+    pink brick's and the jaws', and 22 of its 66 rim boxes snapped onto the jaws (Nov 21, run
+    20261121T170944-voice: the arm over the bowl, the place never settled). Returns (box, how)."""
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return list(box), "no image"
@@ -282,7 +294,7 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     lab = cv2.cvtColor(cv2.GaussianBlur(crop, (5, 5), 0), cv2.COLOR_BGR2LAB).astype(float)
     chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    jaw = (hsv[..., 0] > 95) & (hsv[..., 0] < 135) & (hsv[..., 1] > 120)
+    jaw = _jaw_hue(hsv, jaw_colour) & (hsv[..., 1] > 120)
     if look is not None and look.distinct():
         ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
         floor_ab = np.median(ring[:, 1:], axis=0)

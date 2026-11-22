@@ -109,7 +109,7 @@ class ColourBoxes:
     No model server needed."""
 
     def box(self, jpeg: bytes, prompt: str) -> SimpleNamespace:
-        found = vision.coloured_blobs(jpeg)
+        found = vision.coloured_blobs(jpeg, jaw_colour=prm.JAW_COLOUR)
         return SimpleNamespace(value=found[0] if found else None)
 
 
