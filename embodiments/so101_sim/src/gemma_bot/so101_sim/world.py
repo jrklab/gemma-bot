@@ -247,8 +247,10 @@ class SimWorld:
             adr, dof = self.m.jnt_qposadr[j.id], self.m.jnt_dofadr[j.id]
             obj = next(o for o in self.objects if o["name"] == name)
             z = 0.0005 + model.rest_z(obj)  # convention: 0.5 mm up, dropped
-            yaw = np.radians(yaw_deg)
-            self.d.qpos[adr:adr + 7] = [x, y, z, np.cos(yaw / 2), 0.0, 0.0, np.sin(yaw / 2)]
+            yaw, roll = np.radians(yaw_deg), np.radians(obj.get("roll_deg", 0.0))
+            # turned yaw about the vertical, after roll about its own long (x) axis: q_yaw * q_roll
+            cy, sy, cr, sr = np.cos(yaw / 2), np.sin(yaw / 2), np.cos(roll / 2), np.sin(roll / 2)
+            self.d.qpos[adr:adr + 7] = [x, y, z, cy * cr, cy * sr, sy * sr, sy * cr]
             self.d.qvel[dof:dof + 6] = 0.0
             mujoco.mj_forward(self.m, self.d)
 

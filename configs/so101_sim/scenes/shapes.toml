@@ -1,0 +1,48 @@
+# Desk objects of other shapes, to see how general the pick is (tools/sim_pick_shapes.py; so101_sim/
+# model.py ROD, the sizes by convention). Each trial sets one down in reach and parks the rest
+# out of the way. so101-sim-server --scene configs/so101_sim/scenes/shapes.toml
+
+[[object]]
+kind = "brick"
+name = "dark green brick"
+colour = "dark green"
+x = 0.20
+y = 0.05
+
+[[object]]
+kind = "brick"
+name = "red brick"
+colour = "red"
+roll_deg = 90          # on its side: studs sideways, 15.8 mm tall
+x = 0.45
+y = 0.30
+
+[[object]]
+kind = "rod"
+name = "black marker pen"
+length = 0.135
+diameter = 0.015
+colour = "black"
+mass = 0.012
+cap = { share = 0.25, colour = "white" }
+x = 0.45
+y = 0.10
+
+[[object]]
+kind = "rod"
+name = "yellow pencil"
+length = 0.175
+diameter = 0.0075
+colour = "yellow"
+mass = 0.005
+x = 0.45
+y = -0.10
+
+[[object]]
+kind = "solid"
+name = "pink eraser"
+size = [0.045, 0.022, 0.012]
+colour = "pink"
+mass = 0.020
+x = 0.45
+y = -0.30

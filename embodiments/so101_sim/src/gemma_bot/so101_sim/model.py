@@ -440,7 +440,8 @@ BRICK = {"size": (0.0318, 0.0158, 0.0096), "stud_r": 0.0024, "stud_h": 0.0018, "
 BOWL = {"diameter": 0.11, "height": 0.025, "wall": 0.0015, "segments": 32, "mass": 0.006}
 COLOURS = {"dark green": "0.02 0.40 0.20 1", "red": "0.80 0.06 0.05 1", "light green": "0.45 0.80 0.25 1",
            "white": "0.92 0.92 0.90 1", "black": "0.07 0.07 0.07 1", "dark blue": "0.12 0.13 0.22 1",
-           "bowl": "0.78 0.77 0.73 1", "stripe": "0.20 0.45 0.25 1"}
+           "bowl": "0.78 0.77 0.73 1", "stripe": "0.20 0.45 0.25 1",
+           "yellow": "0.95 0.78 0.10 1", "pink": "0.93 0.62 0.70 1"}
 
 
 def brick_xml(name: str, colour: str = "dark green") -> str:
@@ -513,6 +514,43 @@ def ball_xml(name: str, diameter: float | None = None) -> str:
     </body>"""
 
 
+# Desk objects of other shapes, to see how general the pick is (tools/sim_pick_shapes.py). Sizes of
+# the usual kind, by convention: a marker pen 13.5 cm by 1.5 cm, ~12 g; a pencil 17.5 cm by
+# 7.5 mm, ~5 g; an eraser 4.5 x 2.2 x 1.2 cm, ~20 g. A rod rolls on a little rolling resistance
+# (as the ball's felt), so a nudge doesn't send it off the table.
+ROD = {"rolling_m": 0.0005}
+
+
+def rod_xml(name: str, length: float, diameter: float, rgba: str, mass: float, cap=None) -> str:
+    """A cylinder lying along its body's x (a pen, a pencil), its axis at the body's origin. cap:
+    (share of the length, RGBA) at the +x end, a pen's cap in another colour."""
+    r, half = diameter / 2, length / 2
+    geoms = []
+    body_half, body_x = half, 0.0
+    if cap is not None:
+        share, cap_rgba = cap
+        ch = half * share
+        body_half, body_x = half - ch, -ch
+        geoms.append(f'      <geom type="cylinder" size="{r * 1.06:.5f} {ch:.5f}" pos="{half - ch:.5f} 0 0" quat="0.70711 0 0.70711 0" '
+                     f'rgba="{cap_rgba}" mass="{mass * share:.5f}" condim="6" friction="1 0.005 {ROD["rolling_m"]}" {GRIP_CONTACT}/>')
+    geoms.append(f'      <geom type="cylinder" size="{r:.5f} {body_half:.5f}" pos="{body_x:.5f} 0 0" quat="0.70711 0 0.70711 0" '
+                 f'rgba="{rgba}" mass="{mass * (1 - (cap[0] if cap else 0)):.5f}" condim="6" friction="1 0.005 {ROD["rolling_m"]}" {GRIP_CONTACT}/>')
+    geoms = "\n".join(geoms)
+    return f"""    <body name="{name}" pos="0.6 0 {r}">
+      <freejoint name="{name}"/>
+{geoms}
+    </body>"""
+
+
+def solid_xml(name: str, size, rgba: str, mass: float) -> str:
+    """A small box to pick (an eraser), its centre at the body's origin."""
+    lx, ly, lz = size
+    return f"""    <body name="{name}" pos="0.6 0 {lz / 2}">
+      <freejoint name="{name}"/>
+      <geom type="box" size="{lx / 2} {ly / 2} {lz / 2}" rgba="{rgba}" mass="{mass}" friction="1 0.005 0.0001" {GRIP_CONTACT}/>
+    </body>"""
+
+
 def box_xml(name: str, size=None, rgba: str | None = None, markers=None) -> str:
     """An open-topped box (a bottom and four walls), its markers on the long sides' outside,
     printed with their white margins (textures.marker_png), the black square's middle at mid-height."""
@@ -565,16 +603,20 @@ def object_assets(objects) -> str:
 
 def rest_z(obj: dict) -> float:
     """How high a scene object's body origin sits when it rests on the floor."""
-    if obj["kind"] == "brick":
-        return BRICK["size"][2] / 2
+    if obj["kind"] == "brick":  # on its side (roll_deg 90): its width up
+        return BRICK["size"][1 if round(obj.get("roll_deg", 0)) % 180 == 90 else 2] / 2
+    if obj["kind"] == "rod":
+        return obj["diameter"] / 2
+    if obj["kind"] == "solid":
+        return obj["size"][2] / 2
     if obj["kind"] == "ball":
         return (obj.get("diameter") or BALL["diameter"]) / 2
     return 0.0  # bowls, boxes, blocks: their origin at their bottom
 
 
 def object_xml(obj: dict) -> str:
-    """One scene object ({kind: brick | bowl | ball | box | block, name, ...}), placed later
-    (SimWorld.place)."""
+    """One scene object ({kind: brick | bowl | ball | box | block | rod | solid, name, ...}),
+    placed later (SimWorld.place; roll_deg: turned about its own long axis, a brick on its side)."""
     kind, name = obj["kind"], body_name(obj["name"])
     if kind == "brick":
         return brick_xml(name, obj.get("colour", "dark green"))
@@ -591,6 +633,12 @@ def object_xml(obj: dict) -> str:
         return box_xml(name, obj.get("size"), COLOURS.get(obj.get("colour", ""), obj.get("rgba")), obj.get("markers"))
     if kind == "block":
         return block_xml(name, obj["size"], COLOURS.get(obj.get("colour", ""), obj.get("rgba", "0.9 0.9 0.9 1")))
+    if kind == "rod":
+        cap = obj.get("cap")  # {share, colour}
+        return rod_xml(name, obj["length"], obj["diameter"], COLOURS.get(obj["colour"], obj["colour"]), obj["mass"],
+                       None if cap is None else (cap["share"], COLOURS.get(cap["colour"], cap["colour"])))
+    if kind == "solid":
+        return solid_xml(name, obj["size"], COLOURS.get(obj["colour"], obj["colour"]), obj["mass"])
     raise ValueError(f"no such scene object kind: {kind}")
 
 
