@@ -734,7 +734,15 @@ class AutoController:
             cmd["stall_ticks"] += 1
         else:
             cmd["stall_ticks"] = 0
-        if cmd["stall_ticks"] >= GRIPPER_STALL_TICKS:
+        # A close that ran its course and timed out still short of closed (past GRIPPER_SETTLED_DEG;
+        # empty, the desk arm's jaws meet at 1.2-1.6 deg) also stopped on something: within
+        # GRIPPER_STALL_LAG_DEG of closed the target can't run that far ahead, and the load, which
+        # follows that lag, stays under the stall threshold: a 7.5 mm pencil, squeezed to 3.5 deg
+        # (5.9 mm) at load 147 of the 200, ended "not stalled" though held (sim, Nov 21, run
+        # 20261121T222408-skills-pick and 3 more: all lifted, all "nothing held").
+        done = a >= 1.0 and (abs(meas - goal) < GRIPPER_SETTLED_DEG or t > span / speed + SETTLE_TIMEOUT_S)
+        short = goal < start and meas - goal >= GRIPPER_SETTLED_DEG
+        if cmd["stall_ticks"] >= GRIPPER_STALL_TICKS or (done and short):
             squeeze = cmd.get("gripper_squeeze", GRIPPER_SQUEEZE)
             targets[GRIPPER] = max(0.0, meas - squeeze)  # 0: closed
             with self._lock:
@@ -743,7 +751,7 @@ class AutoController:
                               "temp": st.get("temp"), "events": [], "drop_ticks": 0}
                 self._finish_locked("done", "stalled on an object")
             return
-        if a >= 1.0 and (abs(meas - goal) < GRIPPER_SETTLED_DEG or t > span / speed + SETTLE_TIMEOUT_S):
+        if done:
             with self._lock:
                 cmd["result"] = {"pos": round(meas, 1), "load": load, "stalled": False}
                 self._finish_locked("done", "")

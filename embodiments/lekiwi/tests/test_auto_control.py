@@ -322,6 +322,17 @@ def test_gripper_stalls_on_object():
     assert 15.0 <= sim.targets[GRIPPER] < 22.0  # squeezing a little past contact, not to 0
 
 
+def test_gripper_stops_on_a_thin_object_within_the_stall_lag_of_closed():
+    # Nov 21 (sim): a 7.5 mm pencil stopped the jaws at 3.5 deg, too near closed for the target
+    # to run GRIPPER_STALL_LAG_DEG ahead; it timed out short of closed and was held all the same.
+    sim = Sim()
+    sim.walls[GRIPPER] = (3.5, 1e9)
+    sim.submit({"cmd": "gripper", "pos": 0, "speed": 50})
+    st = sim.run_until_done()
+    assert st["state"] == "done" and st["result"]["stalled"], st
+    assert sim.auto.status(dict(sim.pos))["gripper_hold"]["state"] == "holding"
+
+
 def test_gripper_closes_empty():
     sim = Sim()
     sim.submit({"cmd": "gripper", "pos": 0, "speed": 50})
