@@ -185,3 +185,55 @@ def test_a_white_bowls_box_never_snaps_onto_red_jaws():
     snapped, _ = vision.snap_box(jpeg, box, look=look, jaw_colour="red")
     assert snapped[1] < 0.2, snapped  # the jaws' own colour: still the bowl from the top
     assert all(b[3] < 0.99 for b in vision.coloured_blobs(jpeg, jaw_colour="red"))  # no jaw blob from the edge
+
+
+def test_a_brick_of_the_jaws_colour_apart_from_them_still_snaps():
+    """The sim's red jaws and a red brick on its side, apart from them, on the brown table, whose
+    darker grain passes red's hue (Nov 25, run 20261125T150804-skills-pick: every red pixel was
+    masked as jaw, the box never snapped, and the fast model's boxes drifted a brick's width onto
+    the arm's shadow). A box that wide off snaps onto the brick; the jaws stay out."""
+    rng = np.random.default_rng(0)
+    img = np.clip(np.full((480, 640, 3), (60, 80, 110), np.float32) + rng.normal(0, 12, (480, 640, 3)), 0, 255).astype(np.uint8)
+    img[150:300, 100:400] = (img[150:300, 100:400] * 0.6).astype(np.uint8)  # the arm's shadow
+    cv2.fillPoly(img, [np.array([[40, 480], [70, 300], [130, 300], [150, 480]])], (25, 25, 120))  # the jaws (BGR)
+    cv2.fillPoly(img, [np.array([[380, 480], [360, 330], [420, 330], [520, 480]])], (25, 25, 120))
+    cv2.rectangle(img, (300, 180), (340, 300), (20, 20, 150), -1)  # the brick on its side, in the shadow
+    jpeg = cv2.imencode(".jpg", img)[1].tobytes()
+    look = sample_look(jpeg, [300 / 640, 180 / 480, 340 / 640, 300 / 480])
+    box, how = vision.snap_box(jpeg, [250 / 640, 180 / 480, 292 / 640, 300 / 480], look=look, jaw_colour="red")
+    assert how == "snapped", how
+    assert abs(box[0] - 300 / 640) < 0.02 and abs(box[2] - 340 / 640) < 0.02, box
+    jaws = vision.jaw_pixels(img, "red")
+    assert jaws[400, 100] and jaws[450, 450] and not jaws[240, 320] and not jaws[100, 600]
+
+
+def test_the_jaws_stay_out_of_an_objects_angle_fit():
+    """A pink eraser upright in the wrist view, its near end on a red jaw's tip (sim, Nov 26, run
+    20261126T100115-skills-pick): red is nearer pink than the brown floor is, the fit took in the
+    jaw, spanned 1.5 of the box and the angle was refused. Without the jaws it is upright."""
+    rng = np.random.default_rng(0)
+    img = np.clip(np.full((480, 640, 3), (60, 80, 110), np.float32) + rng.normal(0, 6, (480, 640, 3)), 0, 255).astype(np.uint8)
+    img[130:330, 170:470] = (img[130:330, 170:470] * 0.55).astype(np.uint8)  # the arm's shadow
+    cv2.fillPoly(img, [np.array([[40, 480], [100, 300], [130, 300], [170, 480]])], (15, 8, 80))  # the jaws (BGR)
+    cv2.fillPoly(img, [np.array([[340, 480], [350, 325], [380, 330], [520, 480]])], (15, 8, 80))
+    cv2.rectangle(img, (280, 190), (357, 335), (102, 91, 137), -1)  # the eraser, its end on the right jaw
+    jpeg = cv2.imencode(".jpg", img)[1].tobytes()
+    box = [280 / 640, 190 / 480, 357 / 640, 335 / 480]
+    look = sample_look(jpeg, box)
+    angle, how = measured_angle_of(jpeg, box, look, jaw_colour="red")
+    assert how == "fit" and abs(angle) < 3, (angle, how)
+
+
+
+def test_a_box_that_takes_in_a_jaws_tip_still_matches_its_object():
+    """The pink eraser's box took in the red jaw's tip; by one pixel row (y1 0.77917 passed,
+    0.7791667 failed) the box's colour came out the jaw's and the eraser, in plain view, failed
+    the colour check (sim, Nov 26, run 20261126T095859-skills-pick, frames 3 and 7). The jaws are
+    neither the object nor the floor."""
+    a = (FIXTURES / "wrist_sim_eraser_20261126_a.jpg").read_bytes()
+    b = (FIXTURES / "wrist_sim_eraser_20261126_b.jpg").read_bytes()
+    look = sample_look(a, [0.4109, 0.3771, 0.6609, 0.625])  # the main model's box
+    for y1 in (0.77917, 0.7791667, 0.8, 0.85):  # however much of the jaw the box takes in
+        assert look_matches(b, [0.425, 0.4146, 0.5781, y1], look, jaw_colour="red")[0], y1
+    assert not look_matches(b, [0.55, 0.72, 0.75, 0.95], look, jaw_colour="red")[0]  # the jaw
+    assert not look_matches(b, [0.25, 0.35, 0.40, 0.6], look, jaw_colour="red")[0]  # the arm's shadow

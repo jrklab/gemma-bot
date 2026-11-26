@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 
 
-def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -> dict | None:
+def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None, jaw_colour: str | None = None) -> dict | None:
     """Long-axis angle of the brick inside `box` (x0, y0, x1, y1 image fractions), in degrees
     from image vertical, in (-90, 90], positive = clockwise in the image (top leaning right).
 
@@ -64,6 +64,11 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
         score = np.linalg.norm(lab - bg, axis=2)
         score = cv2.normalize(score, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
         _, mask = cv2.threshold(score, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    if jaw_colour is not None:
+        # The jaws (jaw_pixels) left out (elongated_fit's second try): a pink eraser just above
+        # the red jaws took in a jaw's tip, its blob spanned 1.5 of its box and the angle was
+        # refused (sim, Nov 26, run 20261126T100115-skills-pick; 0 of 3 picks there).
+        mask[jaw_pixels(img, jaw_colour)[win_y0:win_y1, win_x0:win_x1]] = 0
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     if not contours:
@@ -107,6 +112,11 @@ def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None) -
         "extent_u": extent_u,
         "aspect": round(float(max(rw, rh) / max(1.0, min(rw, rh))), 2),
         "fill": round(float(sum(cv2.contourArea(cnt) for cnt in parts) / max(1.0, box_area)), 2),
+        # How much of the model's box the blob spans (its own upright bounding rectangle's area
+        # over the box's): what `fill` stood for, without assuming the object fills its box. A thin
+        # pen lying diagonally covers ~a quarter of its box's area and spans all of it (sim, Nov 21,
+        # run 20261121T181447-skills-pick: fill 0.26, the angle refused).
+        "span": round(float(np.prod(cv2.boundingRect(c)[2:]) / max(1.0, box_area)), 2),
         "center": [round((win_x0 + cx) / w, 4), round((win_y0 + cy) / h, 4)],
     }
 
@@ -260,6 +270,26 @@ def snap_top(jpeg: bytes, box) -> tuple[list[float], str]:
     return [x0, y / h, x1, y1], f"raised {top - y} px"
 
 
+def jaw_pixels(img: np.ndarray, colour: str) -> np.ndarray:
+    """The jaws in a wrist frame (BGR): pixels of their hue (JAW_HUES) that stand out from the
+    floor (Otsu's split of their colour distance from the frame's median, as _object_pixels),
+    in blobs reaching the bottom edge, where the jaws enter (as jaw_geometry). Until Nov 26 every
+    pixel of their hue was jaw: on the sim's brown table the floor's darker pixels pass red's hue
+    and saturation, and with them a red brick lying in view, so its boxes never snapped; the fast
+    model's boxes drifted a brick's width onto the arm's shadow and the centring gave up (4 of 6
+    sim picks of a brick on its side 22 cm out, runs 20261125T150804-skills-pick ...), or were
+    rejected there and the main model missed it (5 of 6 at 15 cm, run 20261125T150025)."""
+    h = img.shape[0]
+    hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
+    ab = cv2.cvtColor(cv2.GaussianBlur(img, (5, 5), 0), cv2.COLOR_BGR2LAB)[..., 1:].astype(np.float32)
+    d = np.linalg.norm(ab - np.median(ab.reshape(-1, 2), axis=0), axis=-1)
+    d8 = cv2.normalize(d, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
+    cut, _ = cv2.threshold(d8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    mask = (_jaw_hue(hsv, colour) & (hsv[..., 1] > 120) & (d8 > cut)).astype(np.uint8)
+    _, labels = cv2.connectedComponents(mask)
+    return np.isin(labels, [i for i in np.unique(labels[h - 1]) if i != 0])
+
+
 def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = None,
              jaw_colour: str = "blue") -> tuple[list[float], str]:
     """Gemma's box moved onto the coloured blob it was aimed at. E4B's wrist boxes can land a
@@ -279,7 +309,8 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
     jaw_colour: the robot's jaws (JAW_HUES; params.JAW_COLOUR). Masked as blue on the desk arm,
     whose jaws are red, they weren't masked at all: a white bowl's sampled colour took the held
     pink brick's and the jaws', and 22 of its 66 rim boxes snapped onto the jaws (Nov 21, run
-    20261121T170944-voice: the arm over the bowl, the place never settled). Returns (box, how)."""
+    20261121T170944-voice: the arm over the bowl, the place never settled). The jaws are
+    jaw_pixels: an object of their colour lying apart from them is not. Returns (box, how)."""
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return list(box), "no image"
@@ -293,8 +324,7 @@ def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = Non
         return list(box), "empty window"
     lab = cv2.cvtColor(cv2.GaussianBlur(crop, (5, 5), 0), cv2.COLOR_BGR2LAB).astype(float)
     chroma = np.hypot(lab[..., 1] - 128, lab[..., 2] - 128)
-    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
-    jaw = _jaw_hue(hsv, jaw_colour) & (hsv[..., 1] > 120)
+    jaw = jaw_pixels(img, jaw_colour)[win_y0:win_y1, win_x0:win_x1]
     if look is not None and look.distinct():
         ring = np.concatenate([lab[:3].reshape(-1, 3), lab[-3:].reshape(-1, 3), lab[:, :3].reshape(-1, 3), lab[:, -3:].reshape(-1, 3)])
         floor_ab = np.median(ring[:, 1:], axis=0)
@@ -354,9 +384,12 @@ class Look:
         return float(np.linalg.norm(self.ab - self.floor_ab)) > self.spread + self.floor_spread
 
 
-def _box_and_ring(img: np.ndarray, box, pad: float = 0.25):
+def _box_and_ring(img: np.ndarray, box, pad: float = 0.25, jaw_colour: str | None = None):
     """The box's L*a*b* pixels and the floor's median a, b in a ring around it (pad of the
-    box's size each way, at least 3 px): the floor right where the object lies."""
+    box's size each way, at least 3 px): the floor right where the object lies. The jaws
+    (jaw_pixels, when their colour is given) are neither: a pink eraser's box that took in a red
+    jaw's tip read the jaw's colour by one pixel row more of it and failed the colour check, the
+    eraser in plain view (sim, Nov 26, run 20261126T095859-skills-pick)."""
     h, w = img.shape[:2]
     x0, y0, x1, y1 = box
     bw, bh = (x1 - x0) * w, (y1 - y0) * h
@@ -366,7 +399,9 @@ def _box_and_ring(img: np.ndarray, box, pad: float = 0.25):
     lab = cv2.cvtColor(cv2.GaussianBlur(img[win_y0:win_y1, win_x0:win_x1], (3, 3), 0), cv2.COLOR_BGR2LAB).astype(np.float32)
     inside = np.zeros(lab.shape[:2], bool)
     inside[int(y0 * h) - win_y0 : int(y1 * h) - win_y0, int(x0 * w) - win_x0 : int(x1 * w) - win_x0] = True
-    ring = lab[~inside][:, 1:] if (~inside).any() else lab.reshape(-1, 3)[:, 1:]
+    jaw = jaw_pixels(img, jaw_colour)[win_y0:win_y1, win_x0:win_x1] if jaw_colour is not None else np.zeros_like(inside)
+    inside &= ~jaw
+    ring = lab[~inside & ~jaw][:, 1:] if (~inside & ~jaw).any() else lab.reshape(-1, 3)[:, 1:]
     return lab, inside, np.median(ring, axis=0), ring
 
 
@@ -398,7 +433,7 @@ def sample_look(jpeg: bytes, box) -> Look | None:
                 floor_spread=float(np.mean(np.linalg.norm(ring - floor_ab, axis=1))))
 
 
-def look_matches(jpeg: bytes, box, look: Look | None) -> tuple[bool, str]:
+def look_matches(jpeg: bytes, box, look: Look | None, jaw_colour: str | None = None) -> tuple[bool, str]:
     """Does the box hold the sampled object? Its non-floor pixels' colour must be nearer the
     object's than the floor's is, and nearer it than the object's own colour is to the floor's:
     the object sets the scale (a pale pink brick, its colour close to the floor's, accepts only
@@ -412,7 +447,19 @@ def look_matches(jpeg: bytes, box, look: Look | None) -> tuple[bool, str]:
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return False, "no image"
-    lab, inside, floor_ab, _ = _box_and_ring(img, box)
+    ok, why = _matches(img, box, look)
+    if not ok and jaw_colour is not None:
+        # Tried again without the jaws, as elongated_fit is: a box that takes in a jaw's tip can
+        # read the jaw's colour, while an object of the jaws' colour touching them is all jaw.
+        ok2, why2 = _matches(img, box, look, jaw_colour)
+        if ok2:
+            return True, why2 + ", the jaws left out"
+    return ok, why
+
+
+def _matches(img: np.ndarray, box, look: Look, jaw_colour: str | None = None) -> tuple[bool, str]:
+    """look_matches' test of one box, the jaws (jaw_pixels) left out when their colour is given."""
+    lab, inside, floor_ab, _ = _box_and_ring(img, box, jaw_colour=jaw_colour)
     obj = _object_pixels(lab, inside, floor_ab)
     if len(obj) == 0:
         return False, "nothing but floor"
@@ -480,11 +527,30 @@ def side_profile(jpeg: bytes, box, look: Look | None = None) -> list[tuple[float
     return out
 
 
-def measured_angle_of(jpeg: bytes, box, look: Look | None = None) -> tuple[float | None, str]:
+def measured_angle_of(jpeg: bytes, box, look: Look | None = None, jaw_colour: str | None = None) -> tuple[float | None, str]:
     """The object's long-side angle from image vertical and how it was measured, or (None,
-    "unmeasured") when the colour blob isn't brick-shaped: v2 doesn't fall back to a guess (v1's
-    box-shape fallback said 0 deg for bricks 15-22 deg off, Oct 27)."""
-    m = brick_angle(jpeg, box, look=look)
-    if m is not None and 0.4 <= m["fill"] <= 1.15 and m["aspect"] >= ELONGATED_ASPECT:
-        return m["angle_deg"], "fit"
-    return None, "unmeasured"
+    "unmeasured") when the colour blob isn't elongated or doesn't span the model's box: v2 doesn't
+    fall back to a guess (v1's box-shape fallback said 0 deg for bricks 15-22 deg off, Oct 27).
+    The span, not the fill: until Nov 21 a blob had to fill 40% of the box's area, which a pen or
+    pencil lying diagonally never does (4 of 10 sim picks: "angle couldn't be measured")."""
+    m = elongated_fit(jpeg, box, look, jaw_colour=jaw_colour)
+    return (m["angle_deg"], "fit") if m is not None else (None, "unmeasured")
+
+
+def elongated_fit(jpeg: bytes, box, look: Look | None = None, spanning: bool = True, jaw_colour: str | None = None) -> dict | None:
+    """brick_angle's fit when it is an elongated blob spanning the model's box (what
+    measured_angle_of takes an angle from), else None. spanning=False: any elongated blob
+    centred in the box (brick_angle's), however the box frames it: for where the object is, the
+    blob is the better measure when the box is off (the fast model's boxes of a brick on its side
+    jumped a box's width between looks, the blob stayed put; sim, run 20261121T223027-skills-pick).
+    With the jaws' colour, a fit that fails is tried again without the jaws (brick_angle's
+    jaw_colour): an object of their colour touching them can't be told from them by colour, so the
+    first try keeps them (sim, Nov 26: a red brick against the red jaw is all jaw_pixels)."""
+
+    def fits(m: dict | None) -> bool:
+        return m is not None and (not spanning or 0.4 <= m["span"] <= 1.15) and m["aspect"] >= ELONGATED_ASPECT
+
+    m = brick_angle(jpeg, box, look=look) if jpeg else None
+    if not fits(m) and jpeg and jaw_colour is not None:
+        m = brick_angle(jpeg, box, look=look, jaw_colour=jaw_colour)
+    return m if fits(m) else None

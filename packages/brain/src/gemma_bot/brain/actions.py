@@ -83,6 +83,11 @@ def plan_grasp(sk: Skills, obj: str) -> Result:
     The opening and the expected width come later, from the last look (open_to_fit)."""
     h = sk.object_height(obj)
     det = sk.seen.get(f"wrist:{obj}")
+    if det is not None and det.by != "main" and obj not in sk.rounded:
+        # The shape is judged once, and the grasp follows it: from the main model's box. The fast
+        # model's boxed a marker pen's capped end, its outline read round (aspect 1.13-1.19) and
+        # the jaws closed along it (5 of 6 sim picks, runs 20261125T145827-skills-pick ...).
+        det = sk.find(obj, "wrist", fast_ok=False) or det
     m = None if det is None else brick_angle(det.jpeg, det.box, look=sk.looks.get(f"wrist:{obj}"))
     is_round = sk.rounded[obj] if obj in sk.rounded else (m is not None and m["aspect"] < ELONGATED_ASPECT)
     widest = sk.widest.get(obj)
@@ -314,24 +319,16 @@ def open_to_fit(sk: Skills, obj: str) -> Result:
 
 def close(sk: Skills) -> Result:
     """Close the jaws on the object, noting how far it reaches below them: the jaw tips' height
-    above the floor it stands on (what the release and the carry clear by). Missed when they
-    close well past its measured width (open_to_fit), more than WIDTH_ERROR_M twice over:
-    on an edge, or on something else."""
+    above the floor it stands on (what the release and the carry clear by). Held or not is the
+    grip's own: the jaws stalled short of closed-empty, nothing dropped (Skills.grip).
+    Until Nov 21 a close well past the width seen from above (open_to_fit) was also a miss: the
+    top view is the object's widest, not what the jaws meet, and in the sim's shape trials it
+    called 5 real grasps misses (a brick on its side closed to 8.7 mm over its studs' 12.5; a
+    marker held below its widest, 15.0 mm against 17.9; runs 20261121T180841-sim-shapes,
+    T215313-sim-shapes). Dropped (the owner, Nov 21)."""
     sk.held_below = max(sk.height(), 0.0)
     sk.frame("wrist", "pre_close")  # where the object is as the jaws close (Nov 5: a ball missed three times)
-    r = sk.grip("close")
-    if not r.ok or sk.grasp_width is None or r.data.get("mm") is None:
-        return r
-    # The allowance is the measuring camera's: the wrist camera's +/-1 mm (a brick), or for a round
-    # object, measured side on, the front camera's (Nov 5: the soft 62.4 mm ball squashed to 56.5,
-    # held, and the 2 mm line called it a miss, so the lift never ran).
-    p = getattr(sk, "grasp_plan", None)  # the plan made for this grasp (plan_grasp)
-    error = prm.FRONT_HEIGHT_ERROR_M.value if p is not None and p.get("width_m") else prm.WIDTH_ERROR_M.value
-    least = MM_PER_M * (sk.grasp_width - 2 * error)
-    if r.data["mm"] < least:
-        return Result(False, f"closed to {r.data['mm']} mm, past the measured width "
-                             f"({MM_PER_M * sk.grasp_width:.1f} mm): missed it", r.data)
-    return r
+    return sk.grip("close")
 
 
 def hang(sk: Skills) -> float:
@@ -634,7 +631,7 @@ def look_from_hover(sk: Skills, obj: str, height: float | None = None) -> Result
         if not ok:
             continue
         det = sk.find(obj, "wrist")
-        if det is not None and sighting_in_reach(sk, obj, det, hover):
+        if det is not None and sighting_in_reach(sk, obj, det, height):  # None: from lower down too
             return Result(True, data={"pan_deg": a, "det": det})
     return Result(False, f"no {obj} within reach in the wrist camera's view from the hover, panned round")
 
@@ -648,6 +645,8 @@ def sighting_in_reach(sk: Skills, obj: str, det, height: float | None = None) ->
     x, y = _in_arm_frame(sk, d)
     hover = prm.HOVER_HEIGHT_M.value if height is None else height
     why = _unreachable(sk, x, y, sk.geom.floor(x, y) + hover)
+    if why and height is None and hover_over(sk, obj, x, y) is not None:  # from lower down
+        why = ""
     if why:
         sk.ev("sighting_out_of_reach", obj=obj, box=det.box, at=[round(float(x), 3), round(float(y), 3)], why=why)
         return False
@@ -673,14 +672,60 @@ def _unreachable(sk: Skills, x: float, y: float, z: float) -> str:
     return ""
 
 
+def hover_over(sk: Skills, obj: str, x: float, y: float) -> float | None:
+    """The highest hover height, from HOVER_HEIGHT_M down in HOVER_STEP_M steps to the last
+    look's (Skills.final_look_height), at which the gripper points straight down over (x, y) and
+    REACH_TOL_M nearer the arm and farther (the line-up's slack either way); None if at none.
+    Lower reaches both nearer and farther (straight down, desk sim, Nov 21: 16-24 cm from 7.8 cm
+    up, 13-27 from 6, 12-28 from 5)."""
+    r = float(np.hypot(x, y))
+    ks = [1.0] if r <= 0 else [1.0, max(0.0, r - prm.REACH_TOL_M.value) / r, (r + prm.REACH_TOL_M.value) / r]
+    h, low = prm.HOVER_HEIGHT_M.value, sk.final_look_height(obj)
+    while h >= low:
+        if not any(_unreachable(sk, k * x, k * y, sk.geom.floor(k * x, k * y) + h) for k in ks):
+            return h
+        h -= prm.HOVER_STEP_M.value
+    return None
+
+
 def reach(sk: Skills, obj: str) -> Result:
     """Without a base: the line-up by the arm. Found from the hover (look_from_hover), then the
     gripper carried over it by the wrist servo to the line-up's tolerance; the arm then hovers
-    over the object wherever it lies, not over the reach point."""
+    over the object wherever it lies, not over the reach point.
+    An object too near or too far for the hover (straight down, the wrist flex runs out nearer
+    than ~16 cm and past ~24 cm at 7.8 cm up) is reached from lower down (hover_over), lowered
+    where the arm is: before the line-up, over where the first look puts it, and again whenever
+    a line-up move is refused, over where that move was going (one look at a marker cut off by the
+    view's edge put it 2 cm farther than it lay, and the line-up, aiming at its axis, went 3.5 cm
+    nearer still; sim, runs 20261121T225206-skills-pick, T230513). Until Nov 21 those picks
+    stopped at the wrist flex's limit (9 of 25 sim picks of five shapes, objects 15-17 cm out,
+    run 20261121T180841-sim-shapes; a marker 22 cm out walked past 23.5 cm, run
+    20261121T223536-sim-shapes)."""
     r = look_from_hover(sk, obj)
     if not r.ok:
         return r
-    return sk.servo(obj, JawGoal(tol_m=prm.REACH_TOL_M), first=r.data["det"])
+    det = r.data["det"]
+    d = locate_from_one_view(sk.geom, det.center, sk.height(), sk.object_height(obj), sk.roll)
+    lowered = _lower_hover_for(sk, obj, *_in_arm_frame(sk, d))
+    while True:
+        if lowered is not None and not lowered.ok:
+            return lowered
+        r = sk.servo(obj, JawGoal(tol_m=prm.REACH_TOL_M), first=None if lowered is not None else det)
+        if r.ok or not r.data.get("refused") or not r.data.get("goal"):
+            return r
+        lowered = _lower_hover_for(sk, obj, *r.data["goal"][:2])
+        if lowered is None:
+            return r
+
+
+def _lower_hover_for(sk: Skills, obj: str, x: float, y: float) -> Result | None:
+    """Lower the hover where the arm is to the height it reaches (x, y) from (hover_over); None
+    when that isn't lower than the jaws are, or there's no such height."""
+    h = hover_over(sk, obj, x, y)
+    if h is None or h > sk.height() - prm.HOVER_STEP_M.value / 2:
+        return None
+    sk.ev("hover_lowered", obj=obj, at=[round(float(x), 3), round(float(y), 3)], height_m=round(h, 4))
+    return sk.move("arm", height=h)
 
 
 def over_container_by_arm(sk: Skills, container: str) -> Result:

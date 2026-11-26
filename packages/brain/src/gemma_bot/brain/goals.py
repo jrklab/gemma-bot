@@ -35,6 +35,7 @@ import numpy as np
 from gemma_bot.brain import body, params as prm
 from gemma_bot.brain.cameras import IMAGE_PX
 from gemma_bot.brain.common.arm import ARM
+from gemma_bot.brain.common.vision import elongated_fit
 from gemma_bot.brain.geometry import MissingCalibrationError, front_view_margin, require_grasp_target
 
 
@@ -45,6 +46,7 @@ class Detection:
     by: str = ""
     angle_deg: float | None = None  # long side from image vertical, when measured
     angle_how: str = ""
+    look: object = None  # the object's colour sample in this camera (vision.Look), for its outline
 
     @property
     def center(self) -> np.ndarray:
@@ -116,8 +118,61 @@ class _WristPointGoal:
         return {"delta": (float(d[0]), float(d[1]))}
 
 
+def _cut_ends(box, a, b) -> tuple[bool, bool]:
+    """Which of an axis's ends (a, b: image points) the view's edge cuts: the end farthest that way
+    where the box meets the edge (the object goes on outside the view)."""
+    cut_a = cut_b = False
+    for k, edge in ((0, box[0] <= 0), (1, box[1] <= 0)):  # left, top: the lesser end
+        if edge:
+            cut_a, cut_b = cut_a or a[k] <= b[k], cut_b or b[k] < a[k]
+    for k, edge in ((0, box[2] >= 1), (1, box[3] >= 1)):  # right, bottom: the greater end
+        if edge:
+            cut_a, cut_b = cut_a or a[k] >= b[k], cut_b or b[k] > a[k]
+    return cut_a, cut_b
+
+
+def axis_point(det: Detection, target) -> tuple[np.ndarray, float] | None:
+    """For an elongated object (vision.elongated_fit, its blob however the box frames it), the point on its long axis the jaws
+    close on and its half-width across the jaws there (image fractions, u then v): the point of
+    its middle AXIS_GRASP_SHARE nearest `target` (any point along a pencil holds it); an end the
+    view's edge cuts off doesn't bound that share, as the object goes on past it.
+    Until Nov 26 its middle, and cut off, its visible length's middle share: a 13.5 cm marker
+    15 cm out had its middle 11.6 cm out, nearer than the arm reaches straight down, and every
+    reach was refused (sim, runs 20261126T094116-skills-pick, T094313); cut off, the visible
+    middle moved with the camera and the centring chased it to the end of its looks (6 of 6,
+    runs 20261125T145827 ...).
+    The half-width is the object's own across its axis, as it will lie across the jaws once
+    turned (align): before the turn, as a horizontal line meets it, a pencil lying across the
+    image read a quarter of the frame. None for an object that isn't elongated or not measured."""
+    m = elongated_fit(det.jpeg, det.box, det.look, spanning=False, jaw_colour=prm.JAW_COLOUR)
+    if m is None:
+        return None
+    px = np.asarray(IMAGE_PX, float)
+    a, b = np.asarray(m["along"][0], float) * px, np.asarray(m["along"][1], float) * px
+    ab = b - a
+    s = float(np.dot(np.asarray(target, float) * px - a, ab) / max(float(np.dot(ab, ab)), 1.0))
+    lo = (1 - prm.AXIS_GRASP_SHARE.value) / 2
+    cut_a, cut_b = _cut_ends(det.box, a / px, b / px)
+    p = a + ab * min(max(s, 0.0 if cut_a else lo), 1.0 if cut_b else 1 - lo)
+    across = np.linalg.norm((np.asarray(m["across"][1], float) - np.asarray(m["across"][0], float)) * px)
+    return p / px, float(across / 2 / px[0])
+
+
 class JawGoal(_WristPointGoal):
-    pass
+    """The jaws' centring on the object's long axis (axis_point) where it has one: until Nov 21
+    on its box (its right edge, its middle), which for a pencil lying across the jaws put its
+    far end 8 cm from its middle at the jaw, and for one cut off by the view's edge chased the
+    visible part's middle across the table (sim, runs 20261121T181137-skills-pick, T220016)."""
+
+    def error(self, det: Detection, sk) -> np.ndarray:
+        h = sk.height()
+        t = self.target(sk, h)
+        ax = axis_point(det, t)
+        if ax is None:
+            return super().error(det, sk)
+        p, half = ax
+        u = p[0] if ARM.parallel_jaws else min(p[0] + half, det.box[2])
+        return t - np.array([u, p[1]])
 
 
 class ReachGoal(_WristPointGoal):

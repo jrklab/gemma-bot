@@ -201,6 +201,15 @@ def test_a_sighting_the_arm_cant_hover_over_isnt_taken(monkeypatch):
     assert r.ok and r.data["pan_deg"] < 0 and seen[:2] == [0.0, seen[1]] and seen[1] > 0
 
 
+def test_the_hover_search_lets_the_reach_check_try_lower_hovers(monkeypatch):
+    # Nov 26: the search passed its own hover height, so sighting_in_reach never tried lower ones
+    # (hover_over) and a brick 14.5 cm out was out of reach (run 20261126T093927-skills-pick).
+    heights = []
+    monkeypatch.setattr(actions, "sighting_in_reach", lambda sk, obj, det, height=None: (heights.append(height), True)[1])
+    assert actions.look_from_hover(PanSkills(found_at=0.0), "red brick").ok and heights == [None]
+    assert actions.look_from_hover(PanSkills(found_at=0.0), "grey paper bowl", height=0.12).ok and heights[-1] == 0.12
+
+
 def test_without_a_base_the_place_in_goes_by_the_arm_at_the_release_height(monkeypatch):
     from gemma_bot.brain import chains
 

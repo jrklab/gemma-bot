@@ -662,14 +662,14 @@ def test_unmeasured_the_jaws_stay_open_as_they_are(monkeypatch):
     assert actions.open_to_fit(sk, "red block").ok and opened == [] and sk.grasp_width is None
 
 
-def test_a_close_well_past_the_measured_width_is_a_miss(monkeypatch):
+def test_a_close_narrower_than_the_top_view_still_holds(monkeypatch):
+    # Nov 21: the top view is the object's widest; a brick on its side closed to 8.7 mm over its
+    # studs' 12.5 and was held (sim run 20261121T180841-sim-shapes). The grip's stall decides.
     sk, _ = _width_sk(monkeypatch, 0.0195, 0.0182)
     sk.grasp_width = 0.0182
-    sk.closed_mm = 16.7  # the brick, squeezed: Nov 4
-    assert actions.close(sk).ok
-    sk.closed_mm = 9.0  # on an edge of it, or something smaller
-    r = actions.close(sk)
-    assert not r.ok and "missed it" in r.reason
+    for mm in (16.7, 9.0):
+        sk.closed_mm = mm
+        assert actions.close(sk).ok
 
 
 def test_a_red_thing_far_from_the_cup_is_not_the_missed_brick():
@@ -843,8 +843,6 @@ def test_a_soft_round_object_squashed_in_the_jaws_is_not_a_miss(monkeypatch):
     sk.grasp_plan = {"obj": "red block", "round": True, "close_m": 0.034, "outline_m": 0.04, "width_m": 0.0624}
     sk.closed_mm = 56.5
     assert actions.close(sk).ok
-    sk.closed_mm = 40.0  # far inside even the side camera's allowance: something else
-    assert not actions.close(sk).ok
 
 
 def test_the_release_opens_at_least_as_wide_as_the_grasp(monkeypatch):

@@ -605,10 +605,16 @@ class Skills:
         close = cam == "front" and tracked is not None and self._front_distance(tracked) <= prm.CLOSE_CHOICE_M.value
         cam_pose = self.arm.tcp() @ self.geom.cams.T_tcp_cam if cam == "wrist" else None
         a, by = None, ""
+        jaw = prm.JAW_COLOUR if cam == "wrist" else None  # the jaws show in the wrist view only
         if tracked is not None and self.fast is not None and fast_ok and not close:
             a = self.fast.box(jpeg, prompt)
             by = "fast"
-            if a.value is None or not look_matches(jpeg, a.value, self.looks.get(key))[0]:
+            if a.value is not None and cam == "wrist":
+                # Onto the object's colour blob before it's judged: a box a brick's width off it,
+                # on the arm's shadow, failed the colour check and the main model then missed the
+                # brick in plain view (5 of 6 sim picks, run 20261125T150025-skills-pick).
+                a.value = snap_box(jpeg, a.value, look=self.looks.get(key), jaw_colour=prm.JAW_COLOUR)[0]
+            if a.value is None or not look_matches(jpeg, a.value, self.looks.get(key), jaw_colour=jaw)[0]:
                 self.ev("fast_miss", obj=obj, cam=cam, box=a.value)
                 a = None
             elif cam_pose is not None and not self._where_tracked(key, a.value, cam_pose):
@@ -638,13 +644,13 @@ class Skills:
             stand_in = self._tracked(obj, self.geom.front_point(uv), jpeg, uv)
             if stand_in is not None:
                 return stand_in if stand_in.box else None
-        det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by)
+        det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by, look=look)
         if cam_pose is not None:
             p = on_plane(self.geom.cams.wrist, cam_pose, det.center, self.geom.floor_seen_z + self.object_height(obj) / 2)
             if p is not None:
                 self.wrist_at[key] = p
         if angle:
-            det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look)
+            det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look, jaw_colour=prm.JAW_COLOUR)
         self.seen[f"{cam}:{obj}"] = det
         if cam == "front":
             uv = ((box[0] + box[2]) / 2, box[3])

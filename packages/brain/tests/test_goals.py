@@ -17,6 +17,7 @@
 from pathlib import Path
 
 import numpy as np
+import pytest
 from helpers import (
     SimServo,
     geom,
@@ -228,3 +229,33 @@ def test_the_line_up_drives_the_base_forward_and_back_only():
     assert not g.done(both, S())
     dx, dy = g.step(both, S())["delta"]
     assert dy == 0.0 and dx > 0.0
+
+
+def _rod(u0: float, u1: float, v: float = 0.5) -> Detection:
+    """A dark rod lying across a wooden floor from u0 to u1 (image fractions; past 1 it goes on
+    outside the view), its box as the model gives it."""
+    import cv2
+
+    from gemma_bot.brain.cameras import IMAGE_PX
+
+    w, h = int(IMAGE_PX[0]), int(IMAGE_PX[1])
+    img = np.full((h, w, 3), (90, 130, 170), np.uint8)
+    cv2.line(img, (int(u0 * w), int(v * h)), (int(u1 * w), int(v * h)), (20, 20, 20), 14)
+    box = [max(0.0, u0 - 0.01), v - 0.02, min(1.0, u1 + 0.01), v + 0.02]
+    return Detection(box=box, jpeg=cv2.imencode(".jpg", img)[1].tobytes())
+
+
+def test_the_jaws_aim_at_the_nearest_point_of_a_rods_middle():
+    # Nov 26: a marker's middle lay nearer than the arm reaches, and its every reach was refused;
+    # any point of its middle half holds it, the nearest one to the jaws.
+    det = _rod(0.2, 0.8)
+    near, _ = goals.axis_point(det, np.array([0.1, 0.5]))
+    assert near[0] == pytest.approx(0.35, abs=0.02)  # the middle half's near end, not 0.5
+    inside, _ = goals.axis_point(det, np.array([0.6, 0.5]))
+    assert inside[0] == pytest.approx(0.6, abs=0.02)  # already on it: no move along it
+
+
+def test_a_rods_end_cut_off_by_the_view_doesnt_bound_where_the_jaws_aim():
+    # Nov 25: cut off, its visible middle moved with the camera and the centring chased it.
+    p, _ = goals.axis_point(_rod(0.3, 1.2), np.array([0.95, 0.5]))
+    assert p[0] > 0.9

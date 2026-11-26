@@ -185,6 +185,8 @@ PLACE_CLEARANCE_M = Param(
 )
 WIDTH_ERROR_M = Param(0.001, "RULE", "how far off, either way, the wrist camera reads an object's width across (vision.brick_angle with its sampled colour, as find() has it): the red brick's 15.8 mm short side read 14.8-16.7 mm over 27 looks in four runs, 0.1-0.7 mm narrow at the final looks (Nov 4; without the colour the blob took in its edge shading, 18-19 mm)")
 SERVO_TOL_M = Param(0.002, "RULE", "servo position tolerance at the object: under the last descent's landing scatter (2.5 mm), so the servo isn't what limits a grasp")
+AXIS_GRASP_SHARE = Param(0.5, "RULE", "of an elongated object, the middle share of its length the jaws may close on, the point of it nearest them (goals.axis_point; any point along a pencil holds it, and its ends stay outside the jaws; an end cut off by the wrist view's edge doesn't bound it, Nov 21, 26)")
+HOVER_STEP_M = Param(0.01, "RULE", "the desk arm's hover lowered in these steps over an object too near or far for it (straight down, the wrist flex runs out: from 7.8 cm up nearer than 16 cm or past 24, from 6 cm 13 and 27, from 5 cm 12 and 28; desk sim, Nov 21): a step changes the view's size by an eighth")
 REACH_TOL_M = Param(0.015, "RULE", "line-up: close enough for the arm to take the rest, with room: vertical reach at the hover goes 3 cm past the reach point, half of it (at 3 cm the arm then needed 4.4 cm after a large roll and was refused, Oct 27; v1's ARM_REACH_M was 1.5 cm)")
 ANGLE_TOL_DEG = Param(12.0, "RULE", "roll tolerance: squeezing jaws square up a brick that far off (v1, Oct 23)")
 ROLL_FROM_REST_DEG = Param(_robot("arm.roll_from_rest_deg"), "ROBOT", "the wrist-roll joint stays within this of its rest angle (owner, Oct 27)")
