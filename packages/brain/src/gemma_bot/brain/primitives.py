@@ -94,8 +94,9 @@ class Skills:
         self.seen: dict[str, Detection] = {}  # the last detection of each object, per camera
         # Each object's last wrist sighting as a point in the arm's frame (its box centre on the
         # plane at half its height): where the arm's moves since should show it (find). Dropped
-        # when the base moves or the gripper closes (a held object moves with the camera).
-        self.wrist_at: dict[str, np.ndarray] = {}
+        # when the base moves or the gripper closes (a held object moves with the camera). With it
+        # its box's size times the camera's distance to it then: its size in view from elsewhere.
+        self.wrist_at: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         # Where each object was last seen on the floor, in the room (geometry.to_room: the base's
         # wheel odometry), so a later step turns straight towards it (actions.look_around).
         self.memory: dict[str, np.ndarray] = {}
@@ -648,7 +649,8 @@ class Skills:
         if cam_pose is not None:
             p = on_plane(self.geom.cams.wrist, cam_pose, det.center, self.geom.floor_seen_z + self.object_height(obj) / 2)
             if p is not None:
-                self.wrist_at[key] = p
+                size = np.array([det.box[2] - det.box[0], det.box[3] - det.box[1]])
+                self.wrist_at[key] = (p, size * float(np.linalg.norm(p - cam_pose[:3, 3])))
         if angle:
             det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look, jaw_colour=prm.JAW_COLOUR)
         self.seen[f"{cam}:{obj}"] = det
@@ -661,17 +663,22 @@ class Skills:
         return det
 
     def _where_tracked(self, key: str, box, cam_pose: np.ndarray) -> bool:
-        """Does `box` hold where the object's last wrist sighting is now in view (TRACK_BOX_MARGIN)?
-        With no sighting to go by, it may."""
-        p = self.wrist_at.get(key)
-        if p is None:
+        """Is where the object's last wrist sighting is now in view inside a box of the object's
+        size around `box`'s centre, grown by TRACK_BOX_MARGIN of that size each way? The object's
+        size: the sighting's, carried to the camera's distance now. Until Nov 26 `box`'s own size,
+        and a box round the red jaw, twice the brick's size, held the red brick's place 2.1 brick
+        heights from its centre; the arm turned to the jaw's angle (sim, run
+        20261126T114653-skills-pick). With no sighting to go by, it may."""
+        seen = self.wrist_at.get(key)
+        if seen is None:
             return True
+        p, size_at = seen
         uv = to_image(self.geom.cams.wrist, cam_pose, p)
         if uv is None:
             return False
-        m = prm.TRACK_BOX_MARGIN.value
-        w, h = box[2] - box[0], box[3] - box[1]
-        return box[0] - m * w <= uv[0] <= box[2] + m * w and box[1] - m * h <= uv[1] <= box[3] + m * h
+        w, h = size_at / max(float(np.linalg.norm(p - cam_pose[:3, 3])), 1e-6)  # convention: no divide by 0
+        reach = 0.5 + prm.TRACK_BOX_MARGIN.value  # convention: half the size to the box's edge
+        return abs((box[0] + box[2]) / 2 - uv[0]) <= reach * w and abs((box[1] + box[3]) / 2 - uv[1]) <= reach * h
 
     def _front_distance(self, det: Detection) -> float:
         """How far the object of a front-camera box is from the camera along the floor (m);

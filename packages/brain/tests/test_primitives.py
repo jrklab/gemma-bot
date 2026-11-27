@@ -82,6 +82,26 @@ def test_a_fast_box_away_from_where_the_arm_put_the_object_goes_to_the_main_mode
     assert sk.find("red block").by == "fast"  # where it was: taken
 
 
+def test_a_big_fast_box_beside_the_object_doesnt_stretch_to_its_place(monkeypatch):
+    """Sim, Nov 26 (run 20261126T114653-skills-pick): the fast model boxed the red jaw, twice the
+    red brick's size, beside it; grown by its own size the box held the brick's place, and the arm
+    turned to the jaw's angle. The window is the tracked object's size."""
+    import gemma_bot.brain.primitives as primitives
+
+    monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
+    here, jaw = [0.40, 0.40, 0.50, 0.55], [0.48, 0.60, 0.80, 0.98]
+    img = cv2.imdecode(np.frombuffer(red_frame(here), np.uint8), cv2.IMREAD_COLOR)
+    cv2.rectangle(img, (307, 288), (512, 470), (30, 30, 220), -1)  # the same red at `jaw`
+    jpeg = cv2.imencode(".jpg", img)[1].tobytes()
+    main, fast = FakeModel([here, here]), FakeModel([jaw, here])
+    sk = finder(jpeg, main, fast)
+    assert sk.find("red block") is not None
+    w, h = jaw[2] - jaw[0], jaw[3] - jaw[1]  # the old window, the jaw box grown by its own size
+    assert jaw[0] - w <= 0.45 <= jaw[2] + w and jaw[1] - h <= 0.475 <= jaw[3] + h
+    assert sk.find("red block").by == "main" and (main.calls, fast.calls) == (2, 1)
+    assert sk.find("red block").by == "fast"
+
+
 def test_a_front_box_ending_above_the_horizon_is_not_on_the_floor(monkeypatch):
     # Oct 28: carried at the hover, the jaw tips show at the front frame's top.
     import gemma_bot.brain.primitives as primitives
