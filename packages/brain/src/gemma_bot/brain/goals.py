@@ -47,6 +47,7 @@ class Detection:
     angle_deg: float | None = None  # long side from image vertical, when measured
     angle_how: str = ""
     look: object = None  # the object's colour sample in this camera (vision.Look), for its outline
+    jaws: object = None  # the jaws in this camera's view (vision.JawOutline), None where they don't show
 
     @property
     def center(self) -> np.ndarray:
@@ -144,7 +145,7 @@ def axis_point(det: Detection, target) -> tuple[np.ndarray, float] | None:
     The half-width is the object's own across its axis, as it will lie across the jaws once
     turned (align): before the turn, as a horizontal line meets it, a pencil lying across the
     image read a quarter of the frame. None for an object that isn't elongated or not measured."""
-    m = elongated_fit(det.jpeg, det.box, det.look, spanning=False, jaw_colour=prm.JAW_COLOUR)
+    m = elongated_fit(det.jpeg, det.box, det.look, spanning=False, jaw_colour=det.jaws or prm.JAW_COLOUR)
     if m is None:
         return None
     px = np.asarray(IMAGE_PX, float)

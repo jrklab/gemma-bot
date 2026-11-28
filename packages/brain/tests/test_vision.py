@@ -260,3 +260,36 @@ def test_an_object_of_the_jaws_colour_against_them_keeps_its_colour():
     box = [0.483, 0.401, 0.542, 0.631]  # the main model's
     look = sample_look(jpeg, box, jaw_colour="red")
     assert np.allclose(look.ab, sample_look(jpeg, box).ab)
+
+
+def test_an_object_of_the_jaws_colour_pressed_against_them_is_told_from_them_by_their_outline():
+    # Sim, run 20261127T172533-skills-pick: a red brick on its side, centred against the red
+    # fixed jaw, is one blob with it in the last frame. Alone, that frame's jaws take in the
+    # brick's lit face and its box doesn't snap (it stays off the brick, to its left); with the
+    # jaws as the frames before showed them, the box snaps onto the whole brick.
+    frames = [(FIXTURES / f"wrist_sim_red_brick_pressed_to_jaw_20261127_{k}.jpg").read_bytes() for k in (6, 7, 8)]
+    jaws = vision.JawOutline("red")
+    for f in frames:
+        jaws.see(f)
+    img = cv2.imdecode(np.frombuffer(frames[-1], np.uint8), cv2.IMREAD_COLOR)
+    alone, voted = vision.jaw_pixels(img, "red"), vision.jaw_pixels(img, jaws)
+    clean = vision.jaw_pixels(cv2.imdecode(np.frombuffer(frames[0], np.uint8), cv2.IMREAD_COLOR), "red")
+    assert alone.sum() > 1.5 * clean.sum() and abs(int(voted.sum()) - int(clean.sum())) < 0.05 * clean.sum()
+    box = [0.453, 0.415, 0.545, 0.724]  # the fast box the pick centred on
+    look = vision.sample_look(frames[0], [0.4891, 0.3458, 0.5563, 0.5938], jaw_colour="red")
+    assert vision.snap_box(frames[-1], box, look=look, jaw_colour="red")[1] != "snapped"
+    snapped, how = vision.snap_box(frames[-1], box, look=look, jaw_colour=jaws)
+    assert how == "snapped" and 0.47 < snapped[0] < 0.50 and 0.55 < snapped[2] < 0.58  # the brick: u 0.484-0.566
+
+
+def test_a_jaw_outline_ignores_frames_without_jaws_and_resets():
+    # A bright object in view can push the jaws out of jaw_pixels' split (run 20261127T185211's
+    # first frame: none found); such a frame doesn't vote. reset(): the gripper moved.
+    jaws = vision.JawOutline("red")
+    blank = cv2.imencode(".jpg", np.full((480, 640, 3), 90, np.uint8))[1].tobytes()
+    jaws.see(blank)
+    assert jaws.outline is None and jaws.n == 0
+    jaws.see((FIXTURES / "wrist_sim_red_brick_pressed_to_jaw_20261127_6.jpg").read_bytes())
+    assert jaws.n == 1 and jaws.outline.any()
+    jaws.reset()
+    assert jaws.outline is None and jaws.n == 0

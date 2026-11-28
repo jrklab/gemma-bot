@@ -49,7 +49,14 @@ from gemma_bot.brain.common.arm import (
     plan_ee_line,
 )
 from gemma_bot.brain.common.robot import RobotError
-from gemma_bot.brain.common.vision import Look, look_matches, measured_angle_of, sample_look, snap_box
+from gemma_bot.brain.common.vision import (
+    JawOutline,
+    Look,
+    look_matches,
+    measured_angle_of,
+    sample_look,
+    snap_box,
+)
 from gemma_bot.brain.geometry import Geometry, from_room, front_object_width, to_room, wrap_deg
 from gemma_bot.brain.goals import Detection
 
@@ -92,6 +99,7 @@ class Skills:
         self.roll = 0.0
         self.hover_pitch = GRASP_PITCH  # the gripper's tilt at the last hover_at (actions.hover_at)
         self.seen: dict[str, Detection] = {}  # the last detection of each object, per camera
+        self.jaws = JawOutline(prm.JAW_COLOUR)  # the jaws as the wrist frames since the last grip show them
         # Each object's last wrist sighting as a point in the arm's frame (its box centre on the
         # plane at half its height): where the arm's moves since should show it (find). Dropped
         # when the base moves or the gripper closes (a held object moves with the camera). With it
@@ -606,7 +614,9 @@ class Skills:
         close = cam == "front" and tracked is not None and self._front_distance(tracked) <= prm.CLOSE_CHOICE_M.value
         cam_pose = self.arm.tcp() @ self.geom.cams.T_tcp_cam if cam == "wrist" else None
         a, by = None, ""
-        jaw = prm.JAW_COLOUR if cam == "wrist" else None  # the jaws show in the wrist view only
+        if cam == "wrist":
+            self.jaws.see(jpeg)
+        jaw = self.jaws if cam == "wrist" else None  # the jaws show in the wrist view only
         if tracked is not None and self.fast is not None and fast_ok and not close:
             a = self.fast.box(jpeg, prompt)
             by = "fast"
@@ -614,7 +624,7 @@ class Skills:
                 # Onto the object's colour blob before it's judged: a box a brick's width off it,
                 # on the arm's shadow, failed the colour check and the main model then missed the
                 # brick in plain view (5 of 6 sim picks, run 20261125T150025-skills-pick).
-                a.value = snap_box(jpeg, a.value, look=self.looks.get(key), jaw_colour=prm.JAW_COLOUR)[0]
+                a.value = snap_box(jpeg, a.value, look=self.looks.get(key), jaw_colour=self.jaws)[0]
             if a.value is None or not look_matches(jpeg, a.value, self.looks.get(key), jaw_colour=jaw)[0]:
                 self.ev("fast_miss", obj=obj, cam=cam, box=a.value)
                 a = None
@@ -639,20 +649,20 @@ class Skills:
         if by == "main":
             self.looks[key] = sample_look(jpeg, a.value, jaw_colour=jaw)
         look = self.looks.get(key)
-        box = snap_box(jpeg, a.value, look=look, jaw_colour=prm.JAW_COLOUR)[0] if cam == "wrist" else list(a.value)
+        box = snap_box(jpeg, a.value, look=look, jaw_colour=self.jaws)[0] if cam == "wrist" else list(a.value)
         if cam == "front":
             uv = ((box[0] + box[2]) / 2, box[3])
             stand_in = self._tracked(obj, self.geom.front_point(uv), jpeg, uv)
             if stand_in is not None:
                 return stand_in if stand_in.box else None
-        det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by, look=look)
+        det = Detection(box=[round(float(v), 4) for v in box], jpeg=jpeg, by=by, look=look, jaws=jaw)
         if cam_pose is not None:
             p = on_plane(self.geom.cams.wrist, cam_pose, det.center, self.geom.floor_seen_z + self.object_height(obj) / 2)
             if p is not None:
                 size = np.array([det.box[2] - det.box[0], det.box[3] - det.box[1]])
                 self.wrist_at[key] = (p, size * float(np.linalg.norm(p - cam_pose[:3, 3])))
         if angle:
-            det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look, jaw_colour=prm.JAW_COLOUR)
+            det.angle_deg, det.angle_how = measured_angle_of(jpeg, box, look, jaw_colour=jaw or prm.JAW_COLOUR)
         self.seen[f"{cam}:{obj}"] = det
         if cam == "front":
             uv = ((box[0] + box[2]) / 2, box[3])
@@ -747,6 +757,7 @@ class Skills:
         """open: to `width` mm (default the demo's OPEN_WIDTH). close: until the jaws stall;
         data["held"]: they stopped short of closed-empty and the Pi's hold watch saw no drop.
         The Pi works in degrees; the jaw opening in mm comes from calibrate_gripper.py."""
+        self.jaws.reset()  # the moving jaw moves
         if how == "open":
             mm = prm.OPEN_WIDTH.value if width is None else width
             res = self.robot.gripper(self.geom.gripper_deg(mm)).get("result", {})

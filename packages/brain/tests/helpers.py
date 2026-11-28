@@ -24,9 +24,10 @@ import numpy as np
 from test_arm import SimRobot as _SimRobot
 from test_auto_control import Sim
 
-from gemma_bot.brain import goals, paths
+from gemma_bot.brain import goals, params as prm, paths
 from gemma_bot.brain.cameras import Cameras
 from gemma_bot.brain.common.arm import Arm, Calibration
+from gemma_bot.brain.common.vision import JawOutline
 from gemma_bot.brain.geometry import Geometry, near_distance
 from gemma_bot.brain.goals import Detection
 from gemma_bot.brain.primitives import Skills
@@ -114,6 +115,7 @@ def finder(jpeg, main, fast):
     sk.robot, sk.log, sk.main, sk.fast, sk.seen, sk.looks = FrameRobot(jpeg), None, main, fast, {}, {}
     sk.memory, sk.wrist_at, sk.arm, sk.geom = {}, {}, StillArm(), geom(-0.11)
     sk.heights, sk._height_fallbacks = {}, set()
+    sk.jaws = JawOutline(prm.JAW_COLOUR)
     return sk
 
 class SimServo:

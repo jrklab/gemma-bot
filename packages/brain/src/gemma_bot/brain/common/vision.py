@@ -26,7 +26,7 @@ import cv2
 import numpy as np
 
 
-def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None, jaw_colour: str | None = None) -> dict | None:
+def brick_angle(jpeg: bytes, box, pad: float = 0.25, look: Look | None = None, jaw_colour: str | JawOutline | None = None) -> dict | None:
     """Long-axis angle of the brick inside `box` (x0, y0, x1, y1 image fractions), in degrees
     from image vertical, in (-90, 90], positive = clockwise in the image (top leaning right).
 
@@ -270,7 +270,53 @@ def snap_top(jpeg: bytes, box) -> tuple[list[float], str]:
     return [x0, y / h, x1, y1], f"raised {top - y} px"
 
 
-def jaw_pixels(img: np.ndarray, colour: str) -> np.ndarray:
+# The voted outline's margin: a clean frame's jaws differ from the vote by up to ~1.5k of their
+# ~29k pixels, 1-2 px along their edge (sim, Nov 27 runs).
+JAW_OUTLINE_MARGIN_PX = 4  # convention: twice that
+
+
+class JawOutline:
+    """The jaws as most wrist frames since the gripper last moved show them: each pixel that is
+    jaw_pixels in at least half of those frames that found any jaws, grown by
+    JAW_OUTLINE_MARGIN_PX. The fixed jaw is rigid with the camera and the moving one keeps its
+    place until the gripper moves (reset()), so pixels of the jaws' colour outside it are an
+    object touching them, not jaw.
+    Until Nov 27 each frame's jaw_pixels alone said what was jaw, and a red brick on its side
+    pressed against the red fixed jaw was one blob with it: its box shrank onto its shadowed face,
+    the centring moved it further onto the jaw and the jaw landed on its top (sim, 3 of 51 red
+    brick picks Nov 26-27, runs 20261126T115925, 20261127T172533, 20261127T185211-skills-pick;
+    6k-86k pixels outside this outline in those frames, none in the frames before). One frame
+    can't serve as the outline: jaw_pixels' split moves with what else is in view, and a bright
+    red brick or yellow pencil drops the jaws out of it partly or wholly (run 20261127T185211's
+    first frame: none; T173058's fifth: 305 pixels of ~20k). The vote outweighs both.
+    Pass it as `jaw_colour` to the functions here; empty, it leaves jaw_pixels as it is."""
+
+    def __init__(self, colour: str):
+        self.colour = colour
+        self.votes: np.ndarray | None = None
+        self.n = 0
+        self.outline: np.ndarray | None = None
+
+    def reset(self) -> None:
+        self.votes, self.n, self.outline = None, 0, None
+
+    def see(self, jpeg: bytes) -> None:
+        """Adds a wrist frame's jaws to the vote (a frame where none are found adds nothing)."""
+        img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
+        if img is None:
+            return
+        m = jaw_pixels(img, self.colour)
+        if not m.any():
+            return
+        if self.votes is None or self.votes.shape != m.shape:
+            self.votes, self.n = np.zeros(m.shape, np.int32), 0
+        self.votes += m
+        self.n += 1
+        k = 2 * JAW_OUTLINE_MARGIN_PX + 1
+        self.outline = cv2.dilate((2 * self.votes >= self.n).astype(np.uint8), np.ones((k, k), np.uint8)).astype(bool)
+
+
+def jaw_pixels(img: np.ndarray, colour: str | JawOutline) -> np.ndarray:
     """The jaws in a wrist frame (BGR): pixels of their hue (JAW_HUES) that stand out from the
     floor (Otsu's split of their colour distance from the frame's median, as _object_pixels),
     in blobs reaching the bottom edge, where the jaws enter (as jaw_geometry). Until Nov 26 every
@@ -278,7 +324,12 @@ def jaw_pixels(img: np.ndarray, colour: str) -> np.ndarray:
     and saturation, and with them a red brick lying in view, so its boxes never snapped; the fast
     model's boxes drifted a brick's width onto the arm's shadow and the centring gave up (4 of 6
     sim picks of a brick on its side 22 cm out, runs 20261125T150804-skills-pick ...), or were
-    rejected there and the main model missed it (5 of 6 at 15 cm, run 20261125T150025)."""
+    rejected there and the main model missed it (5 of 6 at 15 cm, run 20261125T150025).
+    With a JawOutline, only those inside its outline (an object of their colour touching them
+    is not jaw)."""
+    outline = None
+    if isinstance(colour, JawOutline):
+        colour, outline = colour.colour, colour.outline
     h = img.shape[0]
     hsv = cv2.cvtColor(img, cv2.COLOR_BGR2HSV)
     ab = cv2.cvtColor(cv2.GaussianBlur(img, (5, 5), 0), cv2.COLOR_BGR2LAB)[..., 1:].astype(np.float32)
@@ -287,11 +338,12 @@ def jaw_pixels(img: np.ndarray, colour: str) -> np.ndarray:
     cut, _ = cv2.threshold(d8, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     mask = (_jaw_hue(hsv, colour) & (hsv[..., 1] > 120) & (d8 > cut)).astype(np.uint8)
     _, labels = cv2.connectedComponents(mask)
-    return np.isin(labels, [i for i in np.unique(labels[h - 1]) if i != 0])
+    jaw = np.isin(labels, [i for i in np.unique(labels[h - 1]) if i != 0])
+    return jaw & outline if outline is not None and outline.shape == jaw.shape else jaw
 
 
 def snap_box(jpeg: bytes, box, min_chroma: float = 25.0, look: Look | None = None,
-             jaw_colour: str = "blue") -> tuple[list[float], str]:
+             jaw_colour: str | JawOutline = "blue") -> tuple[list[float], str]:
     """Gemma's box moved onto the coloured blob it was aimed at. E4B's wrist boxes can land a
     brick-height off the brick (Oct 24, red brick next to the jaws: the box on bare floor just
     above it, while the centring chased it); the brick itself is plain to colour segmentation.
@@ -384,7 +436,7 @@ class Look:
         return float(np.linalg.norm(self.ab - self.floor_ab)) > self.spread + self.floor_spread
 
 
-def _box_and_ring(img: np.ndarray, box, pad: float = 0.25, jaw_colour: str | None = None):
+def _box_and_ring(img: np.ndarray, box, pad: float = 0.25, jaw_colour: str | JawOutline | None = None):
     """The box's L*a*b* pixels and the floor's median a, b in a ring around it (pad of the
     box's size each way, at least 3 px): the floor right where the object lies. The jaws
     (jaw_pixels, when their colour is given) are neither: a pink eraser's box that took in a red
@@ -419,7 +471,7 @@ def _object_pixels(lab: np.ndarray, inside: np.ndarray, floor_ab: np.ndarray) ->
     return px[d8.ravel() > cut]
 
 
-def sample_look(jpeg: bytes, box, jaw_colour: str | None = None) -> Look | None:
+def sample_look(jpeg: bytes, box, jaw_colour: str | JawOutline | None = None) -> Look | None:
     """The object's colour in the box the main model chose, or None if nothing stands out.
     With the jaws' colour, the jaws (jaw_pixels) are left out, unless they fill most of the box:
     a white marker on a grey card took the red jaw in its box (13% of it) for its colour, 94% of
@@ -444,7 +496,7 @@ def sample_look(jpeg: bytes, box, jaw_colour: str | None = None) -> Look | None:
                 floor_spread=float(np.mean(np.linalg.norm(ring - floor_ab, axis=1))))
 
 
-def look_matches(jpeg: bytes, box, look: Look | None, jaw_colour: str | None = None) -> tuple[bool, str]:
+def look_matches(jpeg: bytes, box, look: Look | None, jaw_colour: str | JawOutline | None = None) -> tuple[bool, str]:
     """Does the box hold the sampled object? Its non-floor pixels' colour must be nearer the
     object's than the floor's is, and nearer it than the object's own colour is to the floor's:
     the object sets the scale (a pale pink brick, its colour close to the floor's, accepts only
@@ -468,7 +520,7 @@ def look_matches(jpeg: bytes, box, look: Look | None, jaw_colour: str | None = N
     return ok, why
 
 
-def _matches(img: np.ndarray, box, look: Look, jaw_colour: str | None = None) -> tuple[bool, str]:
+def _matches(img: np.ndarray, box, look: Look, jaw_colour: str | JawOutline | None = None) -> tuple[bool, str]:
     """look_matches' test of one box, the jaws (jaw_pixels) left out when their colour is given."""
     lab, inside, floor_ab, _ = _box_and_ring(img, box, jaw_colour=jaw_colour)
     obj = _object_pixels(lab, inside, floor_ab)
@@ -538,7 +590,7 @@ def side_profile(jpeg: bytes, box, look: Look | None = None) -> list[tuple[float
     return out
 
 
-def measured_angle_of(jpeg: bytes, box, look: Look | None = None, jaw_colour: str | None = None) -> tuple[float | None, str]:
+def measured_angle_of(jpeg: bytes, box, look: Look | None = None, jaw_colour: str | JawOutline | None = None) -> tuple[float | None, str]:
     """The object's long-side angle from image vertical and how it was measured, or (None,
     "unmeasured") when the colour blob isn't elongated or doesn't span the model's box: v2 doesn't
     fall back to a guess (v1's box-shape fallback said 0 deg for bricks 15-22 deg off, Oct 27).
@@ -548,7 +600,7 @@ def measured_angle_of(jpeg: bytes, box, look: Look | None = None, jaw_colour: st
     return (m["angle_deg"], "fit") if m is not None else (None, "unmeasured")
 
 
-def elongated_fit(jpeg: bytes, box, look: Look | None = None, spanning: bool = True, jaw_colour: str | None = None) -> dict | None:
+def elongated_fit(jpeg: bytes, box, look: Look | None = None, spanning: bool = True, jaw_colour: str | JawOutline | None = None) -> dict | None:
     """brick_angle's fit when it is an elongated blob spanning the model's box (what
     measured_angle_of takes an angle from), else None. spanning=False: any elongated blob
     centred in the box (brick_angle's), however the box frames it: for where the object is, the
