@@ -46,3 +46,14 @@ colour = "pink"
 mass = 0.020
 x = 0.45
 y = -0.30
+
+[[object]]
+kind = "rod"
+name = "white marker pen"      # the desk's white marker (Nov 27, run 20261127T165815-skills-pick): colourless, so a red jaw in its box stood out more than it did
+length = 0.135
+diameter = 0.015
+colour = "white"
+mass = 0.012
+cap = { share = 0.25, colour = "black" }
+x = 0.45
+y = 0.20

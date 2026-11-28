@@ -44,8 +44,8 @@ def spot(rng: random.Random) -> tuple[float, float, float]:
     return round(r * math.cos(a), 3), round(r * math.sin(a), 3), round(rng.uniform(-90, 90))
 
 
-def trial(url: str, name: str, names: list[str], xyyaw, out: Path) -> dict:
-    for i, other in enumerate(n for n in names if n != name):
+def trial(url: str, name: str, names: list[str], xyyaw, out: Path, keep: tuple[str, ...] = ()) -> dict:
+    for i, other in enumerate(n for n in names if n != name and n not in keep):
         call(url, "/v1/sim/place", {"name": other, "x": PARK_X_M, "y": -0.3 + 0.2 * i, "yaw_deg": 0})
     x, y, yaw = xyyaw
     call(url, "/v1/sim/place", {"name": name, "x": x, "y": y, "yaw_deg": yaw})
@@ -103,16 +103,17 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1121)
     ap.add_argument("--url", default="http://127.0.0.1:8004")
     ap.add_argument("--objects", nargs="*", default=None, help="these only (default: every object in the scene)")
+    ap.add_argument("--keep", nargs="*", default=[], help="left where the scene puts them, not parked or picked (a card under the pick ring)")
     args = ap.parse_args()
     names = list(call(args.url, "/v1/sim/truth")["objects"])
-    chosen = args.objects or names
+    chosen = args.objects or [n for n in names if n not in args.keep]
     out = REPO / "runs" / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-shapes")
     out.mkdir(parents=True)
     rng = random.Random(args.seed)
     rows = []
     for k in range(args.n):
         for name in chosen:
-            r = trial(args.url, name, names, spot(rng), out)
+            r = trial(args.url, name, names, spot(rng), out, tuple(args.keep))
             rows.append(r)
             print(f"{k + 1}/{args.n} {name}: {'picked' if r['picked'] else 'NOT picked'} (lifted {r['lifted_mm']} mm, "
                   f"brain {r['brain_says']}, {r['reason'] or 'ok'}) {r['run']}", flush=True)

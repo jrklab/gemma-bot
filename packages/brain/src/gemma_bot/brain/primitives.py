@@ -637,7 +637,7 @@ class Skills:
             self.ev("find", obj=obj, cam=cam, found=False, box=a.value, by=by, why="above the horizon")
             return None
         if by == "main":
-            self.looks[key] = sample_look(jpeg, a.value)
+            self.looks[key] = sample_look(jpeg, a.value, jaw_colour=jaw)
         look = self.looks.get(key)
         box = snap_box(jpeg, a.value, look=look, jaw_colour=prm.JAW_COLOUR)[0] if cam == "wrist" else list(a.value)
         if cam == "front":

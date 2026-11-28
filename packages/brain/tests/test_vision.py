@@ -237,3 +237,26 @@ def test_a_box_that_takes_in_a_jaws_tip_still_matches_its_object():
         assert look_matches(b, [0.425, 0.4146, 0.5781, y1], look, jaw_colour="red")[0], y1
     assert not look_matches(b, [0.55, 0.72, 0.75, 0.95], look, jaw_colour="red")[0]  # the jaw
     assert not look_matches(b, [0.25, 0.35, 0.40, 0.6], look, jaw_colour="red")[0]  # the arm's shadow
+
+
+def test_an_objects_colour_is_sampled_without_the_jaws():
+    """A white marker on a grey card: the main model's box took in the red jaw, which stood out
+    from the card more than the marker did (94% of the pixels that stood out), the colour sampled
+    was the jaw's, and the centring followed the jaw (desk, Nov 27, run 20261127T165815-skills-pick,
+    frame 1). Without the jaws the marker's colour is sampled: none, as colourless as the card."""
+    jpeg = (FIXTURES / "wrist_desk_white_marker_20261127.jpg").read_bytes()
+    box = [0.194, 0.656, 0.576, 0.941]  # the main model's
+    jaw_red = sample_look(jpeg, box)
+    assert jaw_red.distinct() and jaw_red.ab[0] > 150  # red: a* well above neutral (128)
+    look = sample_look(jpeg, box, jaw_colour="red")
+    assert look is not None and not look.distinct() and abs(look.ab[0] - 128) < 5
+
+
+def test_an_object_of_the_jaws_colour_against_them_keeps_its_colour():
+    """A red brick against the red jaw is one blob with it (98% of the box): without the jaws a
+    sliver of floor and shadow would be its colour (sim, Nov 26, run 20261126T115925-skills-pick,
+    frame 6). Its colour is sampled with the jaws, as before."""
+    jpeg = (FIXTURES / "wrist_sim_red_brick_at_jaw_20261126.jpg").read_bytes()
+    box = [0.483, 0.401, 0.542, 0.631]  # the main model's
+    look = sample_look(jpeg, box, jaw_colour="red")
+    assert np.allclose(look.ab, sample_look(jpeg, box).ab)

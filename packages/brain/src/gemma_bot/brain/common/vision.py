@@ -419,12 +419,23 @@ def _object_pixels(lab: np.ndarray, inside: np.ndarray, floor_ab: np.ndarray) ->
     return px[d8.ravel() > cut]
 
 
-def sample_look(jpeg: bytes, box) -> Look | None:
-    """The object's colour in the box the main model chose, or None if nothing stands out."""
+def sample_look(jpeg: bytes, box, jaw_colour: str | None = None) -> Look | None:
+    """The object's colour in the box the main model chose, or None if nothing stands out.
+    With the jaws' colour, the jaws (jaw_pixels) are left out, unless they fill most of the box:
+    a white marker on a grey card took the red jaw in its box (13% of it) for its colour, 94% of
+    the box's pixels that stood out, and the centring then followed the jaw (desk, Nov 27, run
+    20261127T165815-skills-pick). A red brick against the red jaw is one blob with it, 91-98% of
+    its box (sim, run 20261126T115925-skills-pick): without the jaws, a sliver of floor and shadow
+    would be sampled as its colour."""
     img = cv2.imdecode(np.frombuffer(jpeg, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         return None
-    lab, inside, floor_ab, ring = _box_and_ring(img, box)
+    if jaw_colour is not None:
+        h, w = img.shape[:2]
+        in_box = jaw_pixels(img, jaw_colour)[int(box[1] * h) : int(box[3] * h), int(box[0] * w) : int(box[2] * w)]
+        if in_box.size and in_box.mean() >= 0.5:  # convention: most of the box is jaw, the object one blob with them
+            jaw_colour = None
+    lab, inside, floor_ab, ring = _box_and_ring(img, box, jaw_colour=jaw_colour)
     obj = _object_pixels(lab, inside, floor_ab)
     if len(obj) == 0:
         return None
