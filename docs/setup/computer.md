@@ -13,11 +13,23 @@ When you've finished this page, go on to [so101_desk.md](so101_desk.md) or [leki
 
 | | macOS (tested) | Ubuntu 22.04 / 24.04 (untested) |
 |---|---|---|
-| Machine | Apple Silicon (M1 or later) with **32 GB** of memory or more | an NVIDIA GPU with **24 GB** of VRAM or more (or enough RAM to run on the CPU, much slower) |
-| Free disk | ~30 GB for the models | ~30 GB for the models |
+| Machine | Apple Silicon (M1 or later) | an NVIDIA GPU (or enough RAM to run on the CPU, much slower) |
+| Memory, both models (default) | **32 GB** or more | **~26 GB** of GPU memory for the two models |
+| Memory, small option (`--small`, E2B only) | **16 GB** (untested) | **~6 GB** of GPU memory |
+| Free disk | ~23 GB for both models, ~4 GB for E2B only | the same |
 | For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | voice needs macOS for now (see step 7) |
 
-The two vision models take about **22 GB** together. Close large apps before starting them.
+How much memory the models take, measured on a 32 GB Mac with the servers in section 6
+running (Nov 28; the weights, the image projector, and the server's own working memory):
+
+| Model server | Weights | Projector | Working memory | Total |
+|---|---|---|---|---|
+| Gemma 4 26B-A4B (main) | 16.9 GB | 1.2 GB | 2.2 GB | **~20 GB** |
+| Gemma 4 E2B (fast) | 3.1 GB | 1.0 GB | 1.2 GB | **~5.3 GB** |
+
+Both together take **~26 GB**, so the default needs a 32 GB Mac with large apps closed. The
+brain, the executor and the voice tools add well under 1 GB. If your computer has less memory,
+use the small option (section 6.1): E2B alone, ~5.3 GB.
 
 ## 2. Base tools
 
@@ -66,6 +78,8 @@ The brain uses two of them:
 - **Gemma 4 E2B** (fast): the repeated looks while the arm closes in. Its boxes are checked
   against the colour the main model's box showed.
 
+With the small option (section 6.1) you need only the two E2B files.
+
 Each needs its GGUF file and its vision projector (`mmproj`). Put them in `~/models/gguf`
 under these names, which the commands below use:
 
@@ -110,6 +124,39 @@ Check both are up. Each should print `{"status":"ok"}`:
 ```bash
 curl -s http://127.0.0.1:8081/health; echo; curl -s http://127.0.0.1:8082/health; echo
 ```
+
+### 6.1 The small option: E2B only
+
+Start only the second server (E2B, port 8082), and add `--small` to `plan-brain`,
+`voice-brain` and `run-skills`. Every model role (the plan, the first sighting of each object,
+the choice among similar objects, and the repeat looks) then goes to E2B:
+```bash
+GEMMA_BOT_ROBOT=so101_sim uv run plan-brain --small "put the dark green brick in the grey paper bowl" \
+  --height "grey paper bowl=0.025"
+```
+
+It takes ~5.3 GB instead of ~26 GB, and it does less well. In the simulations, same scenes
+and seeds (Nov 28):
+
+| Test | Both models | `--small` |
+|---|---|---|
+| Desk arm: brick into the bowl, 30 trials (`tools/sim_trials.py`) | 28 of 30 | **21 of 30** |
+| Desk arm: picks of 6 objects, 5 each (`tools/sim_pick_shapes.py`) | 28 of 30 | **25 of 30** |
+| LeKiwi: ball into the box and brick into the bowl, 10 trials (`tools/sim_lekiwi_trials.py`) | 7 of 10 | **2 of 10** |
+
+**Use it on the desk arm only.** There, the brain still knew every time it had failed (its
+verdict matched the sim's truth in 30 of 30), so a miss is reported, not claimed as done. Most of
+the bowl misses were places off the bowl (6) and reaches refused at the wrist's joint limit (3).
+
+**On LeKiwi it can't be trusted.** It reported success for 5 of its 8 failures. LeKiwi checks a
+place with the front camera: asked for the brick or the ball when it was out of sight, E2B boxed
+the bowl or the box itself, and that counted as the object sitting in it. With both models, 1 of
+the 3 failures was reported as success (a ball released when the box's marker was lost, out of
+the camera's view). Runs: `runs/20261128T081739-sim-lekiwi-trials` (both) and
+`runs/20261128T081742-sim-lekiwi-trials` (`--small`).
+
+`--small` has not been tried on a real robot. Use it to get started on a smaller computer; use
+both models for real work.
 
 ## 7. Voice (optional)
 

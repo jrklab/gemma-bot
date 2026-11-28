@@ -54,6 +54,10 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick in the grey pape
 uv run plan-brain "put the red block next to the green block"       # LeKiwi (the default robot)
 uv run voice-brain                                                  # say it instead (macOS)
 ```
+The two models need ~26 GB of memory together (a 32 GB Mac). On a smaller computer, run only
+E2B and add `--small` (~5 GB). It's for the desk arm only, and succeeds less often: 21 of 30
+against 28 of 30 bowl tasks in the simulation. With LeKiwi it fails most tasks and can't be
+trusted to say so ([computer.md](docs/setup/computer.md), section 6.1).
 
 Every run writes its log and camera frames to `runs/<time>-<what>/` (not in git). `log.jsonl`
 has one event per line: each look, box, move and grip.

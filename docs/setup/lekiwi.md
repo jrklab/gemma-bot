@@ -220,6 +220,9 @@ uv run plan-brain --plan-only "put the red block in the paper cup"           # p
 - The run ends with `SUCCESS` or `NOT DONE` and `runs/<time>-plan/`.
 - **What a task can say:** pick, put *in*, put *next to*. Other relations are refused before
   anything moves.
+- **Don't use `--small` (E2B only) with LeKiwi.** In LeKiwi's simulation it finished 2 of 10
+  tasks against 7 of 10 with both models, and it reported success for 5 that had failed
+  ([computer.md](computer.md), section 6.1). Use both models.
 
 ## 8. Pick and place by voice (macOS)
 

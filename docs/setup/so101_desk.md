@@ -165,6 +165,10 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
 - **What a task can say:** pick something, put it *in* something, or put it *next to*
   something. Other relations ("on the plate") are refused before anything moves.
 - Tested: the bowl task above, 3 of 3 on the desk, 56-63 s each.
+- **`--small`:** if your computer runs only the E2B model server, add `--small` to these
+  commands (and to `run-skills` and `voice-brain`). It needs ~5 GB of memory instead of
+  ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30, and
+  it's untested on the arm ([computer.md](computer.md), section 6.1).
 
 ## 7. Pick and place by voice (macOS)
 
