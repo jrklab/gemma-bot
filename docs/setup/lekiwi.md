@@ -8,9 +8,8 @@ spoken task.
 
 **Before you start:** finish [computer.md](computer.md) first. The model servers must be running.
 
-> **Tested:** the brain on macOS, and the Pi as described below.
-> **To confirm** marks steps the repository doesn't record yet. They're the usual way, not this
-> robot's recorded way.
+> **Tested:** the brain on macOS, and the Pi as described below, which is how this robot runs
+> (checked on its Pi, Nov 27).
 
 ## 1. What you need
 
@@ -27,8 +26,10 @@ spoken task.
 
 ## 2. The Raspberry Pi
 
-**2.1 Operating system.** Raspberry Pi OS (64-bit), with SSH enabled and a user account.
-> **To confirm:** the exact OS version on this robot's Pi.
+**2.1 Operating system.** Raspberry Pi OS (64-bit), the 2025-10-01 release (Debian 13
+"trixie", the full desktop image), on a Raspberry Pi 4 Model B. That's what this robot runs.
+Flash it with Raspberry Pi Imager, enabling SSH and a user account there. The steps below use
+the user `<user>`; use your own.
 
 **2.2 The repository and the executor's packages.** The Pi installs only what the executor
 needs, not the brain:
@@ -62,21 +63,31 @@ ls /dev/serial/by-id/                                # the servo adapter: usb-1a
 **Prop the wheels off the ground** before the first run with motors.
 
 **2.4 Run it as a service** (`lekiwi-web`), so it starts at boot and restarts if it fails.
-> **To confirm:** this robot's unit file isn't in the repository. A unit with the same effect:
+This is the robot's unit, as it runs on its Pi:
 ```ini
 # /etc/systemd/system/lekiwi-web.service
 [Unit]
-Description=LeKiwi executor (gemma-bot)
-After=network.target
+Description=LeKiwi web control server (gemma-bot executor: /v1 auto mode, web app, gamepad)
+After=network.target bluetooth.target
+Wants=bluetooth.target
 
 [Service]
-User=<pi user>
-WorkingDirectory=/home/<pi user>/Work/gemma-bot
-ExecStart=/home/<pi user>/Work/gemma-bot/.venv/bin/lekiwi-server --allow-uncalibrated --port-name /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+Type=simple
+User=<user>
+WorkingDirectory=/home/<user>/Work/gemma-bot
+ExecStart=/home/<user>/Work/gemma-bot/.venv/bin/lekiwi-server --port 8000 --port-name /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 --ssl-keyfile /home/<user>/Work/gemma-bot/embodiments/lekiwi/src/gemma_bot/lekiwi/certs/key.pem --ssl-certfile /home/<user>/Work/gemma-bot/embodiments/lekiwi/src/gemma_bot/lekiwi/certs/cert.pem --ssl-port 8443 --allow-uncalibrated
 Restart=on-failure
+RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
+```
+The `--ssl-*` options serve the Quest VR page on :8443 (`embodiments/lekiwi/CONTROLS.md`).
+Without VR, leave them out. The certificate isn't in the repository. Make a self-signed one on
+the Pi:
+```bash
+mkdir -p ~/Work/gemma-bot/embodiments/lekiwi/src/gemma_bot/lekiwi/certs && cd $_
+openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout key.pem -out cert.pem -subj "/CN=lekiwi"
 ```
 ```bash
 sudo systemctl daemon-reload && sudo systemctl enable --now lekiwi-web
@@ -96,6 +107,15 @@ Pick one:
   locally. Setting up the hotspot on the Pi is in `embodiments/lekiwi/networking_setup.md`
   (step 3). To read its password:
   `ssh lekiwi 'sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet'`.
+- **Through a Cereb Hub (how this robot is connected now).** A Cereb Hub on the computer's USB
+  joins the robot's `LeKiwi-RoboNet` hotspot, and the computer keeps its own Wi-Fi and internet.
+  Start the route in Terminal; it needs `sudo`:
+  ```bash
+  cd ~/Work/Cereb && sudo PYTHONPATH=host "$(which python3)" -m cereb.tools.usb_wifi /dev/cu.usbmodem<N>
+  ```
+  The Pi is then at `10.42.0.1`. The Hub is a USB serial device like the desk arm's servo board,
+  so check `ls /dev/cu.usb*` and don't confuse the two. The Cereb repository and the Hub's setup
+  aren't part of this repository.
 
 Don't use a shared office or home Wi-Fi. Replies took 0.2-1.5 s, and the Pi stops any motion
 that goes too long without the brain's heartbeat.

@@ -14,15 +14,14 @@ running, and the simulation check must pass.
 | Part | Used here | Notes |
 |---|---|---|
 | SO-101 follower arm | TheRobotStudio's SO-101, six STS3215 servos, **7.4 V** version | motor IDs 1-6: shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. The jaws are **red** (`configs/so101_desk/robot.toml`, `jaw_colour`) |
-| Servo power supply | 7.4 V | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now |
+| Servo power supply | **7.4-9 V**, not below 7.4 V | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now |
 | USB servo board | a Cereb node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
 | Wrist camera | Innomaker U20CAM (USB id 0c45:6366), on the gripper | the same camera as LeKiwi's wrist |
 | Table | a flat, matte surface | the table is the arm's floor. **Avoid glossy surfaces under a lamp:** a reflection next to a white object confuses the vision |
 | Calibration board | the wrist ChArUco board, 10 × 7 squares of 25 mm | print `packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf` (or `_letter.pdf`) at **100 %** |
 | Objects | LEGO 2 × 4 bricks (dark green, red, pink, yellow), a paper bowl about 2.5 cm tall, a marker pen | name objects by their true colour |
 
-> **To confirm:** the servo power supply's model and connector, and how the arm is fixed to the
-> table. The repository doesn't record them.
+The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 guide recommends.
 
 ## 2. Assemble and wire
 
@@ -33,7 +32,7 @@ running, and the simulation check must pass.
    uv run python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
      --robot-id so101_desk --port /dev/cu.usbmodem<N> --setup-id-only
    ```
-2. Fix the arm's base to the table. Leave a clear, flat area in front of it, about 25 cm out
+2. Clamp the arm's base to the table with two clamps. Leave a clear, flat area in front of it, about 25 cm out
    and ±15 cm to the sides.
 3. Connect the servo board to the computer by USB, and the 7.4 V supply to the servo bus.
    Connect the wrist camera by USB.
@@ -115,8 +114,18 @@ The open gripper lands over the table. Put the brick between the jaws by hand, i
 the jaws and its side close to the fixed jaw with a little room, then press Enter. `--close`
 closes and lifts, to check it holds.
 
-> **To confirm:** whether a new desk arm also needs `calibrate_jaws.py` (the jaws' geometry,
-> fitted offline from saved frames). This arm's `wrist_jaws` came from it.
+**4.5 The fixed jaw's place in the image (optional on the desk).** The fixed jaw is rigid with
+the wrist camera, so its tip and inner edge sit at the same place in every wrist frame.
+`calibrate_jaws.py` takes the median of that place over frames saved by earlier runs. It needs
+no robot, and it writes `wrist_jaws` to `calib.json`. A pick then opens the jaws by the
+object's width plus the gap between the taught grasp point and the fixed jaw, so the object
+clears the fixed jaw. Without it, that gap counts as 0. The desk arm opens its jaws fully
+(44.5 mm) for every pick, so it can skip this. Once a few picks have saved frames, run it on
+**this arm's runs only**. Sim runs share `runs/`, and their frames would skew the median:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.calibrate_jaws \
+  --runs 'runs/<desk run id>-skills-pick'          # check the median and its spread, then add --write
+```
 
 ## 5. First moves
 

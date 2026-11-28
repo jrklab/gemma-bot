@@ -69,20 +69,28 @@ The brain uses two of them:
 Each needs its GGUF file and its vision projector (`mmproj`). Put them in `~/models/gguf`
 under these names, which the commands below use:
 
-| File | Model |
-|---|---|
-| `gemma-4-26B_gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` | Gemma 4 26B-A4B instruct, Unsloth Dynamic Q4_K_M (~17 GB) |
-| `gemma-4-26B_mmproj-F16.gguf` | its vision projector (~1.2 GB) |
-| `gemma-4-E2B_gemma-4-E2B-it-Q4_K_M.gguf` | Gemma 4 E2B instruct, Q4_K_M (~3.1 GB) |
-| `gemma-4-E2B_mmproj-F16.gguf` | its vision projector (~1.0 GB) |
+| File here | Hugging Face repo | File there | Size |
+|---|---|---|---|
+| `gemma-4-26B_gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` | [`unsloth/gemma-4-26B-A4B-it-GGUF`](https://huggingface.co/unsloth/gemma-4-26B-A4B-it-GGUF) | `gemma-4-26B-A4B-it-UD-Q4_K_M.gguf` | 16.9 GB |
+| `gemma-4-26B_mmproj-F16.gguf` | `unsloth/gemma-4-26B-A4B-it-GGUF` | `mmproj-F16.gguf` | 1.2 GB |
+| `gemma-4-E2B_gemma-4-E2B-it-Q4_K_M.gguf` | [`unsloth/gemma-4-E2B-it-GGUF`](https://huggingface.co/unsloth/gemma-4-E2B-it-GGUF) | `gemma-4-E2B-it-Q4_K_M.gguf` | 3.1 GB |
+| `gemma-4-E2B_mmproj-F16.gguf` | [`unsloth/gemma-4-E2B-it-qat-GGUF`](https://huggingface.co/unsloth/gemma-4-E2B-it-qat-GGUF) | `mmproj-F16.gguf` | 1.0 GB |
 
-> **To confirm:** the Hugging Face repos these files came from. The `UD-` in the name points to
-> Unsloth's GGUF repos (for example `unsloth/gemma-4-26B-A4B-it-GGUF`), but the repository doesn't
-> record it. The download, once the repo names are confirmed:
-> ```bash
-> uv tool install "huggingface_hub[cli]"
-> hf download <repo> <file> --local-dir ~/models/gguf   # then rename to the names above
-> ```
+These are the files the robots were tested with, downloaded Oct 25-26, 2026. The E2B
+projector comes from the QAT repo. It works with the non-QAT E2B model, and that's the pair
+used in every run.
+
+```bash
+mkdir -p ~/models/gguf && cd ~/models/gguf
+get() { curl -fL -C - -o "$3" "https://huggingface.co/$1/resolve/main/$2"; }   # resumes if cut off
+get unsloth/gemma-4-26B-A4B-it-GGUF gemma-4-26B-A4B-it-UD-Q4_K_M.gguf gemma-4-26B_gemma-4-26B-A4B-it-UD-Q4_K_M.gguf
+get unsloth/gemma-4-26B-A4B-it-GGUF mmproj-F16.gguf                   gemma-4-26B_mmproj-F16.gguf
+get unsloth/gemma-4-E2B-it-GGUF     gemma-4-E2B-it-Q4_K_M.gguf        gemma-4-E2B_gemma-4-E2B-it-Q4_K_M.gguf
+get unsloth/gemma-4-E2B-it-qat-GGUF mmproj-F16.gguf                   gemma-4-E2B_mmproj-F16.gguf
+ls -la ~/models/gguf    # sizes as in the table
+```
+If a download asks you to log in, accept the model's licence on its Hugging Face page, then
+add `-H "Authorization: Bearer <your HF token>"` to the `curl` line.
 
 ## 6. Start the two model servers
 
