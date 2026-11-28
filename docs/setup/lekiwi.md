@@ -1,0 +1,239 @@
+# Setup 3: LeKiwi
+
+LeKiwi is an SO-101 arm on a three-wheel omni base, with a front camera and a wrist camera. Its
+executor runs on the robot's Raspberry Pi as a service, and the brain runs on your computer and
+talks to it over a cable or the robot's Wi-Fi. At the end of this page, LeKiwi drives to a
+brick on the floor, picks it up and puts it in a cup or next to another brick, from a typed or
+spoken task.
+
+**Before you start:** finish [computer.md](computer.md) first. The model servers must be running.
+
+> **Tested:** the brain on macOS, and the Pi as described below.
+> **To confirm** marks steps the repository doesn't record yet. They're the usual way, not this
+> robot's recorded way.
+
+## 1. What you need
+
+| Part | Notes |
+|---|---|
+| LeKiwi | built following the LeKiwi guide: SO-101 arm (motors 1-6) and three wheel motors (7-9), all STS3215 on one bus, through a CH341 USB serial adapter |
+| Wheels | the printed **108 mm** omni wheels. The code assumes 100 mm, so the base drives about 6 % further than asked (a known open issue) |
+| Raspberry Pi 4 | **a solid 5.1 V / 3 A supply.** On a weak one, the Pi throttled and the motor bus dropped |
+| Cameras | front and wrist, the same model (Innomaker U20CAM), 640 × 480 MJPG. Front in USB port 1.2, wrist in port 1.1 (they're told apart by port) |
+| Link | an Ethernet cable and a USB LAN adapter for your computer (recommended), or the robot's own Wi-Fi hotspot |
+| Gamepad | a Bluetooth gamepad paired to the Pi. **Its RB button is the emergency stop**, so keep it in hand |
+| Calibration boards | three ChArUco boards printed at **100 %** from `packages/brain/src/gemma_bot/brain/calibration/targets/`: `wrist_charuco_10x7_25mm`, `front_charuco_7x5_35mm`, `side_charuco_7x5_35mm` (A4 or letter) |
+| Space and objects | a clear floor, about 1 × 1.5 m; LEGO 2 × 4 bricks; a paper cup |
+
+## 2. The Raspberry Pi
+
+**2.1 Operating system.** Raspberry Pi OS (64-bit), with SSH enabled and a user account.
+> **To confirm:** the exact OS version on this robot's Pi.
+
+**2.2 The repository and the executor's packages.** The Pi installs only what the executor
+needs, not the brain:
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+mkdir -p ~/Work && cd ~/Work && git clone <this repository's URL> gemma-bot && cd gemma-bot
+uv venv --python 3.12
+uv pip install -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
+```
+If the Pi has no internet (for example, it's on its own hotspot), bring the repository over as
+a git bundle and install offline, as `embodiments/lekiwi/lekiwi_web_server.md` describes:
+```bash
+# on your computer
+git bundle create /tmp/gb.bundle <branch> && scp /tmp/gb.bundle lekiwi:/tmp/
+# on the Pi
+cd ~/Work/gemma-bot && git pull --ff-only /tmp/gb.bundle <branch>
+~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
+    -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
+```
+(`packages/feetech` is the servo bus since LeRobot was dropped. The older command in
+`lekiwi_web_server.md` predates it.)
+
+**2.3 Try the executor by hand,** first without motors, then with them:
+```bash
+cd ~/Work/gemma-bot
+.venv/bin/lekiwi-server --mock                       # no hardware: the web page should load
+ls /dev/serial/by-id/                                # the servo adapter: usb-1a86_USB_Serial-if00-port0
+.venv/bin/lekiwi-server --allow-uncalibrated \
+    --port-name /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+```
+**Prop the wheels off the ground** before the first run with motors.
+
+**2.4 Run it as a service** (`lekiwi-web`), so it starts at boot and restarts if it fails.
+> **To confirm:** this robot's unit file isn't in the repository. A unit with the same effect:
+```ini
+# /etc/systemd/system/lekiwi-web.service
+[Unit]
+Description=LeKiwi executor (gemma-bot)
+After=network.target
+
+[Service]
+User=<pi user>
+WorkingDirectory=/home/<pi user>/Work/gemma-bot
+ExecStart=/home/<pi user>/Work/gemma-bot/.venv/bin/lekiwi-server --allow-uncalibrated --port-name /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+```bash
+sudo systemctl daemon-reload && sudo systemctl enable --now lekiwi-web
+systemctl status lekiwi-web
+sudo journalctl -u lekiwi-web --since '10 min ago'     # its log
+```
+After power-on, allow about 2 minutes: the service starts at boot, and the cameras can take up
+to ~90 s more to deliver frames.
+
+## 3. Connect your computer to the robot
+
+Pick one:
+- **Ethernet cable (recommended, ~17 ms).** On your computer, give the USB LAN adapter the
+  fixed address `10.55.0.1/24`. On the Pi, `eth0` is `10.55.0.102`.
+- **The robot's Wi-Fi hotspot `LeKiwi-RoboNet`.** Join it from your computer; the Pi is
+  `10.42.0.1`. Your computer has no internet while on it, which is fine, since the models run
+  locally. Setting up the hotspot on the Pi is in `embodiments/lekiwi/networking_setup.md`
+  (step 3). To read its password:
+  `ssh lekiwi 'sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet'`.
+
+Don't use a shared office or home Wi-Fi. Replies took 0.2-1.5 s, and the Pi stops any motion
+that goes too long without the brain's heartbeat.
+
+The brain finds the robot on whichever link is up (`10.55.0.102`, then `10.42.0.1`, then
+`raspberrypi.local`). To name it yourself, pass `--robot http://<address>:8000` or set
+`GEMMA_BOT_EXECUTOR_URL`. Check the link:
+```bash
+curl -s -m 3 http://10.55.0.102:8000/v1/status | head -c 120; echo      # {"mode":"gamepad",...
+```
+An SSH key and a host alias (`lekiwi`) in `~/.ssh/config` make the Pi commands below shorter.
+
+## 4. The gamepad and the web page
+
+**Pair the gamepad** on the Pi with `bluetoothctl`: `power on`, `scan on`, then `pair`,
+`trust` and `connect` with its address (`embodiments/lekiwi/CONTROLS.md` has the details).
+
+| Control | Does |
+|---|---|
+| **RB (hold)** | **emergency stop** |
+| any stick | takes control from the brain at once |
+| A | switches between base and arm modes |
+| LB | cycles the speed |
+| B | folds the arm to rest |
+
+If the gamepad disconnects, the robot stops all motion.
+
+The web page is at **http://10.55.0.102:8000** (or `http://10.42.0.1:8000`). It has Base, Arm
+and Record tabs and a **STOP** button (also Esc or Space). **Close the page during brain runs:**
+its video stream (~11 Mbit/s) slows the link.
+
+## 5. Calibrate
+
+Nobody moves the robot by hand: it probes its joints' ends, fits its cameras and zeros from the
+boards, and touches the floor. It also works on a brand-new arm; a full run took 8.4 min.
+
+**5.1 The scene** (details and a diagram: `packages/brain/src/gemma_bot/brain/calibration/CAMERA_CALIBRATION.md`)
+1. Glue each printed board flat onto stiff card. Check the printed scale bar measures 99.5-100.5 mm.
+2. **Wrist board, flat on the floor**, centred on the arm, its near edge ~6 cm from the robot's
+   front edge. Tape it down.
+3. **Front board, upright**, facing the robot, ~50-55 cm from its front edge, propped so it can't tip.
+4. **Side board, upright**, beside the robot, ~50-60 cm from its side, on either side.
+5. Keep ~30 cm clear behind the robot. Fold the arm at rest, with nothing in its reach.
+6. Keep the computer awake and plugged in, and close the robot's web page.
+
+**5.2 Run it** from the brain's computer. Measure the board's thickness with a ruler (1.25 mm here):
+```bash
+uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.00125 --check-only   # no motion
+uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.00125
+```
+It runs **coarse** (joint ends), **position**, **fine** (cameras and joint zeros), **floor**
+(three floor touches) and **gripper** (the opening curve, on a 2 × 4 brick).
+- It passes when the touches agree within 3 mm.
+- Results go to `configs/lekiwi/calib.json`, and the motors' calibration to
+  `~/.cache/huggingface/lerobot/calibration/robots/lekiwi/kiwi_sn_0.json` on the Pi.
+- A summary and backups go to `runs/<time>-calibrate_all/`.
+
+To restore the previous motor calibration:
+```bash
+uv run python -m gemma_bot.brain.calibration.self_calibrate --state runs/<time>-calibrate_all/self_calibration.json restore
+```
+
+**5.3 Check it:** `/v1/status` should show `"arm_calibration": "calibrated"`. The planner
+refuses to run on a `provisional` arm.
+
+**5.4 Teach the grasp point** (optional, recommended):
+```bash
+uv run python -m gemma_bot.brain.calibration.teach_grasp "red block" --write --close
+```
+Put the brick between the open jaws by hand, then press Enter.
+
+**After a motor swap:** recalibrate just that joint on the Pi, with the service stopped:
+```bash
+sudo systemctl stop lekiwi-web
+.venv/bin/python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
+    --robot-id kiwi_sn_0 --port /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0   # --setup-id-only first for a new motor
+sudo systemctl start lekiwi-web
+```
+
+## 6. First moves
+
+The robot on the floor with room to turn and drive, a brick about 0.5-1 m in front of it, the
+gamepad in hand:
+```bash
+uv run run-skills land                        # hover at the reach point, touch down, back up, fold
+uv run run-skills pick "red block"            # drive to the brick, pick it up
+uv run run-skills place-in "red block" --to "paper cup"         # holding it
+uv run run-skills next-to "red block" --to "green block"         # holding it
+```
+Each run prints `[result] ok=True` or the step that failed, and `log runs/<time>-skills-<what>`.
+
+## 7. Pick and place from a typed task
+
+```bash
+uv run plan-brain "put the red block in the paper cup"
+uv run plan-brain "put the red block next to the green block"
+uv run plan-brain --holding "red block" "put the red block in the paper cup"   # already holding it
+uv run plan-brain --plan-only "put the red block in the paper cup"           # plan and check only
+```
+- The main model plans once from both cameras, then each step runs. A failed step folds the
+  arm and replans.
+- The run ends with `SUCCESS` or `NOT DONE` and `runs/<time>-plan/`.
+- **What a task can say:** pick, put *in*, put *next to*. Other relations are refused before
+  anything moves.
+
+## 8. Pick and place by voice (macOS)
+
+Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal**:
+```bash
+uv run voice-brain                    # --lang en | zh | auto
+```
+1. Press **Enter**, then say the task.
+2. It reads the plan back. Say **"go"** or **"cancel"**.
+3. Say **"stop"** to stop. It takes 1-2 s, so the gamepad's RB and the web STOP stay the
+   emergency stops.
+
+## 9. Stopping and safety
+
+- **The gamepad's RB, or the web page's STOP,** stops everything. Any stick input also takes
+  control away from the brain. **B** folds the arm afterwards.
+- **Ctrl-C** stops the brain. If the computer sleeps or the link drops, the Pi stops the motion
+  itself: it needs the brain's heartbeat.
+- Prop the wheels off the ground for any motor test on a table. Restart the service only with
+  the arm folded at rest.
+
+## 10. Known limits
+
+- Only "in" and "next to" placements.
+- Keep objects apart. Two bricks of similar shades can't be told apart.
+- A brick hidden behind the cup can make the "is it in?" check wrong.
+- Sightings about 1 m away are less reliable than near ones.
+- The base drives ~6 % further than asked (the 108 mm wheels).
+
+## 11. Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| The link check prints nothing | Run `ssh lekiwi 'systemctl status lekiwi-web'`. Check the cable or hotspot, and wait 2 minutes after power-on. |
+| "Port is in use" in the service's log | The USB adapter re-enumerated. Check `ls /dev/serial/by-id/`, then `sudo systemctl restart lekiwi-web` (arm folded). |
+| A camera's frames stop | It recovers by itself within a few seconds. If not, restart the service. |
+| `NOT DONE` | Read the failed step in the output, and look at its frames in `runs/<time>-plan/`. |

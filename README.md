@@ -1,29 +1,123 @@
 # gemma-bot
 
-A robot brain that drives more than one robot. A brain plans and sees (Gemma models on the Mac);
-an executor per robot moves its motors and refuses what isn't safe. They talk only over an HTTP
-protocol (`/v1`, `packages/protocol`), so either can run on another computer. LeRobot is the
-library for the robots' motors and classes.
+Say a task in plain words, such as "put the red brick in the paper bowl", and a robot does it.
+Gemma 4 models running on a Mac plan the task and find the objects in the cameras. Code with
+measured numbers runs each step and checks every move against a sensor.
 
-Robots: LeKiwi (SO-101 arm on an omni base, Raspberry Pi executor). Next: a fixed SO-101 on a desk.
+The same brain drives several robots. Each robot has its own **executor** that moves its motors
+and refuses anything unsafe. The brain and the executors talk only over an HTTP protocol
+(`/v1`), so either side can run on another computer, and a simulated robot can stand in for a
+real one.
 
-| | |
-|---|---|
-| `packages/brain` | the brain: planner, task loop, skills, perception, voice, calibration ([README](packages/brain/README.md)); commands `plan-brain`, `voice-brain`, `run-skills` |
-| `packages/protocol` | the executor protocol: `/v1` paths, the robot description (`/v1/describe`) |
-| `packages/models` | robot models both sides share: SO-101 kinematics, joint angles, constants |
-| `embodiments/lekiwi` | LeKiwi's executor on its Pi (`gemma_bot.lekiwi`, command `lekiwi-server`): auto mode, web page, gamepad, VR; its scripts and docs ([notes](embodiments/lekiwi/lekiwi_web_server.md)) |
-| `configs/<robot>/` | each robot's own values (`robot.toml`) and calibration (`calib.json`, demos) |
-| `tools/scene_cam` | a room camera for watching runs |
-
-```bash
-uv sync --all-packages --all-extras   # one environment with everything (Python 3.12)
-uv run pytest                          # the brain's and LeKiwi's tests, no robot needed
-uv run pre-commit install              # once: ruff, typos, gitleaks and file checks before each commit
-uv run plan-brain --robot http://10.42.0.1:8000 "pick the tennis ball and put it in the box"
+```
+  "put the red brick in the bowl"
+              │
+   ┌──────────▼───────────┐   HTTP /v1    ┌──────────────────────────┐
+   │ brain (the Mac)      │ ────────────▶ │ executor (one per robot) │
+   │ plan → chains →      │ ◀──────────── │ safety checks, 30 Hz      │
+   │ actions → primitives │ status, frames│ playback, cameras, motors │
+   └──────────┬───────────┘               └──────────────────────────┘
+              │ images
+   Gemma 4 26B (:8081, plans, finds new objects)
+   Gemma 4 E2B (:8082, fast repeat looks)        llama.cpp servers on the Mac
 ```
 
-Moved from `examples/lekiwi` of the LeRobot fork (jrklab/lerobot, branch `gemma-bot-phase1`) with
-its history on 2026-11-15. The layout is being reorganised into packages; see the design doc.
+## Robots
 
-Apache-2.0, as LeRobot (`LICENSE`).
+| Robot | Executor | Runs on | Status |
+|---|---|---|---|
+| **SO-101 desk arm**: a fixed arm, wrist camera only | `so101-desk-server` | the Mac (USB) | in use: picks, places in a bowl, places next to an object |
+| **LeKiwi**: an SO-101 on an omni-wheel base | `lekiwi-server` | its Raspberry Pi (systemd) | in use: drives to, picks and places objects on the floor |
+| **AgileX PiPER** with a RealSense D405 | `piper-server` | a Linux laptop | not tested on hardware: the executor only reads the arm (status, cameras) |
+| **Simulated** desk arm, LeKiwi, PiPER (MuJoCo) | `so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server` | any computer | used to test brain changes on tens of seeded scenes before a robot run |
+
+Only the SO-101 desk arm and LeKiwi are tested on hardware.
+
+The brain picks the robot with `GEMMA_BOT_ROBOT` (`lekiwi` by default; `so101_desk`, `so101_sim`,
+`lekiwi_sim`, `piper`, `piper_sim`). Each robot's values live in `configs/<robot>/`.
+
+## Get a robot running
+
+Step-by-step guides take a first-time user from a bare computer to a pick-and-place task, typed
+or spoken:
+
+1. **[The computer](docs/setup/computer.md)** (macOS, or Ubuntu, untested): uv, the
+   repository, llama.cpp and the Gemma 4 models, voice, and a check in simulation. Do this first.
+2. **[The SO-101 desk arm](docs/setup/so101_desk.md):** parts, wiring, the executor,
+   calibration, first moves, then typed and spoken tasks.
+3. **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
+   gamepad, calibration, first moves, then typed and spoken tasks.
+
+Once set up, a task is one command:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick in the grey paper bowl" --height "grey paper bowl=0.025"
+uv run plan-brain "put the red block next to the green block"       # LeKiwi (the default robot)
+uv run voice-brain                                                  # say it instead (macOS)
+```
+
+Every run writes its log and camera frames to `runs/<time>-<what>/` (not in git). `log.jsonl`
+has one event per line: each look, box, move and grip.
+
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| [`packages/brain`](packages/brain) | the brain: planner, task loop, skills, vision, voice, calibration. Commands `plan-brain`, `voice-brain`, `run-skills` |
+| `packages/protocol` | the `/v1` paths and the robot `Description` (`/v1/describe`): what a robot has |
+| `packages/models` | SO-101 kinematics and joint angles, shared by the brain and the executors |
+| `packages/feetech` | the Feetech STS3215 servo bus and calibration files |
+| [`embodiments/lekiwi`](embodiments/lekiwi) | LeKiwi's executor: safety checks and playback (`auto_control.py`), the web page, gamepad, VR, leader arm |
+| [`embodiments/so101_desk`](embodiments/so101_desk) | the desk arm's executor: LeKiwi's, without the base |
+| `embodiments/piper` | the PiPER's executor |
+| `embodiments/so101_sim` | the simulated robots (MuJoCo) behind the same executor code |
+| `configs/<robot>/` | per-robot values: hand-set in `robot.toml` (each with its reason), measured in `calib.json`; sim scenes in `scenes/` |
+| `tools/` | sim trial runners (`sim_trials.py`, `sim_pick_shapes.py`, …) and robot checks |
+| [`docs/setup/`](docs/setup) | the setup guides: the computer, the desk arm, LeKiwi |
+| [`docs/simulation.md`](docs/simulation.md) | the simulation's design, phases and findings |
+
+## How the brain works, in short
+
+A task becomes a plan of verbs ("pick", "place in", "place next to") with one call to the 26B
+model. Each verb expands into a chain of actions, each built from a few primitives:
+
+- **primitives** (`primitives.py`): find an object, servo on it, move, grip;
+- **goals** (`goals.py`): what "done" looks like in an image;
+- **actions and chains** (`actions.py`, `chains.py`): hover, reach, align, centre, land, close,
+  lift, release. These hold no numbers of their own.
+
+Every number is a `Param` in `params.py`, with its source and the data behind it. Vision uses
+no colour tables: an object's colour is sampled from the box the main model chose, and later
+boxes from the fast model must match it. More in [`packages/brain/README.md`](packages/brain/README.md).
+
+## Developing and reviewing
+
+```bash
+uv run pytest -q -p no:cacheprovider     # all tests, no robot or model needed (~3 min)
+uv run ruff check packages embodiments   # lint
+uv run pre-commit install                # once: ruff, typos, gitleaks and file checks on each commit
+```
+
+What a change is expected to carry, and what to check when reviewing one:
+
+- **Numbers live in `params.py`**, each with its source (`SPEC`, `RULE`, `DEMO`, `CALIB`,
+  `ROBOT`) and the data behind it. A test fails on a bare number in the skill layers; a chosen
+  constant needs a `# convention` comment.
+- **Measured over hand-set.** A rule stays only if a pick-and-place run shows it's needed.
+- **Evidence in the message.** Comments and commit messages say what changed and why, with the
+  measured numbers and the run ids (`runs/<id>`) behind them.
+- **One change per robot test.** Brain changes are tried in the sim first: `tools/sim_trials.py
+  --n 30` (brick into bowl) and `tools/sim_pick_shapes.py --n 5` (pens, a pencil, an eraser,
+  bricks), with the same seeds before and after.
+- **Robot differences go through the description** (`gemma_bot.brain.body`: `has_base`,
+  `has_camera`), never through robot names.
+- **Robot scripts are never named `*_test.py`**, or pytest would run them on the robot.
+
+## Background
+
+gemma-bot started in `examples/lekiwi` of a LeRobot fork and moved here with its history on
+2026-11-15. LeRobot was dropped on 2026-11-21: the servo bus, LeKiwi's robot and camera, and
+the leader arm were ported into this repo and checked packet for packet against the fork
+([`NOTICE`](NOTICE)). Calibration files keep LeRobot's format and location, and recordings keep
+the LeRobotDataset v3.0 format.
+
+Apache-2.0 ([`LICENSE`](LICENSE)); code derived from LeRobot is listed in [`NOTICE`](NOTICE).
