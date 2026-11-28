@@ -184,7 +184,8 @@ def wait_idle(timeout_s: float = 30.0) -> None:
         time.sleep(0.5)
 
 
-def trial(k: int, scene: dict, env: dict, room: list[dict], drop_after_s: float | None = None) -> dict:
+def trial(k: int, scene: dict, env: dict, room: list[dict], drop_after_s: float | None = None,
+          small: bool = False) -> dict:
     goal, obj, target = TASKS[scene["task"]]
     wait_idle()
     call("/v1/sim/place", {"name": "robot", "x": 0.0, "y": 0.0, "yaw_deg": 0.0})
@@ -197,7 +198,8 @@ def trial(k: int, scene: dict, env: dict, room: list[dict], drop_after_s: float 
     # Its own process group, all of it stopped on a timeout: killing only uv left the brain running into the
     # next trial, which then lost auto mode to it ("operator took over", Nov 18 trial 9).
     watch = Watch(obj, drop_after_s).__enter__()
-    p = subprocess.Popen([str(REPO / ".venv" / "bin" / "plan-brain"), goal, "--robot", URL], cwd=REPO, env=env,
+    p = subprocess.Popen([str(REPO / ".venv" / "bin" / "plan-brain"), goal, "--robot", URL, *(["--small"] if small else [])],
+                         cwd=REPO, env=env,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
         out = p.communicate(timeout=TRIAL_TIMEOUT_S)[0]
@@ -238,6 +240,7 @@ def summary(rows: list[dict]) -> str:
 
 
 def main() -> None:
+    global URL
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--seed", type=int, default=1118)
@@ -245,7 +248,10 @@ def main() -> None:
     ap.add_argument("--task", choices=sorted(TASKS), default=None, help="only this task (default: both, in turn)")
     ap.add_argument("--drop-after", type=float, default=None,
                     help="take the object from the jaws this many seconds after it's lifted (a drop in the carry)")
+    ap.add_argument("--url", default=URL, help="the LeKiwi sim executor")
+    ap.add_argument("--small", action="store_true", help="every model role on the fast model (E2B): plan-brain --small")
     args = ap.parse_args()
+    URL = args.url
     out = run_dir(REPO / "runs", "sim-lekiwi-trials")
     env = {**os.environ, "GEMMA_BOT_ROBOT": "lekiwi_sim", "PYTHONUNBUFFERED": "1"}  # its log line out before a timeout
     room = tomllib.loads(ROOM.read_text())["object"]
@@ -256,7 +262,7 @@ def main() -> None:
     rows = []
     for k, scene in enumerate(scenes, 1):
         try:
-            row = trial(k, scene, env, room, args.drop_after)
+            row = trial(k, scene, env, room, args.drop_after, args.small)
         except (OSError, subprocess.TimeoutExpired) as e:
             row = {"trial": k, **scene, "brain_says": False, "placed": False, "off_centre_mm": None, "run": None,
                    "failures": [f"trial: {e}"]}

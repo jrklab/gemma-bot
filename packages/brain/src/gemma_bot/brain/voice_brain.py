@@ -58,7 +58,7 @@ from gemma_bot.brain.common.planner import Step
 from gemma_bot.brain.common.robot import OperatorTookOverError, Robot, RobotError
 from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
-from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, given_heights
+from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, SMALL_HELP, given_heights
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.task_loop import PlanBrain
 
@@ -466,6 +466,7 @@ def main() -> int:
     ap.add_argument("--planner-url", default=PLANNER_URL)
     ap.add_argument("--vision-url", default=PLANNER_URL)
     ap.add_argument("--fast-url", default=FAST_URL)
+    ap.add_argument("--small", action="store_true", help=SMALL_HELP)
     ap.add_argument("--height", action="append", default=[], metavar="OBJECT=M", help=HEIGHT_HELP)
     ap.add_argument(
         "--lang", default="auto", help="whisper's language: auto (English or Chinese, as spoken), en, zh"
@@ -479,7 +480,9 @@ def main() -> int:
 
     from gemma_bot.brain.common.planner import Planner
 
-    args.planner = Planner(LlamaCpp(args.planner_url, "gemma4-26b"))
+    if args.small:
+        args.planner_url = args.vision_url = args.fast_url
+    args.planner = Planner(LlamaCpp(args.planner_url, "gemma4-e2b" if args.small else "gemma4-26b"))
     device = next(
         (
             i

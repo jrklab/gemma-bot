@@ -101,12 +101,12 @@ def details(run_dir: Path) -> dict:
             "s": round(ev[-1]["t"] - ev[0]["t"]) if ev else None}
 
 
-def trial(url: str, k: int, scene: dict, env: dict) -> dict:
+def trial(url: str, k: int, scene: dict, env: dict, small: bool = False) -> dict:
     call(url, "/v1/sim/place", {"name": BOWL, "x": scene["bowl"][0], "y": scene["bowl"][1]})
     call(url, "/v1/sim/place", {"name": BRICK, "x": scene["brick"][0], "y": scene["brick"][1], "yaw_deg": scene["brick"][2]})
     time.sleep(0.5)
     with Watch(url, scene["brick"][:2]) as watch:
-        p = subprocess.run(["uv", "run", "plan-brain", TASK, "--height", HEIGHT, "--robot", url], cwd=REPO, env=env,
+        p = subprocess.run(["uv", "run", "plan-brain", TASK, "--height", HEIGHT, "--robot", url, *(["--small"] if small else [])], cwd=REPO, env=env,
                            capture_output=True, text=True, timeout=TRIAL_TIMEOUT_S)
     out = p.stdout + p.stderr
     log_dir = next((Path(line.split("log:", 1)[1].strip()) for line in out.splitlines() if line.startswith("log:")), None)
@@ -149,6 +149,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=30)
     ap.add_argument("--seed", type=int, default=1117)
     ap.add_argument("--url", default="http://127.0.0.1:8003")
+    ap.add_argument("--small", action="store_true", help="every model role on the fast model (E2B): plan-brain/run-skills --small")
     args = ap.parse_args()
     out = run_dir(REPO / "runs", "sim-trials")
     env = {**os.environ, "GEMMA_BOT_ROBOT": "so101_sim"}
@@ -157,7 +158,7 @@ def main() -> None:
     rows = []
     for k, scene in enumerate(scenes, 1):
         try:
-            row = trial(args.url, k, scene, env)
+            row = trial(args.url, k, scene, env, args.small)
         except (OSError, subprocess.TimeoutExpired) as e:
             row = {"trial": k, **scene, "brain_says": False, "placed": False, "off_centre_mm": None, "brick_z_mm": None,
                    "bowl_moved_mm": None, "pushed_mm": None, "run": None, "failed_step": "trial", "reason": str(e)}

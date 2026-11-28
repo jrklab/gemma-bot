@@ -43,6 +43,7 @@ from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
 from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
+from gemma_bot.brain.plan_brain import SMALL_HELP
 from gemma_bot.brain.primitives import Skills
 
 
@@ -56,7 +57,10 @@ def main() -> None:
     ap.add_argument("--no-drive", action="store_true")
     ap.add_argument("--main-url", default="http://127.0.0.1:8081")
     ap.add_argument("--fast-url", default="http://127.0.0.1:8082")
+    ap.add_argument("--small", action="store_true", help=SMALL_HELP)
     args = ap.parse_args()
+    if args.small:
+        args.main_url = args.fast_url
     if sys.platform == "darwin":
         # Keep the Mac from idle-sleeping while this process runs: on Oct 27 it slept 282 s
         # mid-pick (on battery), the heartbeats stopped and the Pi aborted the move.

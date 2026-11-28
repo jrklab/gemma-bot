@@ -48,6 +48,9 @@ PLANNER_URL = "http://127.0.0.1:8081"  # 26B-A4B, 70 image tokens
 FAST_URL = "http://127.0.0.1:8082"  # E2B Q4_K_M, 70 image tokens: repeat looks inside the skills
 
 
+SMALL_HELP = ("every model role on the fast model (E2B) at --fast-url: one llama-server, ~5 GB of memory instead of ~26 GB with the 26B; plans and first sightings are weaker. Desk arm only: on LeKiwi (sim, Nov 28) 2 of 10 tasks, 5 failures reported as done (docs/setup/computer.md 6.1)")
+
+
 HEIGHT_HELP = ("an object's height in metres, given by the owner, e.g. 'grey paper bowl=0.025' (the desk arm "
                "can't measure a container's height; the name as the planner keeps it, the request's words; repeatable)")
 
@@ -68,6 +71,7 @@ def main() -> int:
     ap.add_argument("--vision-url", default=PLANNER_URL, help="llama-server for the skills' boxes and questions")
     ap.add_argument("--fast-url", default=FAST_URL, help="llama-server for repeat looks at an object already found (E2B)")
     ap.add_argument("--no-fast", action="store_true", help="every look asks --vision-url")
+    ap.add_argument("--small", action="store_true", help=SMALL_HELP)
     ap.add_argument("--robot", default=None, help="LeKiwi web service URL (default: the first that answers of "
                     + ", ".join(CANDIDATE_URLS) + ")")
     ap.add_argument("--holding", default=None, help="what the gripper already holds at start, e.g. 'green block'")
@@ -81,10 +85,12 @@ def main() -> int:
                     help="after a task done, leave the base where it ended (default: back where it began)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
+    if args.small:
+        args.planner_url = args.vision_url = args.fast_url
 
     out = run_dir(paths.RUNS, "plan")
     log = Log(out)
-    planner = Planner(LlamaCpp(args.planner_url, "gemma4-26b"))
+    planner = Planner(LlamaCpp(args.planner_url, "gemma4-e2b" if args.small else "gemma4-26b"))
 
     if args.plan_only:
         # Read-only: camera frames over GET; auto mode is never enabled, so nothing can move.

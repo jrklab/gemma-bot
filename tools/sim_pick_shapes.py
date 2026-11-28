@@ -45,7 +45,7 @@ def spot(rng: random.Random) -> tuple[float, float, float]:
     return round(r * math.cos(a), 3), round(r * math.sin(a), 3), round(rng.uniform(-90, 90))
 
 
-def trial(url: str, name: str, names: list[str], xyyaw, out: Path, keep: tuple[str, ...] = ()) -> dict:
+def trial(url: str, name: str, names: list[str], xyyaw, out: Path, keep: tuple[str, ...] = (), small: bool = False) -> dict:
     for i, other in enumerate(n for n in names if n != name and n not in keep):
         call(url, "/v1/sim/place", {"name": other, "x": PARK_X_M, "y": -0.3 + 0.2 * i, "yaw_deg": 0})
     x, y, yaw = xyyaw
@@ -55,7 +55,7 @@ def trial(url: str, name: str, names: list[str], xyyaw, out: Path, keep: tuple[s
     env = {**os.environ, "GEMMA_BOT_ROBOT": "so101_sim", "GEMMA_BOT_EXECUTOR_URL": url}
     t0 = time.time()
     try:
-        p = subprocess.run(["uv", "run", "run-skills", "pick", name, "--no-drive"], cwd=REPO, env=env,
+        p = subprocess.run(["uv", "run", "run-skills", "pick", name, "--no-drive", *(["--small"] if small else [])], cwd=REPO, env=env,
                            capture_output=True, text=True, timeout=TRIAL_TIMEOUT_S, stdin=subprocess.DEVNULL)
         text = p.stdout + p.stderr
     except subprocess.TimeoutExpired as e:
@@ -103,6 +103,7 @@ def main() -> None:
     ap.add_argument("--n", type=int, default=5, help="trials per object")
     ap.add_argument("--seed", type=int, default=1121)
     ap.add_argument("--url", default="http://127.0.0.1:8004")
+    ap.add_argument("--small", action="store_true", help="every model role on the fast model (E2B): plan-brain/run-skills --small")
     ap.add_argument("--objects", nargs="*", default=None, help="these only (default: every object in the scene)")
     ap.add_argument("--keep", nargs="*", default=[], help="left where the scene puts them, not parked or picked (a card under the pick ring)")
     args = ap.parse_args()
@@ -113,7 +114,7 @@ def main() -> None:
     rows = []
     for k in range(args.n):
         for name in chosen:
-            r = trial(args.url, name, names, spot(rng), out, tuple(args.keep))
+            r = trial(args.url, name, names, spot(rng), out, tuple(args.keep), args.small)
             rows.append(r)
             print(f"{k + 1}/{args.n} {name}: {'picked' if r['picked'] else 'NOT picked'} (lifted {r['lifted_mm']} mm, "
                   f"brain {r['brain_says']}, {r['reason'] or 'ok'}) {r['run']}", flush=True)
