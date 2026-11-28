@@ -26,7 +26,6 @@ Then, with the brain's tools:
 from __future__ import annotations
 
 import argparse
-import datetime
 import glob
 import json
 import math
@@ -40,7 +39,7 @@ from gemma_bot.brain import actions, chains, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Result, Skills
 
@@ -197,7 +196,7 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--ring", type=float, nargs=2, default=[0.16, 0.21], help="the put-down spots' reach (m)")
     args = ap.parse_args()
-    log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + f"-igain-{args.mode}-i{args.i}"))
+    log = Log(run_dir(paths.RUNS, f"igain-{args.mode}-i{args.i}"))
     log.ev("experiment", mode=args.mode, i_coefficient=args.i, joints=list(HEAVY))
     with Robot() as robot:
         arm = Arm(robot)

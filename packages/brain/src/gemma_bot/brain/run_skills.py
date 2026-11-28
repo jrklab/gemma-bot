@@ -32,7 +32,6 @@ Logs and frames under runs/<time>-skills-<what>/. The arm folds at the end, hold
 """
 
 import argparse
-import datetime
 import os
 import subprocess
 import sys
@@ -42,7 +41,7 @@ from gemma_bot.brain import actions, chains, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -62,7 +61,7 @@ def main() -> None:
         # Keep the Mac from idle-sleeping while this process runs: on Oct 27 it slept 282 s
         # mid-pick (on battery), the heartbeats stopped and the Pi aborted the move.
         subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
-    log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + f"-skills-{args.what}"))
+    log = Log(run_dir(paths.RUNS, f"skills-{args.what}"))
     robot = Robot()
     with robot:
         arm = Arm(robot)

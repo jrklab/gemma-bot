@@ -20,7 +20,6 @@ summary.md); each trial's own run log is named there.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import math
 import os
@@ -30,6 +29,8 @@ import threading
 import time
 import urllib.request
 from pathlib import Path
+
+from gemma_bot.brain.common.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 TASK = "put the dark green block in the grey paper bowl"
@@ -149,8 +150,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1117)
     ap.add_argument("--url", default="http://127.0.0.1:8003")
     args = ap.parse_args()
-    out = REPO / "runs" / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-trials")
-    out.mkdir(parents=True)
+    out = run_dir(REPO / "runs", "sim-trials")
     env = {**os.environ, "GEMMA_BOT_ROBOT": "so101_sim"}
     rng = random.Random(args.seed)
     scenes = [layout(rng) for _ in range(args.n)]  # all drawn first: trial k's scene doesn't depend on the others

@@ -28,7 +28,6 @@ Needs llama-server for 26B on --planner-url (also the skills' boxes, --vision-ur
 from __future__ import annotations
 
 import argparse
-import datetime
 import logging
 import os
 import subprocess
@@ -40,7 +39,7 @@ from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.planner import Planner
 from gemma_bot.brain.common.robot import CANDIDATE_URLS, OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.task_loop import PlanBrain
@@ -83,7 +82,7 @@ def main() -> int:
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-plan")
+    out = run_dir(paths.RUNS, "plan")
     log = Log(out)
     planner = Planner(LlamaCpp(args.planner_url, "gemma4-26b"))
 

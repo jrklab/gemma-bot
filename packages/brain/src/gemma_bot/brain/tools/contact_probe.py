@@ -30,13 +30,12 @@ descent: contact or not, when, the free gap and the largest rise above it after 
 """
 
 import argparse
-import datetime
 import sys
 
 from gemma_bot.brain import actions, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -59,7 +58,7 @@ def main() -> int:
     ap.add_argument("--bottom", type=float, default=0.03, help="end: jaw tips above the floor (m)")
     ap.add_argument("--robot", default=None)
     args = ap.parse_args()
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-contact-probe")
+    out = run_dir(paths.RUNS, "contact-probe")
     out.mkdir(parents=True, exist_ok=True)
     log = Log(out)
     robot = Robot(args.robot)

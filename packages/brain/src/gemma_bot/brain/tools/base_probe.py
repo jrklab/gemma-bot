@@ -28,7 +28,6 @@ Results: runs/<time>-base-probe/ (log.jsonl, probe.jsonl: one row per move).
 """
 
 import argparse
-import datetime
 import json
 import math
 import sys
@@ -38,7 +37,7 @@ import numpy as np
 from gemma_bot.brain import actions, body, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -71,7 +70,7 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=2, help="repeats of each")
     ap.add_argument("--robot", default=None)
     args = ap.parse_args()
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-base-probe")
+    out = run_dir(paths.RUNS, "base-probe")
     out.mkdir(parents=True, exist_ok=True)
     log = Log(out)
     robot = Robot(args.robot)

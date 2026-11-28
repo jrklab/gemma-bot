@@ -15,7 +15,6 @@ against the true distance to the object's near side. Everything goes to runs/<ti
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import math
 import random
@@ -28,7 +27,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -52,7 +51,7 @@ def main() -> None:
     ap.add_argument("--seed", type=int, default=1118)
     args = ap.parse_args()
     rng = random.Random(args.seed)
-    log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-front-find"))
+    log = Log(run_dir(paths.RUNS, "sim-front-find"))
     main_llm, fast_llm = LlamaCpp("http://127.0.0.1:8081"), LlamaCpp("http://127.0.0.1:8082", "gemma4-e2b")
     rows = []
     with Robot() as robot:

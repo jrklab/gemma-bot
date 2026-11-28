@@ -54,7 +54,7 @@ from gemma_bot.brain import actions, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry, locate_from_one_view
 from gemma_bot.brain.primitives import Skills
 
@@ -75,7 +75,7 @@ def main() -> None:
     ap.add_argument("target", nargs="?", default="red Lego brick")
     ap.add_argument("--vision-url", default="http://127.0.0.1:8081", help="llama-server for the boxes (26B)")
     args = ap.parse_args()
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-front-calib")
+    out = run_dir(paths.RUNS, "front-calib")
     log = Log(out)
     robot = Robot()
     with robot:

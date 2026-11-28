@@ -15,7 +15,6 @@ run log is named there.
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import math
 import os
@@ -25,6 +24,8 @@ import subprocess
 import time
 import urllib.request
 from pathlib import Path
+
+from gemma_bot.brain.common.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 PICKED_UP_M = 0.02  # convention: held this far above where it rested, after the fold, is picked
@@ -107,8 +108,7 @@ def main() -> None:
     args = ap.parse_args()
     names = list(call(args.url, "/v1/sim/truth")["objects"])
     chosen = args.objects or [n for n in names if n not in args.keep]
-    out = REPO / "runs" / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-shapes")
-    out.mkdir(parents=True)
+    out = run_dir(REPO / "runs", "sim-shapes")
     rng = random.Random(args.seed)
     rows = []
     for k in range(args.n):

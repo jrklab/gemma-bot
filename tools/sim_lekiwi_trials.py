@@ -24,7 +24,6 @@ runs/<time>-sim-lekiwi-trials (trials.json, summary.md).
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import math
 import os
@@ -36,6 +35,8 @@ import time
 import tomllib
 import urllib.request
 from pathlib import Path
+
+from gemma_bot.brain.common.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1:8004"
@@ -245,8 +246,7 @@ def main() -> None:
     ap.add_argument("--drop-after", type=float, default=None,
                     help="take the object from the jaws this many seconds after it's lifted (a drop in the carry)")
     args = ap.parse_args()
-    out = REPO / "runs" / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-lekiwi-trials")
-    out.mkdir(parents=True)
+    out = run_dir(REPO / "runs", "sim-lekiwi-trials")
     env = {**os.environ, "GEMMA_BOT_ROBOT": "lekiwi_sim", "PYTHONUNBUFFERED": "1"}  # its log line out before a timeout
     room = tomllib.loads(ROOM.read_text())["object"]
     others = {o["name"]: (o["x"], o["y"]) for o in room}

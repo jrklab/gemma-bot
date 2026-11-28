@@ -12,7 +12,6 @@ The executor holds the integral gain (so101-desk-server --i-coefficient); --labe
 from __future__ import annotations
 
 import argparse
-import datetime
 import threading
 import time
 
@@ -21,7 +20,7 @@ import numpy as np
 from gemma_bot.brain import params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -109,7 +108,7 @@ if __name__ == "__main__":
     ap.add_argument("--n", type=int, default=2)
     ap.add_argument("--steps", default="", help="steps at the look height before the descent, e.g. m7,d-5 (the pick's)")
     args = ap.parse_args()
-    log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + f"-far-landings-{args.mode}-{args.label}"))
+    log = Log(run_dir(paths.RUNS, f"far-landings-{args.mode}-{args.label}"))
     with Robot() as robot:
         arm = Arm(robot)
         sk = Skills(robot, arm, Geometry.load(), log, main=None, fast=None)

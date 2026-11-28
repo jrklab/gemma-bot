@@ -17,11 +17,28 @@ camera frames next to them, numbered in order."""
 
 from __future__ import annotations
 
+import itertools
 import json
 import time
 from pathlib import Path
 
 import numpy as np
+
+
+def run_dir(root: Path, what: str) -> Path:
+    """A new run's folder, root/<time>-<what>, made now and this run's alone: a second run
+    started in the same second gets <time>-<what>-2, -3, ... Until Nov 27 two runs in the same
+    second shared one folder, their events in one log.jsonl and their frames overwriting each
+    other's (a desk pick and a sim trial, both runs/20261127T172726-skills-pick)."""
+    stamp = time.strftime("%Y%m%dT%H%M%S")
+    for name in itertools.chain([f"{stamp}-{what}"], (f"{stamp}-{what}-{k}" for k in itertools.count(2))):
+        out = root / name
+        try:
+            out.mkdir(parents=True)
+            return out
+        except FileExistsError:
+            continue
+    raise AssertionError("unreachable")  # itertools.count never ends
 
 
 class Log:

@@ -37,7 +37,6 @@ from __future__ import annotations
 import _thread
 import argparse
 import contextlib
-import datetime
 import logging
 import os
 import queue
@@ -57,7 +56,7 @@ from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.planner import Step
 from gemma_bot.brain.common.robot import OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, given_heights
 from gemma_bot.brain.primitives import Skills
@@ -359,7 +358,7 @@ def ask_height(voice: Voice, mic: Mic, lang: str, container: str) -> float | Non
 
 
 def run_task(robot: Robot, args, voice: Voice, mic: Mic, goal: str) -> None:
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-voice")
+    out = run_dir(paths.RUNS, "voice")
     log = SpokenLog(out, voice)
     log.ev("heard", text=goal)
     with robot:

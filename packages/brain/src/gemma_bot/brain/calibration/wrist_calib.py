@@ -42,6 +42,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import Gemma, LlamaCpp
 from gemma_bot.brain.common.robot import Robot
+from gemma_bot.brain.common.runlog import run_dir
 
 WHAT = "the Lego brick on the floor"
 CALIB = paths.DATA / "calib.json"
@@ -76,8 +77,7 @@ def main() -> None:
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-wrist-calib")
-    out.mkdir(parents=True)
+    out = run_dir(paths.RUNS, "wrist-calib")
     robot, gemma = Robot(), (LlamaCpp(args.vision_url) if args.vision_url else Gemma())
     recs = []
     with robot:

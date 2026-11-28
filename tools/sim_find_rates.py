@@ -15,7 +15,6 @@ model; the truth from GET /v1/sim/truth. Everything goes to runs/<time>-sim-find
 from __future__ import annotations
 
 import argparse
-import datetime
 import json
 import random
 import time
@@ -27,7 +26,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -71,7 +70,7 @@ def main() -> None:
     ap.add_argument("--url", default=None, help="the sim executor (default: configs/so101_sim's, :8001)")
     args = ap.parse_args()
     rng = random.Random(args.seed)
-    log = Log(paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-sim-find"))
+    log = Log(run_dir(paths.RUNS, "sim-find"))
     main_llm, fast_llm = LlamaCpp("http://127.0.0.1:8081"), LlamaCpp("http://127.0.0.1:8082", "gemma4-e2b")
     rows = []
     with Robot(url=args.url) as robot:

@@ -40,7 +40,7 @@ from gemma_bot.brain import actions, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.common.runlog import Log, run_dir
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 
@@ -56,7 +56,7 @@ def main() -> None:
     ap.add_argument("--go-file", type=Path, default=None,
                     help="wait for this file to appear instead of Enter (when run without a terminal)")
     args = ap.parse_args()
-    out = paths.RUNS / (datetime.datetime.now().strftime("%Y%m%dT%H%M%S") + "-teach-grasp")
+    out = run_dir(paths.RUNS, "teach-grasp")
     log = Log(out)
     robot = Robot()
     with robot:
