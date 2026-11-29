@@ -188,11 +188,28 @@ function stopStallTone() {
   stallGain = null;
 }
 
+// The gripper's own level for the tone (Present_Load, 0.1 % of full scale). Holding is a stall
+// by the bridge's rule (its threshold 200), and the close relies on that rule to tell it met the
+// object, so the rule stays; the tone waits for more (owner, Nov 28: no sound over a long
+// hold). At the close the desk arm's 92 held grips (Nov 16-28) loaded it 344-496, bricks
+// 440-496; then the firmware cuts a load over 25 % (auto_control.py): a brick held a long time
+// read 240 (Nov 28, the desk arm on the Mac). So a close beeps briefly, a long hold is silent.
+// Over this it sounds as before, scaled from here to full scale.
+const GRIPPER_TONE_MIN_LOAD = 300;
+
+function toneSeverity(joint, info) {
+  if (joint !== "arm_gripper") return info.severity;
+  const load = Math.abs(info.load);
+  if (!info.stalled || load <= GRIPPER_TONE_MIN_LOAD) return 0;
+  return Math.min(1, (load - GRIPPER_TONE_MIN_LOAD) / (1000 - GRIPPER_TONE_MIN_LOAD));
+}
+
 function updateStallTone(joints) {
   if (!joints) return;
   let maxSeverity = 0;
-  for (const info of Object.values(joints)) {
-    if (info.severity > maxSeverity) maxSeverity = info.severity;
+  for (const [joint, info] of Object.entries(joints)) {
+    const severity = toneSeverity(joint, info);
+    if (severity > maxSeverity) maxSeverity = severity;
   }
 
   if (maxSeverity <= 0) {
