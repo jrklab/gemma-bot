@@ -1,6 +1,6 @@
 """The PiPER arm and its wrist camera as the bridge (bridge.py) sees them: two small interfaces,
 filled by the real hardware (SdkPiperIO, here; the D405 later) or by the simulation
-(gemma_bot.so101_sim.piper_world), so the executor above them is the same code on both.
+(gemma_bot.sim.piper_world), so the executor above them is the same code on both.
 
 Units at this interface: joints in the arm's own degrees (piper_sdk's, before any zero offset
 of ours), the gripper's opening in mm on the Pika's own scale (0 closed, about 78 open).

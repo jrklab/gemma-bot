@@ -1,4 +1,4 @@
-# The simulated LeKiwi's room (3 x 3 m, so101_sim/model.py): where each object starts (the room's
+# The simulated LeKiwi's room (3 x 3 m, sim/model.py): where each object starts (the room's
 # frame, m: the robot starts at its origin facing +x; yaw in degrees). Laid out as LeKiwi's room
 # looked on Nov 17 (its front frames): the marked shoe box ahead to the left, a marked long side
 # to the robot; the tennis ball; the bricks; the paper bowl; a white box and a dark bag as things
@@ -21,7 +21,7 @@ y = -0.10
 [[object]]
 kind = "brick"
 name = "red brick"
-colour = "0.691 0.194 0.308 1"  # fitted to LeKiwi's frames (so101_sim/model.py ROOM_AMBIENT's note), Nov 18
+colour = "0.691 0.194 0.308 1"  # fitted to LeKiwi's frames (sim/model.py ROOM_AMBIENT's note), Nov 18
 x = 0.55
 y = -0.18
 yaw_deg = 30
@@ -39,7 +39,7 @@ kind = "bowl"
 name = "paper bowl"
 diameter = 0.095  # LeKiwi measured it, Nov 17 (run 20261117T195617-plan): 9.3-9.7 cm across
 height = 0.063    # and 6.3 cm tall
-colour = "0.645 0.655 0.675 1"  # fitted to LeKiwi's frames (so101_sim/model.py ROOM_AMBIENT's note), Nov 18
+colour = "0.645 0.655 0.675 1"  # fitted to LeKiwi's frames (sim/model.py ROOM_AMBIENT's note), Nov 18
 # Tapered, as LeKiwi's front camera sees it (run 20261117T194802-plan, frame 054, by eye: the base
 # 0.80 of the rim's width); its green band low, centred 0.36 of the height up and 0.17 of it tall,
 # half the body's brightness (RGB 0.48 0.54 0.53 of it in that frame).

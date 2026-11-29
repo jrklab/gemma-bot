@@ -1,4 +1,4 @@
-# The simulated PiPER's table (so101_sim/model.py's objects): where each starts (the arm's frame, m;
+# The simulated PiPER's table (sim/model.py's objects): where each starts (the arm's frame, m;
 # yaw in degrees), inside dual-piper-teleop's workspace (x 15-45 cm, y +/-25 cm) and the Pika's
 # straight-down reach (piper_sim/robot.toml). piper-sim-server --scene <file>; POST /v1/sim/place
 # moves one.

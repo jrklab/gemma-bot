@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from gemma_bot.brain import voice_brain as vb
-from gemma_bot.brain.common.planner import Step, parse_plan
+from gemma_bot.brain.planner import Step, parse_plan
 
 
 @pytest.mark.parametrize(

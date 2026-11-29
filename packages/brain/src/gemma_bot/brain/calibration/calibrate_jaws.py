@@ -32,7 +32,7 @@ import statistics
 from pathlib import Path
 
 from gemma_bot.brain import params as prm, paths
-from gemma_bot.brain.common.vision import jaw_geometry
+from gemma_bot.brain.vision import jaw_geometry
 
 CALIB = paths.DATA / "calib.json"
 # frames taken with the arm at rest or just before closing: the jaws are in clear view

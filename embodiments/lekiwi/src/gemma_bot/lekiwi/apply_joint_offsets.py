@@ -15,7 +15,7 @@
 # limitations under the License.
 
 """Correct arm joint zeros in the robot's own calibration, from the offsets the camera calibration
-measured (gemma_brain/calibration/solve_cameras.py --fit-offsets: "to apply"). Run on the Pi,
+measured (gemma_bot.brain.calibration.solve_cameras --fit-offsets: "to apply"). Run on the Pi,
 with the web service stopped:
 
     sudo systemctl stop lekiwi-web
@@ -40,7 +40,7 @@ in 11-bit sign-magnitude (+/-2047), so a shifted offset is wrapped by a turn
 After a correction, redo what was measured through the arm's kinematics: the floor touches
 (calibrate_floor.py --write) and the camera calibration (capture_cameras.py scene,
 solve_cameras.py --fit-offsets --write: its offsets should now come out within their spread).
-The named poses (common/arm.py NAMED_POSES, degrees) then reach their intended true angles,
+The named poses (arm.py NAMED_POSES, degrees) then reach their intended true angles,
 physically moved by the correction.
 """
 

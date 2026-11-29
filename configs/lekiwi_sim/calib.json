@@ -112,7 +112,7 @@
    "floor_z": -0.10825853145355699
   },
   "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
-  "method": "the sim's own cameras: so101_sim/model.py renders LeKiwi's measured K, T_tcp_cam and T_base_cam (configs/lekiwi/calib.json, Nov 4) through their lenses (model.lens: pinhole renders remapped by their distortion), so the same dists (Nov 18); the turn centre and floor as measured",
+  "method": "the sim's own cameras: sim/model.py renders LeKiwi's measured K, T_tcp_cam and T_base_cam (configs/lekiwi/calib.json, Nov 4) through their lenses (model.lens: pinhole renders remapped by their distortion), so the same dists (Nov 18); the turn centre and floor as measured",
   "date": "2026-11-18"
  },
  "floor_tcp_z_m": {
@@ -192,7 +192,7 @@
    ]
   },
   "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
-  "method": "so101_sim/calibrate.py: in the sim's physics, the jaws closed by their servo (the gripper's own gain, half torque) on a box of each width held against the fixed jaw at the tips (from 61.9 mm: a sphere held as the pick holds a ball), the angle where they stalled",
+  "method": "sim/calibrate.py: in the sim's physics, the jaws closed by their servo (the gripper's own gain, half torque) on a box of each width held against the fixed jaw at the tips (from 61.9 mm: a sphere held as the pick holds a ball), the angle where they stalled",
   "date": "2026-11-18"
  }
 }

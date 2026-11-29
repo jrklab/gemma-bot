@@ -42,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from gemma_bot.brain import paths
-from gemma_bot.brain.common.arm import Calibration
+from gemma_bot.brain.arm import Calibration
 
 JOINTS = ["arm_shoulder_pan", "arm_shoulder_lift", "arm_elbow_flex", "arm_wrist_flex", "arm_wrist_roll", "arm_gripper"]
 # Segmentation, in the recording's own units (normalized joints at 30 Hz): generic, not
@@ -248,7 +248,7 @@ def main() -> None:
         print(f"squeeze {out['squeeze_deg']} deg; written {path}")
         return
     if args.add_place_offsets:
-        from gemma_bot.brain.common.gemma import LlamaCpp
+        from gemma_bot.brain.gemma import LlamaCpp
         from gemma_bot.brain.geometry import Geometry
 
         path = paths.DATA / "demos" / args.dataset.name / f"extract-ep{args.episode}.json"
@@ -271,9 +271,9 @@ def main() -> None:
     kf = find_keyframes(joints, z)
 
     from gemma_bot.brain import params as prm  # the values the v2 skills use now, for the comparison
-    from gemma_bot.brain.common.gemma import LlamaCpp
-    from gemma_bot.brain.common.vision import brick_angle, sample_look, snap_box
+    from gemma_bot.brain.gemma import LlamaCpp
     from gemma_bot.brain.geometry import Geometry
+    from gemma_bot.brain.vision import brick_angle, sample_look, snap_box
 
     # Next to the other committed demo data, where brain/params.py reads it (the raw recording
     # under demos/ is git-ignored).

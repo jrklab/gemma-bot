@@ -58,7 +58,7 @@ SO101 = ArmModel(
     gripper_units="deg",
     ready=dict.fromkeys([f"arm_{n}" for n in so101_kinematics.JOINT_NAMES], 0.0),  # the URDF's zero: straight out
     # The folded stow pose (RobotBridge's ARM_NEUTRAL_POS, the gamepad's reset), as the brain's
-    # NAMED_POSES had it (common/arm.py: its history).
+    # NAMED_POSES had it (arm.py: its history).
     rest={"arm_shoulder_pan": -1.23, "arm_shoulder_lift": -99.77, "arm_elbow_flex": 81.29, "arm_wrist_flex": 52.65,
           "arm_wrist_roll": 88.25},
     stall_thresholds=dict(so101.STALL_LOAD_THRESHOLDS),

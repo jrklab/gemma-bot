@@ -20,8 +20,8 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from gemma_bot.brain.common import vision
-from gemma_bot.brain.common.vision import jaw_geometry
+from gemma_bot.brain import vision
+from gemma_bot.brain.vision import jaw_geometry
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -62,7 +62,7 @@ def test_brick_apart_from_the_jaws_is_not_a_jaw():
 
 # --- an object's colour, sampled from the main model's box: no hue table ---
 
-from gemma_bot.brain.common.vision import look_matches, measured_angle_of, sample_look  # noqa: E402
+from gemma_bot.brain.vision import look_matches, measured_angle_of, sample_look  # noqa: E402
 
 FLOOR_BGR = (165, 185, 200)  # the beige floor
 LIME_BGR = (120, 215, 175)  # a pale lime brick: low saturation, Oct 30's failing one
@@ -96,7 +96,7 @@ def test_a_ball_cut_by_its_white_seam_is_still_round():
     # Nov 15 (runs 20261115T134415, T140432): a tennis ball's white seam isn't its colour and cut
     # its mask in two; the larger piece alone read 1.41-1.57 long, a brick's aspect, and the
     # grasp asked for the ball's angle. All the blobs centred in the box are the object.
-    from gemma_bot.brain.common.vision import brick_angle
+    from gemma_bot.brain.vision import brick_angle
 
     img = np.full((H, W, 3), FLOOR_BGR, np.uint8)
     cv2.circle(img, (320, 240), 100, (60, 210, 190), -1)  # the yellow-green ball, 200 px across

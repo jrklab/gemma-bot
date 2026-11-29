@@ -39,11 +39,11 @@ import math
 import time
 
 from gemma_bot.brain import actions, body, chains, params as prm
-from gemma_bot.brain.common.arm import JAW_TIP_OFFSET_M, RESET_SAFE_Z_M, PlanError
-from gemma_bot.brain.common.planner import Planner, Step, check_plan, objects_in
-from gemma_bot.brain.common.robot import OperatorTookOverError, RobotError
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain.arm import JAW_TIP_OFFSET_M, RESET_SAFE_Z_M, PlanError
+from gemma_bot.brain.client import OperatorTookOverError, RobotError
+from gemma_bot.brain.planner import Planner, Step, check_plan, objects_in
 from gemma_bot.brain.primitives import Result, Skills
+from gemma_bot.brain.runlog import Log
 
 # What the chains can run: (verb, relation). put_down: actions.put_down, at the reach point.
 SUPPORTED = {("pick", None), ("place", "in"), ("place", "next_to"), ("put_down", None)}

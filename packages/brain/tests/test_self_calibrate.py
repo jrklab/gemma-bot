@@ -20,9 +20,9 @@ simulation (test_auto_control.Sim), its units following whatever calibration was
 import pytest
 from test_auto_control import Sim
 
+from gemma_bot.brain.arm import IK_ARM_JOINTS
 from gemma_bot.brain.calibration import self_calibrate as sc
-from gemma_bot.brain.common.arm import IK_ARM_JOINTS
-from gemma_bot.brain.common.robot import RobotError
+from gemma_bot.brain.client import RobotError
 from gemma_bot.models.joint_angles import GRIPPER, URDF_LIMITS_DEG, JointAngles
 
 RES = 4096

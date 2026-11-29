@@ -19,8 +19,8 @@ import json
 import numpy as np
 
 from gemma_bot.brain import paths
+from gemma_bot.brain.arm import tool_orientation
 from gemma_bot.brain.cameras import Cameras, on_plane, to_image
-from gemma_bot.brain.common.arm import tool_orientation
 
 CAMS = Cameras.from_calib(json.loads((paths.DATA / "calib.json").read_text())["cameras"]["value"])
 FLOOR = -0.112  # the floor surface in the arm's frame (Oct 29)

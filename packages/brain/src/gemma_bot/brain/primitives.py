@@ -37,8 +37,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
-from gemma_bot.brain.cameras import on_plane, to_image
-from gemma_bot.brain.common.arm import (
+from gemma_bot.brain.arm import (
     ARM,
     FLOOR_CLEARANCE_M,
     JAW_TIP_OFFSET_M,
@@ -48,8 +47,11 @@ from gemma_bot.brain.common.arm import (
     PlanError,
     plan_ee_line,
 )
-from gemma_bot.brain.common.robot import RobotError
-from gemma_bot.brain.common.vision import (
+from gemma_bot.brain.cameras import on_plane, to_image
+from gemma_bot.brain.client import RobotError
+from gemma_bot.brain.geometry import Geometry, from_room, front_object_width, to_room, wrap_deg
+from gemma_bot.brain.goals import Detection
+from gemma_bot.brain.vision import (
     JawOutline,
     Look,
     look_matches,
@@ -57,8 +59,6 @@ from gemma_bot.brain.common.vision import (
     sample_look,
     snap_box,
 )
-from gemma_bot.brain.geometry import Geometry, from_room, front_object_width, to_room, wrap_deg
-from gemma_bot.brain.goals import Detection
 
 VERTICAL = 90.0  # convention: the arm model's pitch for a gripper pointing straight down
 # The gripper's working tilt (this robot's: straight down unless it says, robot.toml grasp_pitch_deg).

@@ -14,7 +14,7 @@
 
 """RobotBridge's motor-side pieces for the arm calibrating itself, on a fake Feetech bus: the
 uncalibrated start, the calibration write between two control ticks, the probe's register
-writes. Run: uv run pytest -q web_server/test_robot_bridge.py (from examples/lekiwi)."""
+writes. Run: uv run pytest -q embodiments/lekiwi/tests/test_robot_bridge.py"""
 
 import threading
 import time

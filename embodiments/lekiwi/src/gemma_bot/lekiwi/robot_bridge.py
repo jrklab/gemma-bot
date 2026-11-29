@@ -134,7 +134,7 @@ REGISTER_DEFAULTS = {"Torque_Limit": "Max_Torque_Limit"}
 IK_ARM_JOINTS = [f"arm_{name}" for name in kin.JOINT_NAMES]
 
 # All 5 IK-chain joints at 0 deg: the URDF's zero pose (the arm straight out forward, the TCP
-# ~39 cm out and ~23 cm above the arm base), the planner's "ready" too (gemma_brain/common/arm.py
+# ~39 cm out and ~23 cm above the arm base), the planner's "ready" too (arm.py
 # NAMED_POSES). Until Nov 5 it was normalized 0, the middle of each joint's calibrated range,
 # ~10 cm higher and tilted up. Cartesian jogging starts by ramping here rather than jogging
 # immediately from wherever the arm was: from ARM_NEUTRAL_POS (deeply folded, near several

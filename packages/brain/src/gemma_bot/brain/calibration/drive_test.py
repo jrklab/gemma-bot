@@ -209,7 +209,7 @@ def main() -> None:
     args = ap.parse_args()
 
     from gemma_bot.brain.calibration.capture_cameras import _cameras
-    from gemma_bot.brain.common.robot import Robot
+    from gemma_bot.brain.client import Robot
 
     cams = _cameras()
     if not cams:

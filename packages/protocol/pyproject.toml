@@ -1,9 +1,9 @@
-# The executor protocol shared by the brain (gemma_brain, on the Mac) and every executor
-# (web_server, on the Pi): its paths and the robot description an executor serves at /v1/describe.
+# The executor protocol shared by the brain (gemma_bot.brain) and every executor
+# (gemma_bot.lekiwi and the others): its paths and the robot description an executor serves at /v1/describe.
 # Standard library only. Install it editable into each environment that runs either side
 # (--no-build-isolation so the Pi needs no internet):
 #
-#     pip install --no-deps --no-build-isolation -e examples/lekiwi/packages/protocol
+#     pip install --no-deps --no-build-isolation -e packages/protocol
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"

@@ -97,9 +97,9 @@ def sim_looks() -> dict:
     import mujoco
 
     from gemma_bot.models import so101_kinematics as kin
-    from gemma_bot.so101_sim import model
-    from gemma_bot.so101_sim.camera import develop
-    from gemma_bot.so101_sim.robot import LEKIWI_CALIB, LEKIWI_REST_DEG, LEKIWI_SENSORS, scene_objects
+    from gemma_bot.sim import model
+    from gemma_bot.sim.camera import develop
+    from gemma_bot.sim.robot import LEKIWI_CALIB, LEKIWI_REST_DEG, LEKIWI_SENSORS, scene_objects
 
     objects = scene_objects(str(REPO / "configs/lekiwi_sim/scenes/room.toml"))
     m = mujoco.MjModel.from_xml_string(model.world_xml(LEKIWI_CALIB, objects=objects))

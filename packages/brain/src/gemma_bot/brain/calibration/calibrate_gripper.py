@@ -50,15 +50,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from gemma_bot.brain import actions, params as prm, paths
-from gemma_bot.brain.common import vision
-from gemma_bot.brain.common.arm import Arm
-from gemma_bot.brain.common.robot import JOINT_UNITS, Robot
-from gemma_bot.brain.common.runlog import Log
+from gemma_bot.brain import actions, params as prm, paths, vision
+from gemma_bot.brain.arm import Arm
+from gemma_bot.brain.client import JOINT_UNITS, Robot
 from gemma_bot.brain.geometry import Geometry, jaw_opening
 from gemma_bot.brain.goals import AngleGoal, JawGoal
 from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import Skills
+from gemma_bot.brain.runlog import Log
 
 CALIB = paths.DATA / "calib.json"
 # Width (mm) of what the jaws close on: nothing, LEGO bricks (8 mm per stud less the 0.2 mm play).

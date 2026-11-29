@@ -30,13 +30,13 @@ import time
 import urllib.request
 from pathlib import Path
 
-from gemma_bot.brain.common.runlog import run_dir
+from gemma_bot.brain.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 TASK = "put the dark green block in the grey paper bowl"
 HEIGHT = "grey paper bowl=0.025"  # the owner's (Nov 17)
 BRICK, BOWL = "dark green brick", "grey paper bowl"  # their names in the scene
-BOWL_RADIUS_M = 0.055  # so101_sim/model.py BOWL (11 cm across)
+BOWL_RADIUS_M = 0.055  # sim/model.py BOWL (11 cm across)
 TABLE_Z_M = 0.008  # convention: the brick's centre this low is on the table (lying: 4.8 mm)
 RIM_Z_M = 0.025  # the bowl's height: a brick in it, flat or leaning on its wall, has its centre below
 TRIAL_TIMEOUT_S = 420

@@ -15,7 +15,7 @@
 # limitations under the License.
 
 """
-LeKiwi web control server (Phase 2 of examples/lekiwi/lekiwi_web_server.md).
+LeKiwi web control server (Phase 2 of embodiments/lekiwi/lekiwi_web_server.md).
 
 Serves a vanilla HTML/JS/WebSocket control UI (base joystick + 6 explicit per-joint arm
 jog controls) and drives the robot through a background thread (see robot_bridge.py).
@@ -330,7 +330,7 @@ def auto_calibration():
 @route("post", protocol.CALIBRATION)
 def auto_write_calibration(body: dict = Body(...)):
     """{"joints": {joint: {homing_offset, range_min, range_max}}, "save": bool}: the arm
-    calibrating itself (gemma_brain/calibration/self_calibrate.py) writes its motors' zeros and
+    calibrating itself (gemma_bot.brain.calibration.self_calibrate) writes its motors' zeros and
     ranges, in auto mode with no command running and the arm resting (its torque is off for
     the write). save false: the motors only (a provisional calibration); true: the file too.
     relax_s: the torque off that long first, for the arm to settle where it lies."""
@@ -652,7 +652,7 @@ def main(argv: list[str] | None = None, embodiment: Embodiment = LEKIWI):
         action="store_true",
         help="Start even when the motors don't match the calibration file (or there is none), on a "
         "provisional calibration, for the arm to calibrate itself over /auto "
-        "(gemma_brain/calibration/self_calibrate.py) instead of LeKiwi's keyboard prompt.",
+        "(gemma_bot.brain.calibration.self_calibrate) instead of LeKiwi's keyboard prompt.",
     )
     parser.add_argument("--host", default="0.0.0.0", help="Bind address for the web server.")
     parser.add_argument("--port", type=int, default=8000, help="Bind port for the web server.")

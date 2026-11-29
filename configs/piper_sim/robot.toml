@@ -1,4 +1,4 @@
-# The simulated AgileX PiPER with the Pika gripper (embodiments/so101_sim piper-sim-server on :8005,
+# The simulated AgileX PiPER with the Pika gripper (embodiments/sim piper-sim-server on :8005,
 # MuJoCo; executor: the PiPER's own bridge, gemma_bot.piper). Values from the real arm's work in
 # dual-piper-teleop (configs/llm-real.yaml, docs/) and this arm's model (piper_kinematics), Nov 19.
 

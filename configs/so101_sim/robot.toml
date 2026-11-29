@@ -1,4 +1,4 @@
-# The simulated SO-101 (embodiments/so101_sim, MuJoCo; executor: so101-sim-server on :8001).
+# The simulated SO-101 (embodiments/sim, MuJoCo; executor: so101-sim-server on :8001).
 # For now the desk arm's values (configs/so101_desk/robot.toml, copied Nov 17): the sim is the
 # desk arm's model with its camera. Values the sim measures for itself replace them (phase 4).
 
@@ -44,7 +44,7 @@ floor_z_m = 0.0
 # (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write, shifted
 # by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06; Nov 16, the board taped
 # flat: elbow -3.32, wrist flex +2.77, shoulder lift -1.25). The planner's rest holds
-# the elbow less folded, clear of the executor's table guard (common/arm.held_rest).
+# the elbow less folded, clear of the executor's table guard (arm.held_rest).
 arm_shoulder_pan = -1.14
 arm_shoulder_lift = -101.37
 arm_elbow_flex = 90.11

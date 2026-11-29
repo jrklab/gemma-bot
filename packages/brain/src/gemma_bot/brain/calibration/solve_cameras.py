@@ -60,8 +60,8 @@ import cv2
 import numpy as np
 
 from gemma_bot.brain import paths
+from gemma_bot.brain.arm import IK_ARM_JOINTS, kin
 from gemma_bot.brain.calibration import boards
-from gemma_bot.brain.common.arm import IK_ARM_JOINTS, kin
 
 CALIB = paths.DATA / "calib.json"
 IMAGE_SIZE = (640, 480)

@@ -1,4 +1,4 @@
-"""Fit the simulated servos (so101_sim/world.py) to the desk arm: their stiffness and the joints'
+"""Fit the simulated servos (sim/world.py) to the desk arm: their stiffness and the joints'
 friction, from the shortfalls the desk's probe measured (tools/i_gain_trials.py probe, I = 0,
 7.4 V, P 24 on the shoulder lift and elbow: run 20261117T162352). Not a robot script: it runs
 the physics alone, no executor.
@@ -18,8 +18,8 @@ import itertools
 import numpy as np
 
 from gemma_bot.models import so101_kinematics as kin
-from gemma_bot.so101_sim.robot import CAMERA_CALIB, LEKIWI_CALIB, LEKIWI_REST_DEG, rest_pose
-from gemma_bot.so101_sim.world import JOINTS, SimWorld
+from gemma_bot.sim.robot import CAMERA_CALIB, LEKIWI_CALIB, LEKIWI_REST_DEG, rest_pose
+from gemma_bot.sim.world import JOINTS, SimWorld
 
 HOVER, LOW, BELOW = 0.07, 0.03, 0.015  # the probe's heights (i_gain_trials.probe)
 # (tag, xy, height, from height), and the desk's shortfall at its end (mm, x y z).

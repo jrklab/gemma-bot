@@ -48,19 +48,19 @@ if os.environ.get("GEMMA_BOT_ROBOT") != "lekiwi_sim":
     sys.exit("run with GEMMA_BOT_ROBOT=lekiwi_sim: the moves use the sim's geometry")
 
 from gemma_bot.brain import paths  # noqa: E402
+from gemma_bot.brain.arm import Arm  # noqa: E402
 from gemma_bot.brain.cameras import Cameras  # noqa: E402
-from gemma_bot.brain.common.arm import Arm  # noqa: E402
-from gemma_bot.brain.common.gemma import LlamaCpp  # noqa: E402
-from gemma_bot.brain.common.robot import Robot  # noqa: E402
-from gemma_bot.brain.common.runlog import Log  # noqa: E402
-from gemma_bot.brain.common.vision import look_matches, measured_angle_of, sample_look, snap_box  # noqa: E402
+from gemma_bot.brain.client import Robot  # noqa: E402
+from gemma_bot.brain.gemma import LlamaCpp  # noqa: E402
 from gemma_bot.brain.geometry import Geometry  # noqa: E402
 from gemma_bot.brain.goals import AngleGoal  # noqa: E402
 from gemma_bot.brain.primitives import Skills  # noqa: E402
+from gemma_bot.brain.runlog import Log  # noqa: E402
+from gemma_bot.brain.vision import look_matches, measured_angle_of, sample_look, snap_box  # noqa: E402
 
 REAL_CALIB = REPO / "configs/lekiwi/calib.json"
 SCENE = REPO / "configs/lekiwi_sim/scenes/room.toml"
-BRICK_TOP_M = 0.0096  # so101_sim/model.py BRICK's body (the studs aside)
+BRICK_TOP_M = 0.0096  # sim/model.py BRICK's body (the studs aside)
 BRICK_HALF_DEPTH_M = 0.012  # convention: between its half width (7.9 mm) and half length (15.9)
 YAW_PROBE_DEG = 20.0  # convention: the turn that measures how the brick's image angle follows its yaw
 PARKED = (-1.2, -1.0)  # convention: behind the robot, out of both cameras' view; 0.3 m apart along y

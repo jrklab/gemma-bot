@@ -18,7 +18,7 @@
 
     python embodiments/lekiwi/src/gemma_bot/lekiwi/test_auto_control.py     (or: pytest <this file>)
 
-The simulation (Sim, also used by gemma_brain/tests/test_arm.py): each joint moves toward its
+The simulation (Sim, also used by packages/brain/tests/test_arm.py): each joint moves toward its
 target at a capped speed, or is blocked at a "wall" (which then reports a stall); the base's
 measured velocity is its command. It stands in for RobotBridge, so it works in normalized
 units, under SIM_CALIBRATION: one unit is exactly one degree, so its positions and the

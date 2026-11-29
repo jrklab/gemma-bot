@@ -29,7 +29,7 @@ which, so the executor can retry or replan.
 from __future__ import annotations
 
 from gemma_bot.brain import actions, body, params as prm
-from gemma_bot.brain.common.arm import ARM
+from gemma_bot.brain.arm import ARM
 from gemma_bot.brain.goals import BesideGoal
 from gemma_bot.brain.markers import marker_ids
 from gemma_bot.brain.primitives import Result, Skills

@@ -25,12 +25,12 @@ from test_arm import SimRobot as _SimRobot
 from test_auto_control import Sim
 
 from gemma_bot.brain import goals, params as prm, paths
+from gemma_bot.brain.arm import Arm, Calibration
 from gemma_bot.brain.cameras import Cameras
-from gemma_bot.brain.common.arm import Arm, Calibration
-from gemma_bot.brain.common.vision import JawOutline
 from gemma_bot.brain.geometry import Geometry, near_distance
 from gemma_bot.brain.goals import Detection
 from gemma_bot.brain.primitives import Skills
+from gemma_bot.brain.vision import JawOutline
 
 CAL = Calibration()
 
@@ -77,7 +77,7 @@ class FakeModel:
         self.boxes, self.calls = list(boxes), 0
 
     def box(self, jpeg, what):
-        from gemma_bot.brain.common.gemma import Answer
+        from gemma_bot.brain.gemma import Answer
 
         self.calls += 1
         self.asked = what
@@ -103,7 +103,7 @@ class StillArm:
     """An arm held at the hover over the reach point, pointing down (find's wrist camera pose)."""
 
     def tcp(self):
-        from gemma_bot.brain.common.arm import tool_orientation
+        from gemma_bot.brain.arm import tool_orientation
 
         t = np.eye(4)
         t[:3, :3], t[:3, 3] = tool_orientation(0.25, 0.0, 90.0, 0.0), [0.25, 0.0, -0.01]

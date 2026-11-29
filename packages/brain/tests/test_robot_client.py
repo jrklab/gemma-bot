@@ -12,13 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""common/robot.py's enable(): no task on a provisional calibration, the calibration itself excepted;
+"""client.py's enable(): no task on a provisional calibration, the calibration itself excepted;
 none on a robot that doesn't serve the protocol's /v1."""
 
 import pytest
 
 from gemma_bot import protocol
-from gemma_bot.brain.common.robot import Robot, RobotError
+from gemma_bot.brain.client import Robot, RobotError
 
 
 def _description(state):
@@ -83,7 +83,7 @@ def test_enable_keeps_the_description():
 
 def test_the_executor_url_from_the_environment_wins_over_the_config(monkeypatch):
     # The real PiPER's executor is on the Linux laptop, whose address can change (Nov 20).
-    from gemma_bot.brain.common import robot as robot_mod
+    from gemma_bot.brain import client as robot_mod
 
     monkeypatch.setenv("GEMMA_BOT_EXECUTOR_URL", "http://192.168.1.50:8000")
     assert robot_mod.configured_url() == "http://192.168.1.50:8000"

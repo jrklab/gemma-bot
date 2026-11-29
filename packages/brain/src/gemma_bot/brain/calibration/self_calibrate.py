@@ -30,7 +30,7 @@ The Pi's web service must run with --allow-uncalibrated (it starts on a provisio
 when the motors don't match a file) and writes each calibration itself (POST /auto/calibration):
 no service restart, the gamepad's e-stop live throughout.
 
-bootstrap   from the rest pose, placed by eye (the SO-101's folded pose, common/arm.py
+bootstrap   from the rest pose, placed by eye (the SO-101's folded pose, arm.py
             NAMED_POSES["rest"]): each motor's homing offset is set so that the pose reads its
             rest angle, and each range to the whole turn. The rest angles are within a few
             degrees of the half turn's middle, so every joint's travel lies away from the
@@ -69,7 +69,7 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import params as prm, paths
-from gemma_bot.brain.common.arm import (
+from gemma_bot.brain.arm import (
     BODY_FRONT_X_M,
     BODY_TOP_Z_M,
     DEFAULT_FLOOR_Z_M,
@@ -81,7 +81,7 @@ from gemma_bot.brain.common.arm import (
     PlanError,
     arm_points,
 )
-from gemma_bot.brain.common.robot import Robot, RobotError
+from gemma_bot.brain.client import Robot, RobotError
 from gemma_bot.models.joint_angles import GRIPPER, URDF_LIMITS_DEG, shifted_calibration
 
 STATE = paths.DATA / "self_calibration.json"

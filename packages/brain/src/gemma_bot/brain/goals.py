@@ -33,10 +33,10 @@ from dataclasses import dataclass
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
+from gemma_bot.brain.arm import ARM
 from gemma_bot.brain.cameras import IMAGE_PX
-from gemma_bot.brain.common.arm import ARM
-from gemma_bot.brain.common.vision import elongated_fit
 from gemma_bot.brain.geometry import MissingCalibrationError, front_view_margin, require_grasp_target
+from gemma_bot.brain.vision import elongated_fit
 
 
 @dataclass

@@ -3,9 +3,9 @@
     uv run piper-server --can can0 --read-only     the real arm, motors off: its state and frames only
     uv run piper-server --can can0                 the real arm (Linux: SocketCAN; piper_sdk, pyrealsense2)
 
-The simulated PiPER is gemma_bot.so101_sim's piper-sim-server, the same bridge on a MuJoCo arm.
+The simulated PiPER is gemma_bot.sim's piper-sim-server, the same bridge on a MuJoCo arm.
 Confirm with the owner before the first motion: the owner at the arm, J6 alone first (Cereb's
-test, docs/roadmap.md "Testing on the PiPER").
+test).
 """
 
 from __future__ import annotations

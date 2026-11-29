@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""What the robot has, from its description (/v1/describe, common/robot.Robot.description): skills
+"""What the robot has, from its description (/v1/describe, client.Robot.description): skills
 ask here, not which robot it is. Without a description (the offline tests' simulated robot) the
 answers are LeKiwi's: a base, a front and a wrist camera."""
 

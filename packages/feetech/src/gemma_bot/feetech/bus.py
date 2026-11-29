@@ -27,7 +27,7 @@ plain dict comparison of the control tables, which are plain dicts.
 
 The transport is the private layer below read/write/sync_read/sync_write, with LeRobot's
 signatures and (value, comm, error)-style returns: _read, _write, _sync_read, _sync_write, plus
-_connect, is_connected, set_timeout and disconnect. The sim's bus (so101_sim/bus.py) overrides only
+_connect, is_connected, set_timeout and disconnect. The sim's bus (sim/bus.py) overrides only
 those.
 """
 

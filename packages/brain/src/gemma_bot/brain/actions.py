@@ -24,8 +24,7 @@ import cv2
 import numpy as np
 
 from gemma_bot.brain import body, params as prm
-from gemma_bot.brain.common.arm import ARM, EE_ROT_STEP_DEG, PlanError, plan_ee_line, tool_orientation
-from gemma_bot.brain.common.vision import ELONGATED_ASPECT, brick_angle, side_profile, snap_top
+from gemma_bot.brain.arm import ARM, EE_ROT_STEP_DEG, PlanError, plan_ee_line, tool_orientation
 from gemma_bot.brain.geometry import (
     BOTTOM_CENTRE,
     MM_PER_M,
@@ -54,6 +53,7 @@ from gemma_bot.brain.goals import (
 from gemma_bot.brain.markers import face_top_z, find_markers, marker_ids
 from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import GRASP_PITCH, VERTICAL, Result, Skills
+from gemma_bot.brain.vision import ELONGATED_ASPECT, brick_angle, side_profile, snap_top
 
 
 def widest_band(profile: list[tuple[float, float]], height: float) -> tuple[float, float] | None:

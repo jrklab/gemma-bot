@@ -36,12 +36,12 @@ import cv2
 import numpy as np
 
 from gemma_bot.brain import actions, chains, params as prm, paths
-from gemma_bot.brain.common.arm import Arm
-from gemma_bot.brain.common.gemma import LlamaCpp
-from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log, run_dir
+from gemma_bot.brain.arm import Arm
+from gemma_bot.brain.client import Robot
+from gemma_bot.brain.gemma import LlamaCpp
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Result, Skills
+from gemma_bot.brain.runlog import Log, run_dir
 
 OBJ = "dark green block"
 HEAVY = ("arm_shoulder_lift", "arm_elbow_flex")

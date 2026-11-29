@@ -32,7 +32,7 @@ from helpers import (
 from test_auto_control import Sim
 
 from gemma_bot.brain import actions, params as prm
-from gemma_bot.brain.common.arm import Arm, Calibration
+from gemma_bot.brain.arm import Arm, Calibration
 from gemma_bot.brain.primitives import Skills
 
 HERE = Path(__file__).resolve().parent
@@ -224,7 +224,7 @@ def test_the_roll_ranges_ends_are_moves_the_planner_accepts():
             assert r.ok, (end, dx, r.reason)
 
 def test_only_the_pis_check_refusals_count_as_refused():
-    from gemma_bot.brain.common.robot import RobotError
+    from gemma_bot.brain.client import RobotError
     from gemma_bot.brain.primitives import pi_refused
 
     assert pi_refused(RobotError("POST /auto/cmd: HTTP 409: trajectory: the gripper reaches z -0.091 m at waypoint 6, below z_min -0.085 m"))
@@ -234,7 +234,7 @@ def test_only_the_pis_check_refusals_count_as_refused():
 
 def test_a_move_crossing_the_clearance_goes_at_the_near_speed_only_below_it():
     # Oct 28 trials: a 13 cm lift from the floor took 13 s at the near speed all the way.
-    from gemma_bot.brain.common.arm import FLOOR_CLEARANCE_M, JAW_TIP_OFFSET_M
+    from gemma_bot.brain.arm import FLOOR_CLEARANCE_M, JAW_TIP_OFFSET_M
 
     sim, sk = skills_over(real_floor_tcp_z=-0.12, predicted=-0.12)
     assert actions.land(sk).ok
@@ -260,7 +260,7 @@ def test_a_move_crossing_the_clearance_goes_at_the_near_speed_only_below_it():
     clear = FLOOR_CLEARANCE_M + JAW_TIP_OFFSET_M
     assert len(sent) == 2 and sent[0][0] < clear  # the near part first, from the floor
     # a trapezoid: distance over speed, plus speed over the acceleration (its ramps up and down)
-    from gemma_bot.brain.common.arm import EE_ACCEL_MPS2
+    from gemma_bot.brain.arm import EE_ACCEL_MPS2
 
     near_s = (clear - prm.GRASP_LIFT_M.value) / prm.NEAR_SPEED_MPS.value
     free_s = (prm.GRASP_LIFT_M.value + prm.HOVER_HEIGHT_M.value - clear) / prm.FREE_SPEED_MPS.value
@@ -286,7 +286,7 @@ def test_contact_moves_always_carry_their_own_floor_guard():
     assert sent[-1] is not None and sent[-1] < -0.12 + 0.07
 
 def test_a_robot_refusal_is_a_failed_step_not_a_crash():
-    from gemma_bot.brain.common.robot import RobotError
+    from gemma_bot.brain.client import RobotError
 
     sim, sk = skills_over(-0.12, -0.12)
 
@@ -345,7 +345,7 @@ def test_the_gripper_opening_in_mm_follows_the_measured_curve():
 
 def test_a_failed_frame_request_resyncs_the_clock_and_retries(monkeypatch):
     import gemma_bot.brain.primitives as primitives
-    from gemma_bot.brain.common.robot import RobotError
+    from gemma_bot.brain.client import RobotError
 
     monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
 
@@ -462,7 +462,7 @@ def test_a_task_object_not_seen_yet_is_spotted_in_the_front_frames_the_task_take
     # Nov 11: the cup, missed in the starting view, was looked for with 11 turns and looks of its
     # own; checked in the frames of the brick's pick, it would have been remembered.
     import gemma_bot.brain.primitives as primitives
-    from gemma_bot.brain.common.gemma import Answer
+    from gemma_bot.brain.gemma import Answer
 
     monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
     cup = [0.30, 0.45, 0.50, 0.62]
@@ -497,7 +497,7 @@ def test_an_approach_target_doesnt_jump_to_another_thing(monkeypatch):
     # tracked one than the object's own width stands in at the tracked place.
 
     import gemma_bot.brain.primitives as primitives
-    from gemma_bot.brain.common.gemma import Answer
+    from gemma_bot.brain.gemma import Answer
     from gemma_bot.brain.goals import Detection
 
     monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
@@ -539,7 +539,7 @@ def test_a_far_tracked_sighting_may_be_off_along_its_line_of_sight_not_across(mo
     # track's distance error (geometry.front_range_error); across it, only by the object's width.
     import gemma_bot.brain.primitives as primitives
     from gemma_bot.brain.cameras import to_image
-    from gemma_bot.brain.common.gemma import Answer
+    from gemma_bot.brain.gemma import Answer
     from gemma_bot.brain.goals import Detection
 
     monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
@@ -603,7 +603,7 @@ def test_an_approach_starts_from_memory_when_the_remembered_object_is_missed(mon
     # missed by name; a full look round found it where it was remembered.
 
     import gemma_bot.brain.primitives as primitives
-    from gemma_bot.brain.common.gemma import Answer
+    from gemma_bot.brain.gemma import Answer
 
     monkeypatch.setattr(primitives.time, "sleep", lambda s: None)
     bowl = [0.40, 0.55, 0.55, 0.70]

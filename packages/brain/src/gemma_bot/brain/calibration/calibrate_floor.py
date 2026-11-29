@@ -44,8 +44,8 @@ import time
 import numpy as np
 
 from gemma_bot.brain import paths
-from gemma_bot.brain.common.arm import DEFAULT_FLOOR_Z_M, Arm, PlanError
-from gemma_bot.brain.common.robot import Robot, RobotError
+from gemma_bot.brain.arm import DEFAULT_FLOOR_Z_M, Arm, PlanError
+from gemma_bot.brain.client import Robot, RobotError
 
 STEP_M = 0.003
 CONTACT_GAP_M = 0.0015

@@ -36,7 +36,7 @@ import tomllib
 import urllib.request
 from pathlib import Path
 
-from gemma_bot.brain.common.runlog import run_dir
+from gemma_bot.brain.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 URL = "http://127.0.0.1:8004"
@@ -45,7 +45,7 @@ TASKS = {  # the owner's commands on the robot (runs 20261117T193723-plan, 20261
     "ball": ("grab the tennis ball and put it into the box", "tennis ball", "box"),
     "brick": ("pick the red brick and put it into the paper bowl", "red brick", "paper bowl"),
 }
-BOX_HALF_M = (0.16, 0.09)  # so101_sim/model.py BOX (32 x 18 cm)
+BOX_HALF_M = (0.16, 0.09)  # sim/model.py BOX (32 x 18 cm)
 BOX_TOP_M = 0.115
 BOWL_RIM_R_M, BOWL_TOP_M = 0.0475, 0.063  # configs/lekiwi_sim/scenes/room.toml
 CLEAR_M = 0.3  # convention: objects this far apart at least (the box's half length and a margin)
@@ -54,7 +54,7 @@ CLEAR_M = 0.3  # convention: objects this far apart at least (the box's half len
 ROOM_LIMIT_M = 1.0
 LIGHT_JITTER_M = 0.5  # convention: each light up to this far from its grid spot
 SHARE = 1 / 3  # convention: the light's and the ambient share within +/- this of the fit's
-DIFFUSE, AMBIENT = 0.45, 0.6  # so101_sim/model.py ROOM_DIFFUSE, ROOM_AMBIENT
+DIFFUSE, AMBIENT = 0.45, 0.6  # sim/model.py ROOM_DIFFUSE, ROOM_AMBIENT
 MEAN_L = {"front": (31.0, 42.0), "wrist": (31.0, 42.0)}  # the robot's frames' mean L* range (Nov 14-17)
 TRIAL_TIMEOUT_S = 600
 DROP_SIDE_M = 0.35  # convention: --drop-after puts the object this far to the robot's left

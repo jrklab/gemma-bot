@@ -1,4 +1,4 @@
-# The simulated LeKiwi (embodiments/so101_sim: LeKiwiSim, MuJoCo; executor: lekiwi-sim-server on :8004).
+# The simulated LeKiwi (embodiments/sim: LeKiwiSim, MuJoCo; executor: lekiwi-sim-server on :8004).
 # LeKiwi's own values (configs/lekiwi/robot.toml, copied Nov 18); the sim measures its own where it can.
 
 [executor]

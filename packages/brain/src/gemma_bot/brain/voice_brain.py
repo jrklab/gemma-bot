@@ -53,14 +53,14 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import body, paths
-from gemma_bot.brain.common.arm import Arm
-from gemma_bot.brain.common.gemma import LlamaCpp
-from gemma_bot.brain.common.planner import Step
-from gemma_bot.brain.common.robot import OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.common.runlog import Log, run_dir
+from gemma_bot.brain.arm import Arm
+from gemma_bot.brain.client import OperatorTookOverError, Robot, RobotError
+from gemma_bot.brain.gemma import LlamaCpp
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, SMALL_HELP, given_heights
+from gemma_bot.brain.planner import Step
 from gemma_bot.brain.primitives import Skills
+from gemma_bot.brain.runlog import Log, run_dir
 from gemma_bot.brain.task_loop import PlanBrain
 
 RATE = 16000  # whisper's rate, and the PowerConf's own
@@ -518,7 +518,7 @@ def main() -> int:
         sys.exit(f"no whisper model at {WHISPER_MODEL}")
     import sounddevice as sd
 
-    from gemma_bot.brain.common.planner import Planner
+    from gemma_bot.brain.planner import Planner
 
     if args.small:
         args.planner_url = args.vision_url = args.fast_url

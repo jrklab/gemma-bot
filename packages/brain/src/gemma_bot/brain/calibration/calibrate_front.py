@@ -51,12 +51,12 @@ import math
 import numpy as np
 
 from gemma_bot.brain import actions, params as prm, paths
-from gemma_bot.brain.common.arm import Arm
-from gemma_bot.brain.common.gemma import LlamaCpp
-from gemma_bot.brain.common.robot import Robot
-from gemma_bot.brain.common.runlog import Log, run_dir
+from gemma_bot.brain.arm import Arm
+from gemma_bot.brain.client import Robot
+from gemma_bot.brain.gemma import LlamaCpp
 from gemma_bot.brain.geometry import Geometry, locate_from_one_view
 from gemma_bot.brain.primitives import Skills
+from gemma_bot.brain.runlog import Log, run_dir
 
 TURN_DEG = 8.0
 STEP_M = 0.08

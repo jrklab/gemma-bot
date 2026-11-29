@@ -16,7 +16,7 @@
 
 """
 "auto" control mode: executes motion primitives that an off-board planner (the Mac-side
-Gemma brain, examples/lekiwi/gemma_brain/) submits over HTTP, one at a time.
+Gemma brain, gemma_bot.brain) submits over HTTP, one at a time.
 
 The split: the planner does the heavy compute (IK, path planning, perception) and sends
 joint-space trajectories -- joint targets in degrees with a duration per segment -- and

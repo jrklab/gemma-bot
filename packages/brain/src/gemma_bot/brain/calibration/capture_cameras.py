@@ -58,9 +58,7 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import body, params as prm, paths
-from gemma_bot.brain.calibration import boards
-from gemma_bot.brain.calibration.solve_cameras import base_offset, board_in_camera
-from gemma_bot.brain.common.arm import (
+from gemma_bot.brain.arm import (
     DEFAULT_FLOOR_Z_M,
     FREE_JOINT_SPEED,
     JOINT_LIMIT_MARGIN_DEG,
@@ -70,6 +68,8 @@ from gemma_bot.brain.common.arm import (
     PlanError,
     plan_ee_line,
 )
+from gemma_bot.brain.calibration import boards
+from gemma_bot.brain.calibration.solve_cameras import base_offset, board_in_camera
 from gemma_bot.models.lekiwi_base import BASE_POS_TOL_M, BASE_THETA_TOL_DEG
 
 # A lens view is new when its board's centre moved this share of the image width from every
@@ -646,7 +646,7 @@ def main() -> None:
     sp.add_argument("--board-x", type=float, default=BOARD_X_M, help="the floor board's centre (arm x, m)")
     args = ap.parse_args()
 
-    from gemma_bot.brain.common.robot import Robot
+    from gemma_bot.brain.client import Robot
 
     if args.what == "lens":
         capture_lens(Robot(), args.cam, args.views)  # frames only: the robot isn't taken over

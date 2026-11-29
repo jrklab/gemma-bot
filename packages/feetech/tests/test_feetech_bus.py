@@ -166,7 +166,7 @@ def test_disconnect_without_torque_off():
 
 class DictBus(FeetechBus):
     """A bus whose transfers answer from a dict, overriding only the transport, as the sim's bus
-    (so101_sim/bus.py) does, with the same signatures."""
+    (sim/bus.py) does, with the same signatures."""
 
     def __init__(self, motors, calibration=None):
         super().__init__(port="dict", motors=motors, calibration=calibration)

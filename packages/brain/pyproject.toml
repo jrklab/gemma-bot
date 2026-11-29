@@ -18,7 +18,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-voice = ["sounddevice"]  # voice-brain and tools/record_voice.py: the microphone
+voice = ["sounddevice"]  # voice-brain and checks/record_voice.py: the microphone
 demos = ["pandas", "pyarrow"]  # calibration/demo_extract.py: a recorded demo's parquet files
 targets = ["pillow"]  # calibration/targets/make_*.py: the printable boards and markers
 

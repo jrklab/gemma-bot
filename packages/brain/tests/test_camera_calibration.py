@@ -26,8 +26,8 @@ import numpy as np
 from helpers import _real_cal
 
 from gemma_bot.brain import paths
+from gemma_bot.brain.arm import IK_ARM_JOINTS, Calibration, kin
 from gemma_bot.brain.calibration import boards, capture_cameras, solve_cameras as sc
-from gemma_bot.brain.common.arm import IK_ARM_JOINTS, Calibration, kin
 
 
 def _scene_with_all_boards():

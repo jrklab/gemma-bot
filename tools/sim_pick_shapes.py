@@ -25,7 +25,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from gemma_bot.brain.common.runlog import run_dir
+from gemma_bot.brain.runlog import run_dir
 
 REPO = Path(__file__).resolve().parents[1]
 PICKED_UP_M = 0.02  # convention: held this far above where it rested, after the fold, is picked

@@ -41,8 +41,8 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import params as prm, paths
+from gemma_bot.brain.arm import ARM, tool_orientation
 from gemma_bot.brain.cameras import Cameras, on_plane, to_image
-from gemma_bot.brain.common.arm import ARM, tool_orientation
 
 MAKERS = {
     "floor_tcp_z_m": "calibrate_floor.py",

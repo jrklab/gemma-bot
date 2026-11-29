@@ -35,13 +35,13 @@ import sys
 from pathlib import Path
 
 from gemma_bot.brain import paths
-from gemma_bot.brain.common.arm import Arm
-from gemma_bot.brain.common.gemma import LlamaCpp
-from gemma_bot.brain.common.planner import Planner
-from gemma_bot.brain.common.robot import CANDIDATE_URLS, OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.common.runlog import Log, run_dir
+from gemma_bot.brain.arm import Arm
+from gemma_bot.brain.client import CANDIDATE_URLS, OperatorTookOverError, Robot, RobotError
+from gemma_bot.brain.gemma import LlamaCpp
 from gemma_bot.brain.geometry import Geometry
+from gemma_bot.brain.planner import Planner
 from gemma_bot.brain.primitives import Skills
+from gemma_bot.brain.runlog import Log, run_dir
 from gemma_bot.brain.task_loop import PlanBrain
 
 PLANNER_URL = "http://127.0.0.1:8081"  # 26B-A4B, 70 image tokens

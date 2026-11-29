@@ -31,7 +31,7 @@ sys.path.insert(0, str(HERE.parents[2] / "embodiments" / "lekiwi" / "tests"))
 
 from test_auto_control import Sim, run_tests  # noqa: E402
 
-from gemma_bot.brain.common.arm import (  # noqa: E402
+from gemma_bot.brain.arm import (  # noqa: E402
     FLOOR_CLEARANCE_M,
     IK_ARM_JOINTS,
     NAMED_POSES,
@@ -136,7 +136,7 @@ def test_reset_goes_home_clear_of_the_floor():
 def test_trapezoid_timing():
     # Short moves aren't padded: a 2 cm move at 3 cm/s, accel 0.15 m/s^2 takes ~0.73 s
     # (triangular profile), not 3x its constant-speed time.
-    from gemma_bot.brain.common.arm import _trapezoid_time
+    from gemma_bot.brain.arm import _trapezoid_time
     total = _trapezoid_time(0.02, 0.02, 0.03, 0.15)
     assert 0.6 < total < 0.9, total
     # A long move cruises: 30 cm at 3 cm/s ~ 10.2 s.
@@ -180,7 +180,7 @@ if __name__ == "__main__":
 
 def test_a_turn_in_place_is_planned_in_steps_of_rotation():
     # Nov 5: a 126 deg wrist roll in one IK step stopped 8 deg short and was refused.
-    from gemma_bot.brain.common import arm as arm_mod
+    from gemma_bot.brain import arm as arm_mod
 
     at = [0.25, 0.0, -0.002]
     hover = {**NAMED_POSES["ready"], **plan_ee_line(CAL, dict(NAMED_POSES["ready"]), at, 90.0, 0.0, 0.04, -1.0)[0][-1]}

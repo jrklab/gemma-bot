@@ -15,7 +15,7 @@
 # limitations under the License.
 
 """Joint positions in degrees, for the auto interface (web_server/auto_control.py) and the planner on the
-Mac (gemma_brain/common/arm.py), from one robot calibration.
+Mac (arm.py), from one robot calibration.
 
 The Feetech bus (gemma_bot.feetech, ported from LeRobot's) works in normalized units: -100..100 over each arm joint's recorded range,
 0..100 over the gripper's. A unit's size depends on that range (0.88-1.52 deg on this arm,

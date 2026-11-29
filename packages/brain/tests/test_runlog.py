@@ -12,9 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""A run's folder is its own (common/runlog.py run_dir)."""
+"""A run's folder is its own (runlog.py run_dir)."""
 
-from gemma_bot.brain.common import runlog
+from gemma_bot.brain import runlog
 
 
 def test_runs_started_in_the_same_second_get_folders_of_their_own(tmp_path, monkeypatch):

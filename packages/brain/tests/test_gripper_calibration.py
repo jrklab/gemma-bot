@@ -47,7 +47,7 @@ def test_the_colour_finder_takes_the_brick_not_the_jaws_or_the_floor():
     import cv2
     import numpy as np
 
-    from gemma_bot.brain.common import vision
+    from gemma_bot.brain import vision
 
     img = np.full((480, 640, 3), (150, 170, 190), np.uint8)  # a light wooden floor (BGR)
     img[300:480, 200:260] = (200, 40, 20)  # a blue jaw, from the bottom edge

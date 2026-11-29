@@ -56,7 +56,7 @@ def _robot_section(name: str) -> dict[str, float]:
 # reference, measured in its calibration); {} for the built-in SO-101 rest (LeKiwi's).
 ROBOT_REST = _robot_section("rest")
 # This robot's arm (gemma_bot.models.arm_models): its kinematics, joints and constants ([arm] model;
-# the SO-101's when not given). The robot's /v1/describe must say the same (common/arm.Calibration).
+# the SO-101's when not given). The robot's /v1/describe must say the same (arm.Calibration).
 ARM_MODEL = str(_ROBOT_CONFIG.get("arm", {}).get("model", "so101_new_calib"))
 JAW_COLOUR = str(_ROBOT_CONFIG.get("gripper", {}).get("jaw_colour", "blue"))  # vision.JAW_HUES
 # How this robot's cameras are calibrated, if not as LeKiwi ([calibration]: the floor board's place,

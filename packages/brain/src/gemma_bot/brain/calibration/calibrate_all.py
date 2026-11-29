@@ -72,6 +72,7 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import body, paths
+from gemma_bot.brain.arm import DEFAULT_FLOOR_Z_M, Arm, Calibration
 from gemma_bot.brain.calibration import (
     boards,
     calibrate_floor,
@@ -81,8 +82,7 @@ from gemma_bot.brain.calibration import (
     self_calibrate as sc,
     solve_cameras,
 )
-from gemma_bot.brain.common.arm import DEFAULT_FLOOR_Z_M, Arm, Calibration
-from gemma_bot.brain.common.robot import Robot
+from gemma_bot.brain.client import Robot
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, STALL_LOAD_THRESHOLDS, STALL_SPEED_THRESHOLD
 
 CALIB = paths.DATA / "calib.json"

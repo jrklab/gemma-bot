@@ -23,7 +23,7 @@ MAX_JOINT_SPEED = 60.0  # deg/s, on any joint in any segment (was 60 units/s: 53
 # Before that 0.015, an estimate. The executor's floor guard and the planner both use it.
 JAW_TIP_OFFSET_M = 0.0063
 
-# Stall detection, per examples/lekiwi/torque_feedback.md: a motor is "stalled" when it's
+# Stall detection, per embodiments/lekiwi/torque_feedback.md: a motor is "stalled" when it's
 # under significant load (Present_Load, raw 0-1000) while barely moving (Present_Velocity,
 # raw magnitude) -- high load alone can just mean fast acceleration, so the speed gate
 # guards against false positives on an unloaded but quickly-moving joint.
