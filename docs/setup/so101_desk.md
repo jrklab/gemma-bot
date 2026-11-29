@@ -7,7 +7,7 @@ At the end of this page, it picks up a brick and puts it in a bowl from a typed 
 running, and the simulation check must pass.
 
 > **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
-> NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 5 of 7, with the
+> NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 10 of 12, with the
 > arm calibrated on the Mac. Calibration, placing and voice weren't run there. The steps that
 > differ on Ubuntu are marked.
 
@@ -166,7 +166,8 @@ turned to the next of `--put-rolls`, in degrees), so each pick finds it differen
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run run-skills trials "green brick" --n 5 --put-rolls 30,-30,60,-60,0
 ```
-The object's name goes straight after `trials`, before the options. It prints one line per
+The object's name goes straight after `trials`, before the options. A list that starts with a
+negative roll needs `=`: `--put-rolls=-30,60`. It prints one line per
 trial and `trials: 4 of 5 picks`.
 
 Holding the brick, place it:
@@ -197,12 +198,13 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
   commands (and to `run-skills` and `voice-brain`). It needs ~5 GB of memory instead of
   ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30
   ([computer.md](computer.md), section 6.1). On the arm, from Ubuntu with E2B on the CPU
-  (Nov 28): 5 of 7 picks, 41-58 s each. One miss landed the fixed jaw on the brick's top, one
+  (Nov 28): 10 of 12 picks, 37-58 s each. One miss landed the fixed jaw on the brick's top, one
   closed in front of the brick. The bowl task wasn't run on the arm with it.
 
-## 7. Pick and place by voice (macOS)
+## 7. Pick and place by voice
 
-Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal**:
+Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal** (on Ubuntu, a
+terminal on the desktop, where the microphone and speaker are):
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | auto (default)
 ```

@@ -52,7 +52,7 @@ Once set up, a task is one command:
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick in the grey paper bowl" --height "grey paper bowl=0.025"
 uv run plan-brain "put the red block next to the green block"       # LeKiwi (the default robot)
-uv run voice-brain                                                  # say it instead (macOS)
+uv run voice-brain                                                  # say it instead (macOS, Ubuntu)
 ```
 The two models need ~26 GB of memory together (a 32 GB Mac). On a smaller computer, run only
 E2B and add `--small` (~5 GB). It's for the desk arm only, and succeeds less often: 21 of 30

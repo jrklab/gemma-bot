@@ -6,9 +6,10 @@ Raspberry Pi instead ([lekiwi.md](lekiwi.md)).
 
 When you've finished this page, go on to [so101_desk.md](so101_desk.md) or [lekiwi.md](lekiwi.md).
 
-> **Tested:** macOS on Apple Silicon, everything. Ubuntu 24.04, in simulation only (Nov 28, an
-> HP laptop: Ryzen 7 4700U, 16 GB, no NVIDIA GPU, so E2B on the CPU with `--small`): sections
-> 2-6 and 9 as written below. No robot run has been made from Ubuntu yet, and voice needs macOS.
+> **Tested:** macOS on Apple Silicon, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7
+> 4700U, 16 GB, no NVIDIA GPU, so E2B on the CPU with `--small`): sections 2-7 and 9 as written
+> below, and the desk arm's picks ([so101_desk.md](so101_desk.md)). Voice there was checked from
+> its speaker to its microphone, not yet with a person's voice on a task.
 
 ## 1. What you need
 
@@ -18,7 +19,7 @@ When you've finished this page, go on to [so101_desk.md](so101_desk.md) or [leki
 | Memory, both models (default) | **32 GB** or more | **~26 GB** of GPU memory for the two models |
 | Memory, small option (`--small`, E2B only) | **16 GB** (untested) | **~6 GB** of GPU memory, or **16 GB** of RAM on the CPU (tested) |
 | Free disk | ~23 GB for both models, ~4 GB for E2B only | the same |
-| For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | voice needs macOS for now (see step 7) |
+| For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | macOS, or Ubuntu's desktop (see step 7) |
 
 How much memory the models take, measured on a 32 GB Mac with the servers in section 6
 running (Nov 28; the weights, the image projector, and the server's own working memory):
@@ -170,7 +171,8 @@ both models for real work.
 
 ## 7. Voice (optional)
 
-`voice-brain` hears you with whisper.cpp and answers with the macOS `say` command.
+`voice-brain` hears you with whisper.cpp and answers with the macOS `say` command, or
+`spd-say` on Ubuntu.
 
 **macOS**
 ```bash
@@ -183,8 +185,23 @@ The first time you run `voice-brain`, macOS asks to let Terminal use the microph
 Run voice from Terminal: other apps, including Claude Code's own sessions, may not get the
 microphone.
 
-**Ubuntu:** not supported yet. Speech out uses macOS's `say`, and there's no Linux fallback.
-Use `plan-brain` (typed tasks) instead.
+**Ubuntu** (no sudo; ~1 min to build on a laptop CPU):
+```bash
+git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/whisper.cpp && cd ~/whisper.cpp
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release -j --target whisper-cli
+ln -sf ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/whisper-cli
+mkdir -p ~/models/whisper
+curl -L -o ~/models/whisper/ggml-small.bin \
+  https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin
+```
+- **Speech out** is `spd-say` (speech-dispatcher), part of Ubuntu's desktop. Without it:
+  `sudo apt install speech-dispatcher`. Check with `spd-say "hello"`, and **unmute the
+  speaker**: on the HP laptop it was muted, and nothing was heard.
+- **The microphone** is the default input (Settings → Sound). A laptop's own microphone
+  worked; its hum (a constant offset) is ignored.
+- On the Ryzen laptop's CPU, whisper takes about 3 s for a 3 s sentence (~0.3 s on an M-series
+  Mac).
 
 ## 8. Device access on Ubuntu (untested)
 
