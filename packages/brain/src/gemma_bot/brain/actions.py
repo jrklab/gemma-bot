@@ -1085,16 +1085,19 @@ def check_beside(sk: Skills, obj: str, ref: str) -> Result:
     return Result(ok, "" if ok else f"the {obj} is not beside the {ref}", {"checked": True})
 
 
-def put_down(sk: Skills) -> Result:
+def put_down(sk: Skills, roll: float | None = None) -> Result:
     """Set the held object back on the floor over the reach point: hover there, down until its
     bottom is PLACE_CLEARANCE_M above the floor (hang: how far it reaches below the jaw tips),
     release, back up to the hover height. Not land(): that is for empty jaws, and a ball held
     2.6 cm below the tips met the floor first and was refused as "something" (Nov 15, run
-    20261115T135116). A contact on the way is the held object on the floor: it lets go there."""
+    20261115T135116). A contact on the way is the held object on the floor: it lets go there.
+    With `roll` (deg), the wrist turns to it at the hover first, so the object lies at that
+    angle (repeated picks from different angles: run-skills trials --put-rolls); else roll 0."""
     let_go = hang(sk) + prm.PLACE_CLEARANCE_M.value
+    turn = [] if roll is None else [lambda: sk.move("arm", roll=roll)]
     free = [] if body.has_base(getattr(sk, "robot", None)) else [  # the desk arm (PUT_DOWN_FREE_M)
         lambda: sk.move("arm", height=let_go + prm.PUT_DOWN_FREE_M.value)]
-    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M), *free,
+    for step in (lambda: hover_at(sk, prm.HOVER_HEIGHT_M), *turn, *free,
                  lambda: sk.move("arm", height=let_go, until_contact=True),
                  lambda: release(sk), lambda: hover_at(sk, prm.HOVER_HEIGHT_M)):
         r = step()

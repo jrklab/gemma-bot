@@ -27,6 +27,9 @@
     uv run run-skills next-to "red block" --to "green block"    (holding the brick)
     uv run run-skills trials --n 5 --back 0.40   driven picks in a row: after each the
                          brick goes back on the floor, the arm folds and the base backs up
+    uv run run-skills trials "green brick" --n 5 --put-rolls 60,-45,80,-70,30   the desk arm
+                         (no base: nothing backs up): each brick put back down turned to the
+                         next wrist roll (deg), so the next pick finds it at another angle
 
 Logs and frames under runs/<time>-skills-<what>/. The arm folds at the end, holding or not.
 """
@@ -37,7 +40,7 @@ import subprocess
 import sys
 import time
 
-from gemma_bot.brain import actions, chains, params as prm, paths
+from gemma_bot.brain import actions, body, chains, params as prm, paths
 from gemma_bot.brain.common.arm import Arm
 from gemma_bot.brain.common.gemma import LlamaCpp
 from gemma_bot.brain.common.robot import Robot
@@ -52,6 +55,9 @@ def main() -> None:
     ap.add_argument("what", choices=["land", "reach", "pick", "place-in", "next-to", "trials"])
     ap.add_argument("--n", type=int, default=5, help="trials: how many picks")
     ap.add_argument("--back", type=float, default=0.40, help="trials: base backs up this far (m) between picks")
+    ap.add_argument("--put-rolls", default="",
+                    help="trials: wrist rolls (deg, comma-separated, used in turn) to put each brick down at; "
+                    "default roll 0, where the jaws are square to the arm")
     ap.add_argument("obj", nargs="?", default="red block")
     ap.add_argument("--to", default="paper cup", help="the container (place-in) or the reference object (next-to)")
     ap.add_argument("--no-drive", action="store_true")
@@ -74,14 +80,17 @@ def main() -> None:
         try:
             if args.what == "trials":
                 results = []
+                rolls = [float(v) for v in args.put_rolls.split(",") if v.strip()]
+                has_base = body.has_base(robot)
 
-                def empty_hands() -> bool:
-                    """Put down anything held (a retry after folding if the first try fails);
-                    False if something is still held: the next pick's hover would drop it."""
+                def empty_hands(roll: float | None = None) -> bool:
+                    """Put down anything held, turned to `roll` (a retry after folding if the
+                    first try fails); False if something is still held: the next pick's hover
+                    would drop it."""
                     for _ in range(2):  # a try and a retry
                         if not sk.held():
                             return True
-                        actions.put_down(sk)
+                        actions.put_down(sk, roll)
                         arm.reset()
                         sk.roll = 0.0
                     return not sk.held()
@@ -90,18 +99,20 @@ def main() -> None:
                     if not empty_hands():
                         print("still holding after two put-downs: stopping")
                         return
-                    sk.move("base", delta=(-args.back, 0.0))
+                    if has_base:
+                        sk.move("base", delta=(-args.back, 0.0))
                 for k in range(args.n):
                     t0 = time.time()
                     r = chains.pick(sk, args.obj, drive=True)
                     was_held = sk.held()
-                    put = empty_hands() if was_held else None
+                    roll = rolls[k % len(rolls)] if rolls else None
+                    put = empty_hands(roll) if was_held else None
                     arm.reset()
                     sk.roll = 0.0
                     sk.seen.clear()  # the base moves: last frame's boxes don't track
-                    back = sk.move("base", delta=(-args.back, 0.0))
+                    back = sk.move("base", delta=(-args.back, 0.0)) if has_base else chains.Result(True)
                     row = {"trial": k + 1, "ok": r.ok, "failed": r.data.get("failed"), "reason": r.reason,
-                           "s": round(time.time() - t0), "put_down": put, "backed": back.ok}
+                           "s": round(time.time() - t0), "put_down": put, "put_roll": roll, "backed": back.ok}
                     results.append(row)
                     log.ev("trial", **row)
                     print(f"trial {k + 1}: {'OK' if r.ok else 'FAILED at ' + str(r.data.get('failed'))} "
