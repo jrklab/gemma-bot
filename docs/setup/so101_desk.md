@@ -6,8 +6,10 @@ At the end of this page, it picks up a brick and puts it in a bowl from a typed 
 **Before you start:** finish [computer.md](computer.md) first. The model servers must be
 running, and the simulation check must pass.
 
-> **Tested:** macOS. On Ubuntu, the executor's serial and camera steps differ, and they are
-> marked where they do. A robot run from Ubuntu hasn't been made yet.
+> **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
+> NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 5 of 7, with the
+> arm calibrated on the Mac. Calibration, placing and voice weren't run there. The steps that
+> differ on Ubuntu are marked.
 
 ## 1. What you need
 
@@ -47,15 +49,28 @@ The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 gu
    uv run python tools/find_cameras.py      # writes runs/cameras.jpg, one tile per camera
    ```
    On a Mac with a built-in camera, the wrist camera was index `0`.
+   - **Ubuntu:** use its stable path instead: `ls /dev/v4l/by-id/`, the one ending in
+     `-video-index0` (`index1` is the same camera's metadata, with no picture), for example
+     `/dev/v4l/by-id/usb-Innomaker_Innomaker-U20CAM-1080p-S1_SN0001-video-index0`.
+   - **Ubuntu access:** the camera belongs to the `video` group, the servo board to `dialout`.
+     The user logged in at the desktop can use the camera anyway, even from an SSH session; on a
+     machine nobody is logged in to, add yourself to `video` (`sudo usermod -aG video $USER`,
+     then log in again). Check with `ls -l /dev/ttyACM* /dev/video*` and `id`.
 
 ## 3. Start the executor
 
-The executor is the program that drives the motors and refuses unsafe moves. Run it in the
-**Terminal app** and leave it running there; macOS lets only Terminal use the camera.
+The executor is the program that drives the motors and refuses unsafe moves. On macOS, run it
+in the **Terminal app** and leave it running there; macOS lets only Terminal use the camera.
 
 ```bash
 cd ~/Work/gemma-bot
 uv run so101-desk-server --allow-uncalibrated --port-name /dev/cu.usbmodem<N> --wrist-camera 0
+```
+
+**Ubuntu:** any terminal, or over SSH, with the two paths from step 2:
+```bash
+uv run so101-desk-server --allow-uncalibrated \
+  --port-name /dev/serial/by-id/<servo board> --wrist-camera /dev/v4l/by-id/<camera>-video-index0
 ```
 
 - `--allow-uncalibrated` lets it start before the arm is calibrated. The calibration in step 4
@@ -106,6 +121,11 @@ table at a few points between 16 and 24 cm out). It writes:
 
 Afterwards, `arm_calibration` in `/v1/status` reads `calibrated`.
 
+**Moving a calibrated arm to another computer:** `configs/so101_desk/` comes with the repository,
+but the motor calibration file above doesn't. Copy it to the same path on the new computer
+(from a Mac to Ubuntu, Nov 28: `scp` it into `~/.cache/huggingface/lerobot/calibration/robots/so101_desk/`).
+Without it the executor starts `provisional`, and nothing needs recalibrating.
+
 **4.4 Teach the grasp point** (where a held brick sits in the wrist image)
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.teach_grasp "red brick" --write --close
@@ -141,6 +161,14 @@ Each run ends with the arm folded, holding or not, and prints `[result] ok=True`
 that failed. It also prints `log runs/<time>-skills-<what>`, where each look's frame and the
 event log (`log.jsonl`) are kept.
 
+Several picks in a row, the brick put back down at a different angle after each (the wrist
+turned to the next of `--put-rolls`, in degrees), so each pick finds it differently:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills trials "green brick" --n 5 --put-rolls 30,-30,60,-60,0
+```
+The object's name goes straight after `trials`, before the options. It prints one line per
+trial and `trials: 4 of 5 picks`.
+
 Holding the brick, place it:
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run run-skills place-in "red brick" --to "grey paper bowl"
@@ -167,8 +195,10 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
 - Tested: the bowl task above, 3 of 3 on the desk, 56-63 s each.
 - **`--small`:** if your computer runs only the E2B model server, add `--small` to these
   commands (and to `run-skills` and `voice-brain`). It needs ~5 GB of memory instead of
-  ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30, and
-  it's untested on the arm ([computer.md](computer.md), section 6.1).
+  ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30
+  ([computer.md](computer.md), section 6.1). On the arm, from Ubuntu with E2B on the CPU
+  (Nov 28): 5 of 7 picks, 41-58 s each. One miss landed the fixed jaw on the brick's top, one
+  closed in front of the brick. The bowl task wasn't run on the arm with it.
 
 ## 7. Pick and place by voice (macOS)
 
@@ -212,7 +242,9 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
 
 | Symptom | Cause and fix |
 |---|---|
-| `could not open port /dev/cu.usbmodem...` | The port's name changed (a power cycle or another USB socket). Run `ls /dev/cu.usb*` and pass the new name. |
+| `could not open port /dev/cu.usbmodem...` | The port's name changed (a power cycle or another USB socket). Run `ls /dev/cu.usb*` and pass the new name. On Ubuntu, use the `/dev/serial/by-id/` path, which doesn't change. |
+| Ubuntu: `Permission denied` on `/dev/ttyACM0` or `/dev/video*` | Add yourself to `dialout` (the servo board) or `video` (the camera) with `sudo usermod -aG <group> $USER`, then log in again (step 2). |
+| `arm_calibration` reads `provisional` on a second computer | The motor calibration file wasn't copied there (step 4, "Moving a calibrated arm"). |
 | `address already in use` on port 8000 | An old executor is still running. Stop it (Ctrl-C in its window, or `kill -INT <PID>`). |
 | The first move fails with "tracking error ... (blocked or in contact)", and the arm never moved | The servos lost power or the executor lost the bus: the readings in `/v1/status` don't change at all between reads. Check the power, then restart the executor. |
 | Fresh frames return HTTP 504 while old frames still come back | The wrist camera stalled. Restart the executor. |
