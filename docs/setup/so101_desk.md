@@ -191,8 +191,10 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
 - **`--height NAME=metres`:** the desk arm can't measure a container's height, so give it for
   any container you place into. Use the same words as in the task.
 - **`--holding "red brick"`:** use this when the arm already holds the object.
-- **What a task can say:** pick something, put it *in* something, or put it *next to*
-  something. Other relations ("on the plate") are refused before anything moves.
+- **What a task can say:** pick something, put it *in* something, put it *next to*
+  something, or put it down ("drop it", "put it down": on the table in front of the arm,
+  where the trials put it). "Pick the red brick" alone ends holding it, the arm folded. Other
+  relations ("on the plate") are refused before anything moves.
 - Tested: the bowl task above, 3 of 3 on the desk, 56-63 s each.
 - **`--small`:** if your computer runs only the E2B model server, add `--small` to these
   commands (and to `run-skills` and `voice-brain`). It needs ~5 GB of memory instead of
@@ -209,7 +211,8 @@ terminal on the desktop, where the microphone and speaker are):
 GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | auto (default)
 ```
 1. Press **Enter**, then say the task: "put the red brick in the grey paper bowl". Listening ends
-   after a second of quiet.
+   after a second of quiet. If whisper hears no words, or a language other than English or
+   Chinese, it says "I didn't catch that." and nothing is planned.
 2. It reads the plan back. Say **"go"** to run it or **"cancel"**.
 3. If the task puts something in a container, it asks "How tall is the bowl? Say it in
    centimetres." and remembers the answer for the session.
