@@ -1,15 +1,16 @@
-# Setup 2: the SO-101 desk arm
+# The SO-101 desk arm
 
 A fixed SO-101 arm on a table, with one camera on its wrist, connected to the computer by USB.
 At the end of this page, it picks up a brick and puts it in a bowl from a typed or spoken task.
 
 **Before you start:** finish [computer.md](computer.md) first. The model servers must be
-running, and the simulation check must pass.
+running, and the simulation check must pass. This page doesn't need LeKiwi's
+([lekiwi.md](lekiwi.md)); the two robots are set up independently.
 
 > **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
 > NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 10 of 12, with the
-> arm calibrated on the Mac. Calibration, placing and voice weren't run there. The steps that
-> differ on Ubuntu are marked.
+> arm calibrated on the Mac, and spoken tasks with `voice-brain`. Calibration and placing
+> weren't run there. The steps that differ on Ubuntu are marked.
 
 ## 1. What you need
 
@@ -34,6 +35,8 @@ The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 gu
    uv run python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
      --robot-id so101_desk --port /dev/cu.usbmodem<N> --setup-id-only
    ```
+   Use it only to set the ID: when it suggests running it again to calibrate, don't. It would
+   write LeKiwi's calibration file, not the desk arm's. Calibrate in step 4.
 2. Clamp the arm's base to the table with two clamps. Leave a clear, flat area in front of it, about 25 cm out
    and ±15 cm to the sides.
 3. Connect the servo board to the computer by USB, and the 7.4 V supply to the servo bus.
@@ -124,7 +127,7 @@ Afterwards, `arm_calibration` in `/v1/status` reads `calibrated`.
 **Moving a calibrated arm to another computer:** `configs/so101_desk/` comes with the repository,
 but the motor calibration file above doesn't. Copy it to the same path on the new computer
 (from a Mac to Ubuntu, Nov 28: `scp` it into `~/.cache/huggingface/lerobot/calibration/robots/so101_desk/`).
-Without it the executor starts `provisional`, and nothing needs recalibrating.
+Without it the executor starts `provisional`; with it, nothing needs recalibrating.
 
 **4.4 Teach the grasp point** (where a held brick sits in the wrist image)
 ```bash
@@ -201,7 +204,9 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
   ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30
   ([computer.md](computer.md), section 6.1). On the arm, from Ubuntu with E2B on the CPU
   (Nov 28): 10 of 12 picks, 37-58 s each. One miss landed the fixed jaw on the brick's top, one
-  closed in front of the brick. The bowl task wasn't run on the arm with it.
+  closed in front of the brick. The bowl task wasn't run on the arm with it. Its plans have
+  known limits: "on" another object becomes "in" instead of being refused, so say "next to"
+  ([computer.md](computer.md), section 6.1).
 
 ## 7. Pick and place by voice
 

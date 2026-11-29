@@ -1,7 +1,14 @@
 # gemma-bot in simulation: the SO-101 first
 
-Branch `sim-so101`. Status: phases 1-5 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
-checked against the brain's models (`embodiments/so101_sim`: `model.py`, `render.py`, tests).
+> **A design log.** It records the simulation's plan, phases and findings as they happened
+> (Nov 2026), so parts are in the past tense of the work. Two things changed since: LeRobot was
+> dropped on Nov 21, so "LeRobot's `FeetechMotorsBus`" and "LeRobot's `LeKiwi`" below are now
+> `gemma_bot.feetech.FeetechBus` and `gemma_bot.lekiwi.robot.LeKiwi`, ported from it; and the
+> simulation package is `embodiments/sim` (`gemma_bot.sim`), once `so101_sim`. To run the sim,
+> see [setup/computer.md](setup/computer.md), section 9.
+
+Status: phases 1-5 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
+checked against the brain's models (`embodiments/sim`: `model.py`, `render.py`, tests).
 
 Phase 5 done (Nov 17): `tools/sim_trials.py`, the owner's command on seeded scenes, judged by
 the truth, on its own executor (`so101-sim-server --port 8003 --no-recording`). 30 trials
@@ -66,7 +73,7 @@ What it took:
 - **Grip contacts**: MuJoCo's soft contacts scale with mass, and the 2.3 g brick went through the
   fixed jaw under the servo's squeeze. Stiffer contacts (solref 0.004) on the jaws and objects,
   elliptic cones: it stalls on the brick (bench test).
-- **The gripper curve measured in the sim** (`so101_sim/calibrate.py`, closing on held boxes):
+- **The gripper curve measured in the sim** (`sim/calibrate.py`, closing on held boxes):
   11.4 mm at 6.5 deg, 15.8 at 9.9, 31.8 at 22.3, 47.8 at 35.2, 61.9 at 44.8; the desk's 7.5, 10.3,
   22.9, 34.7, 42.4. Empty, the sim's jaws close to their stop (0 deg; the desk's touch at 1.8).
 - **The scene**: a 2x4 brick with studs and a thin-walled bowl (2.5 cm tall; 11 cm across by eye,
@@ -132,12 +139,12 @@ the world. Uses:
       Arm: IK, trajectories (models/)          │    validates every command (reach, speed,
       Geometry: camera model (calib.json)      │    joint limits), runs trajectories, contact
       find: Gemma boxes (:8081, :8082)         │    watch ("held up"), gripper hold
-    common/robot.Robot  ── HTTP /v1 ──────────▶├─ robot_bridge.RobotBridge
+    client.Robot  ── HTTP /v1 ──────────▶├─ robot_bridge.RobotBridge
       describe, cmd, status, frame/{role}      │    30 Hz loop: get_observation → targets →
                                                │    send_action; camera recovery; calibration
-                                               └─ a LeRobot Robot (embodiment.make_robot)
+                                               └─ a Robot (embodiment.make_robot)
                                                     LeKiwi, or so101_desk.SO101Desk:
-                                                    FeetechMotorsBus (STS3215 servos, ticks)
+                                                    FeetechBus (STS3215 servos, ticks)
                                                     + OpenCV cameras
 ```
 
@@ -150,7 +157,7 @@ started with a different `Embodiment` (`so101_desk/server.py`). The `Robot` is t
 ## Where the simulation plugs in
 
 **Recommended: below the robot class, at the motor bus and the cameras.** A new embodiment,
-`embodiments/so101_sim`, works like `so101_desk`:
+`embodiments/sim`, works like `so101_desk`:
 
 ```
   so101-sim-server = gemma_bot.lekiwi.server  +  Embodiment(name="so101_sim", make_robot=…)
@@ -238,7 +245,7 @@ textures and lights, and Phase 3 measures this before anything else is built on 
 
 ## Phases
 
-1. **The arm:** add `mujoco` (a dependency of `embodiments/so101_sim` only). Bring in the SO-101
+1. **The arm:** add `mujoco` (a dependency of `embodiments/sim` only). Bring in the SO-101
    MJCF with its meshes (Apache-2.0, noted in the repo). Check its forward kinematics against
    `so101_kinematics` at 50 random poses (expect under 1 mm), and add the wrist camera at the
    desk's measured mounting. Done when a script moves the arm through poses and saves rendered
@@ -567,7 +574,7 @@ the red and dark green bricks, the paper bowl (6.3 cm tall, 9.5 cm), a white box
 - A first run had the marked box straight ahead hiding the objects; the measurement now clears
   the room but for the object asked for.
 
-Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `so101_sim/robot.py`; `configs/lekiwi_sim/`):
+Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `sim/robot.py`; `configs/lekiwi_sim/`):
 - **The chassis is LeKiwi's own CAD** (`lekiwi_chassis.py`: SIGRobotics-UIUC/LeKiwi's URDF,
   Apache-2.0, pinned; 24 parts, its wheels left out), placed by the pan axis and the wheel shafts
   one wheel radius (54 mm) over the floor. Its camera then lands 0.3 mm from the calibrated front
@@ -589,7 +596,7 @@ Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `so101_sim/robot.py`; `c
 - The free-air sag during the touches, 6-11 mm, is the desk's servo fit; LeKiwi's 12 V servos
   hold 4-5 mm. Phase 4 fits them.
 
-Phase 1 (`so101_sim/model.py`, `tests/test_lekiwi_model.py`): `world_xml` builds either robot from
+Phase 1 (`sim/model.py`, `tests/test_lekiwi_model.py`): `world_xml` builds either robot from
 its own `calib.json`. One whose calibration has a base turn centre (LeKiwi's) gets the chassis on
 x, y and yaw joints about that centre, the arm's base at the calibrated height (10.8 cm over the
 floor), the front camera in the arm's base at `T_base_cam`, and a room. The jaw colour comes from
@@ -618,7 +625,7 @@ A sim with seeded rooms can replay these, check a fix on tens of scenes, and jud
 
 ## Where it plugs in: the same seam
 
-`embodiments/lekiwi_sim` (or a second robot in `so101_sim`): LeKiwi's executor, unchanged, on
+`embodiments/lekiwi_sim` (or a second robot in the SO-101 sim, now `embodiments/sim`): LeKiwi's executor, unchanged, on
 `LeKiwiSim(LeKiwi)`. That's LeRobot's LeKiwi class with:
 - **`SimBus` with nine motors:** the arm's six as on the desk, plus the wheels, ids 7-9 in velocity
   mode. `Goal_Velocity` and `Present_Velocity` are in LeRobot's raw units (`_degps_to_raw`, sign
@@ -714,7 +721,7 @@ timestep). So:
 4. **The skills:**
    - The arm's servos fitted to LeKiwi's own numbers (12 V servos; its picks' last centring look
      averaged 4.4 mm short in x and 4.9 in z), from its runs' `servo` events.
-   - The floor by `calibrate_floor.py`, and the gripper curve by `so101_sim/calibrate.py`.
+   - The floor by `calibrate_floor.py`, and the gripper curve by `sim/calibrate.py`.
    - Then `run-skills pick "tennis ball"`, `trials --n 5 --back 0.40` (5 of 5 tonight on the
      robot), and `plan-brain "grab the tennis ball and put it into the box"` and "pick the red
      brick and put it into the paper bowl".

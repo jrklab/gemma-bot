@@ -1,5 +1,11 @@
 # LeKiwi Web Server Project — Phase 1: Networking Setup
 
+> **The first setup (Oct 2026), kept for the record.** Here a Linux computer served the Pi's
+> Ethernet address by DHCP (`ipv4.method shared`). Since Oct 23 the Pi's `eth0` has a fixed
+> address instead (`10.55.0.102/24`, `ipv4.method manual`, gateway `10.55.0.1`), so any computer
+> with the fixed address `10.55.0.1/24` on its cable works, a Mac included
+> ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 3). The hotspot below is unchanged.
+
 Companion doc to `lekiwi_web_server.md`. Covers the networking topology from
 section 4 of that spec: getting the Pi reachable for development (internet
 access via the host PC over Ethernet) while also standing up the
@@ -158,8 +164,7 @@ home Wi-Fi immediately (expected — see topology note above). Any SSH
 session running over that old path dies right when you run `connection
 up`; reconnect via the Ethernet IP (`10.55.0.102`) instead.
 
-`autoconnect no` is deliberate for now (see the note in chat / top of this
-doc) — flip it once you want the hotspot to come up automatically on
+`autoconnect no` is deliberate for now — flip it once you want the hotspot to come up automatically on
 boot:
 ```bash
 sudo nmcli connection modify LeKiwi-RoboNet connection.autoconnect yes

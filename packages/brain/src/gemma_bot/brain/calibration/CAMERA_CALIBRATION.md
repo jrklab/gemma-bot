@@ -1,8 +1,7 @@
 # Camera calibration with ChArUco boards
 
 One session with three printed ChArUco boards measures both cameras, with nobody holding anything:
-the boards stay put and the robot moves (its arm, then its base). Phase D of the
-measured-parameters work (branch `lekiwi-measured-params`); first run 2026-10-29.
+the boards stay put and the robot moves (its arm, then its base). First run 2026-10-29.
 
 What it measures (`configs/lekiwi/calib.json` "cameras"):
 
@@ -38,7 +37,7 @@ Each board has its own marker IDs, so a camera can see several at once. Dictiona
 |---|---|---|---|---|---|
 | wrist | 10 x 7 | 25 mm / 18 mm | 0-34 | 25 x 17.5 cm | flat on the floor |
 | front | 7 x 5 | 35 mm / 26 mm | 35-51 | 24.5 x 17.5 cm | upright, in front |
-| side | 7 x 5 | 35 mm / 26 mm | 52-68 | 24.5 x 17.5 cm | upright, beside the front board |
+| side | 7 x 5 | 35 mm / 26 mm | 52-68 | 24.5 x 17.5 cm | upright, beside the robot, facing its side |
 
 Preparing them:
 
@@ -146,7 +145,7 @@ Then, on the Pi, write them into the robot's own calibration, so teleop, the Pi 
 all read the corrected zeros:
 
     sudo systemctl stop lekiwi-web
-    uv run python -m gemma_bot.lekiwi.apply_joint_offsets \
+    .venv/bin/python -m gemma_bot.lekiwi.apply_joint_offsets \
         --port-name /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0 --offsets arm_elbow_flex=-9.0
     # the same with --write, once the printed change looks right: the arm goes limp, fold it first
     sudo systemctl start lekiwi-web
@@ -280,7 +279,7 @@ far away (one approach from 52 cm stopped 5 cm past its target; a pixel of the b
   the cameras' floor (-0.1071) gives 9.7 mm; the taught grasp agrees (the held brick's top
   face level with the TCP, the tips 1.5 mm up: ~10 mm). It was 15 mm, estimated against a floor
   measured before the joint-zero fix. Defined once, in `gemma_bot.models.so101`, used by the Pi's
-  floor guard and by `common/arm.py`.
+  floor guard and by `arm.py`.
 - **Two floor-guard flaws the old offset hid.** With the tips where they are, the final look's
   descent (TCP 3 cm up) ends with the tips 2.03 cm up, 0.3 mm over the free-move clearance: a
   free move under the free-move guard. That guard was taken from the floor plane's height at

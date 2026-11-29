@@ -45,7 +45,7 @@ Motors with zero computed feedback have their torque **disabled**, keeping the a
 
 ## 2. Load → Torque Limit Mapping Formula
 
-The mapping is implemented in `map_load_to_torque_limit()` ([src/lerobot/teleoperators/torque_feedback.py](../src/lerobot/teleoperators/torque_feedback.py)) and consists of a speed gate followed by three sequential load-scaling layers.
+The mapping is implemented in `map_load_to_torque_limit()` ([src/gemma_bot/lekiwi/torque_feedback.py](src/gemma_bot/lekiwi/torque_feedback.py)) and consists of a speed gate followed by three sequential load-scaling layers.
 
 ### Layer 0 — Speed gate (stall detection)
 
@@ -111,39 +111,22 @@ $$
 
 | File | Description |
 |---|---|
-| [`src/lerobot/teleoperators/torque_feedback.py`](../src/lerobot/teleoperators/torque_feedback.py) | Core module. Defines `TorqueFeedbackConfig` dataclass and `map_load_to_torque_limit()` function. Contains all threshold/scaling logic and input validation. |
+| [`src/gemma_bot/lekiwi/torque_feedback.py`](src/gemma_bot/lekiwi/torque_feedback.py) | Core module. Defines `TorqueFeedbackConfig` dataclass and `map_load_to_torque_limit()` function. Contains all threshold/scaling logic and input validation. |
 
-### Modified files
+### Where the rest lives
 
-#### `src/lerobot/robots/so_follower/so_follower.py`
+This feature was first written as changes to a LeRobot fork. In gemma-bot, which no longer uses
+LeRobot, those changes live in:
 
-- **`get_observation()`** — reads `Present_Load` and `Present_Velocity` after position. Absolute-value decoded values are merged into `obs_dict` under keys `{motor}.load` and `{motor}.speed`.
-- **`observation_features`** property — extended to include `{motor}.load: float` and `{motor}.speed: float` entries via `_motors_load_ft` and `_motors_speed_ft` properties.
-
-#### `src/lerobot/teleoperators/so_leader/so_leader.py`
-
-- **`send_feedback()`** — new method. Strips `.torque` suffixes, builds a `Torque_Enable` dict (1 if value > 0, else 0), syncs it to the bus, then syncs non-zero values to `Torque_Limit`.
-- **`feedback_features`** property — returns `{motor}.torque: float` for all motors.
-
-#### `src/lerobot/robots/lekiwi/lekiwi.py`
-
-- **`get_observation()`** — reads `Present_Velocity` for arm motors in addition to `Present_Load`. Speed values are added to `obs_dict` under keys `arm_{motor}.speed`.
-
-#### `src/lerobot/robots/lekiwi/lekiwi_client.py`
-
-- Added `_speed_ft` cached property (`arm_{motor}.speed: float` for all six arm motors).
-- `observation_features` extended to include `_speed_ft`.
-- `_remote_state_from_obs()` passes `arm_{motor}.speed` values through from the ZMQ observation.
-
-#### The teleop script (`examples/lekiwi/teleoperate.py`; in gemma-bot, now `leader_keyboard_client.py`)
-
-- Imports `TorqueFeedbackConfig` and `map_load_to_torque_limit`.
-- Instantiates `torque_feedback_config` with per-motor scales, thresholds, and `speed_threshold=50` for all six SO101 joints.
-- Adds keyboard toggle (`'b'` key, edge-detected) to enable/disable feedback at runtime.
-- In the main loop: extracts `arm_*.load` and `arm_*.speed` keys from the observation, strips prefixes/suffixes to get bare motor names, calls `map_load_to_torque_limit()` with `speed_dict`, then calls `leader_arm.send_feedback()`.
-- Sends an all-zero feedback dict when feedback is toggled off to ensure the leader arm returns to a compliant state immediately.
-
----
+- **`src/gemma_bot/lekiwi/robot.py`** (`LeKiwi.get_observation()`): the arm motors' `Present_Load`
+  and `Present_Velocity`, as `arm_{motor}.load` and `arm_{motor}.speed`.
+- **`src/gemma_bot/lekiwi/leader.py`** (the SO-101 leader arm): `send_feedback()` writes
+  `Torque_Enable` and `Torque_Limit` from `{motor}.torque` values.
+- **`src/gemma_bot/lekiwi/leader_keyboard_client.py`**: reads the follower's loads and speeds
+  from `lekiwi-server`, maps them with `map_load_to_torque_limit()`, and sends them to the leader.
+  Its `TorqueFeedbackConfig` has per-motor scales and thresholds and `speed_threshold=50`; the
+  feedback starts off and `'b'` toggles it. Turned off, it sends all zeros so the leader is
+  compliant again at once.
 
 ## 4. Hyperparameters to Tune
 

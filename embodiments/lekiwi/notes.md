@@ -2,14 +2,12 @@
 
 ## How to run uv
 ```bash
-uv sync --locked --extra feetech --extra lekiwi --extra viz --extra pynput-dep
+uv sync --all-packages --extra operator    # the leader arm and keyboard client need `operator`
 ```
-add needed dependency with `--extra`
 
-## Run Lekiwi host on Raspberry Pi, under ~/Work/lerobot
-```bash
-./run_lekiwi_host.sh
-```
+## LeKiwi's executor on the Raspberry Pi
+The Pi runs `lekiwi-server` as the `lekiwi-web` systemd service
+([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 2).
 
 ## Run teleoperation with SO101 arm + keyboard, only working on host laptop
 With `lekiwi-server` running on the Pi, and "Leader arm + keyboard" selected in its web page
@@ -22,14 +20,12 @@ uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
 ## Run teleoperation with gamepad
 The gamepad pairs with the Pi and is read by `lekiwi-server` itself (gamepad_input.py; see CONTROLS.md).
 
-## Run calibration on Leader arm
-```bash
-uv run lerobot-calibrate --teleop.type=so101_leader --teleop.port=/dev/ttyUSB0 --teleop.id=leader_arm_1
-```
-## Run calibration on Lekiwi
-```bash
-uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.id=kiwi_sn_0
-```
+## Calibrate the leader arm
+`leader_keyboard_client` calibrates the leader arm the first time it connects to it, when it has
+no calibration file (`leader.py`, `calibrate()`).
+
+## Calibrate LeKiwi
+`calibrate_all` ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 5).
 
 ## How to connect Gamepad to Laptop via Bluetooth
 1. Make sure the controller is turned off.
@@ -85,11 +81,11 @@ uv run lerobot-calibrate --robot.type=lekiwi --robot.port=/dev/ttyUSB0 --robot.i
    Fixed on branch `brain-sim-findings` (`MEMORY_ARRIVED_LOOKS`): 3 of 3 robot runs done, Nov 18
    (`docs/simulation.md`, "The sim's findings on the robot").
 
-## The wheels: 108 mm, LeRobot assumes 100 (Nov 18)
+## The wheels: 108 mm, LeRobot's code assumed 100 (Nov 18)
 
 The wheels are printed: "Easy Omniwheel for ST3215 Servo" by teknoman117,
 https://www.thingiverse.com/thing:7079216 (CC BY-SA): effective 108 mm diameter (core 100 mm,
-18 rollers of 20 mm). LeRobot's `LeKiwi._body_to_wheel_raw` / `_wheel_raw_to_body` use
+18 rollers of 20 mm). `LeKiwi._body_to_wheel_raw` / `_wheel_raw_to_body` (`gemma_bot.lekiwi.robot`, ported from LeRobot) use
 `wheel_radius=0.05`, so the base travels ~6% further than commanded and than its odometry says
 (the marker against the odometry: 1.054-1.069 over four drives, a rolling radius of ~53.1 mm; the
 marker agrees with the front camera's floor geometry, so it's the wheels). That's the marker

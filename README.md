@@ -26,9 +26,9 @@ real one.
 
 | Robot | Executor | Runs on | Status |
 |---|---|---|---|
-| **SO-101 desk arm**: a fixed arm, wrist camera only | `so101-desk-server` | the Mac (USB) | in use: picks, places in a bowl, places next to an object |
+| **SO-101 desk arm**: a fixed arm, wrist camera only | `so101-desk-server` | the Mac (USB) | in use: picks, places in a bowl or next to an object, puts down |
 | **LeKiwi**: an SO-101 on an omni-wheel base | `lekiwi-server` | its Raspberry Pi (systemd) | in use: drives to, picks and places objects on the floor |
-| **AgileX PiPER** with a RealSense D405 | `piper-server` | a Linux laptop | not tested on hardware: the executor only reads the arm (status, cameras) |
+| **AgileX PiPER** with a RealSense D405 | `piper-server` | a Linux laptop | on hardware only read-only so far (`--read-only`: status, cameras); its motion is untested |
 | **Simulated** desk arm, LeKiwi, PiPER (MuJoCo) | `so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server` | any computer | used to test brain changes on tens of seeded scenes before a robot run |
 
 Only the SO-101 desk arm and LeKiwi are tested on hardware.
@@ -39,14 +39,17 @@ The brain picks the robot with `GEMMA_BOT_ROBOT` (`lekiwi` by default; `so101_de
 ## Get a robot running
 
 Step-by-step guides take a first-time user from a bare computer to a pick-and-place task, typed
-or spoken:
+or spoken. Set up the computer first, then the robot you have; the two robot guides are
+independent.
 
-1. **[The computer](docs/setup/computer.md)** (macOS; Ubuntu tested in simulation only): uv, the
-   repository, llama.cpp and the Gemma 4 models, voice, and a check in simulation. Do this first.
-2. **[The SO-101 desk arm](docs/setup/so101_desk.md):** parts, wiring, the executor,
-   calibration, first moves, then typed and spoken tasks.
-3. **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
-   gamepad, calibration, first moves, then typed and spoken tasks.
+- **[The computer](docs/setup/computer.md)** (macOS; Ubuntu tested with `--small`: the
+  simulation, desk-arm picks, voice): uv, the repository, llama.cpp and the Gemma 4 models,
+  voice, and a check in simulation. Every robot needs it.
+- Then either robot (or both):
+  - **[The SO-101 desk arm](docs/setup/so101_desk.md):** parts, wiring, the executor,
+    calibration, first moves, then typed and spoken tasks.
+  - **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
+    gamepad, calibration, first moves, then typed and spoken tasks.
 
 Once set up, a task is one command:
 ```bash
@@ -73,7 +76,7 @@ has one event per line: each look, box, move and grip.
 | [`embodiments/lekiwi`](embodiments/lekiwi) | LeKiwi's executor: safety checks and playback (`auto_control.py`), the web page, gamepad, VR, leader arm |
 | [`embodiments/so101_desk`](embodiments/so101_desk) | the desk arm's executor: LeKiwi's, without the base |
 | `embodiments/piper` | the PiPER's executor |
-| `embodiments/so101_sim` | the simulated robots (MuJoCo) behind the same executor code |
+| `embodiments/sim` | the simulated robots (MuJoCo): the desk arm, LeKiwi and the PiPER, behind the same executor code |
 | `configs/<robot>/` | per-robot values: hand-set in `robot.toml` (each with its reason), measured in `calib.json`; sim scenes in `scenes/` |
 | `tools/` | sim trial runners (`sim_trials.py`, `sim_pick_shapes.py`, …) and robot checks |
 | [`docs/setup/`](docs/setup) | the setup guides: the computer, the desk arm, LeKiwi |
@@ -81,7 +84,7 @@ has one event per line: each look, box, move and grip.
 
 ## How the brain works, in short
 
-A task becomes a plan of verbs ("pick", "place in", "place next to") with one call to the 26B
+A task becomes a plan of verbs ("pick", "place in", "place next to", "put down") with one call to the 26B
 model. Each verb expands into a chain of actions, each built from a few primitives:
 
 - **primitives** (`primitives.py`): find an object, servo on it, move, grip;
@@ -111,7 +114,8 @@ What a change is expected to carry, and what to check when reviewing one:
   measured numbers and the run ids (`runs/<id>`) behind them.
 - **One change per robot test.** Brain changes are tried in the sim first: `tools/sim_trials.py
   --n 30` (brick into bowl) and `tools/sim_pick_shapes.py --n 5` (pens, a pencil, an eraser,
-  bricks), with the same seeds before and after.
+  bricks), with the same seeds before and after. Each needs its own sim executor running; the
+  script's docstring has the commands.
 - **Robot differences go through the description** (`gemma_bot.brain.body`: `has_base`,
   `has_camera`), never through robot names.
 - **Robot scripts are never named `*_test.py`**, or pytest would run them on the robot.

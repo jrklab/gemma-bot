@@ -1,19 +1,20 @@
-# Setup 1: the computer that runs the brain
+# The computer that runs the brain
 
 The brain, both vision models and voice run on one computer. For the SO-101 desk arm, that
 computer also runs the arm's executor over USB. For LeKiwi, the executor runs on the robot's
 Raspberry Pi instead ([lekiwi.md](lekiwi.md)).
 
-When you've finished this page, go on to [so101_desk.md](so101_desk.md) or [lekiwi.md](lekiwi.md).
+Every robot needs this page first. Then set up the robot you have: [so101_desk.md](so101_desk.md)
+or [lekiwi.md](lekiwi.md). The two are independent; you need only one.
 
 > **Tested:** macOS on Apple Silicon, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7
 > 4700U, 16 GB, no NVIDIA GPU, so E2B on the CPU with `--small`): sections 2-7 and 9 as written
-> below, and the desk arm's picks ([so101_desk.md](so101_desk.md)). Voice there was checked from
-> its speaker to its microphone, not yet with a person's voice on a task.
+> below, the desk arm's picks, and spoken tasks on the desk arm with `voice-brain`
+> ([so101_desk.md](so101_desk.md)).
 
 ## 1. What you need
 
-| | macOS (tested) | Ubuntu 24.04 (tested in simulation) |
+| | macOS (tested) | Ubuntu 24.04 (tested with `--small`: the sim, desk-arm picks, voice) |
 |---|---|---|
 | Machine | Apple Silicon (M1 or later) | an NVIDIA GPU, or the CPU alone (tested: much slower, see section 9) |
 | Memory, both models (default) | **32 GB** or more | **~26 GB** of GPU memory for the two models |
@@ -52,18 +53,17 @@ curl -LsSf https://astral.sh/uv/install.sh | sh          # into ~/.local/bin: op
 
 ```bash
 mkdir -p ~/Work && cd ~/Work
-git clone git@github.com:jrklab/gemma-bot.git gemma-bot
+git clone https://github.com/jrklab/gemma-bot.git gemma-bot
 cd gemma-bot
-uv sync --all-packages --all-extras    # Python 3.12, every package, and the extras (voice, demos)
+uv sync --all-packages --extra voice --extra demos   # Python 3.12, every package, voice and the demo tools
 uv run pytest -q -p no:cacheprovider   # no robot or model needed. All should pass
 ```
 
-The repository is private: the clone needs a GitHub account with access to it, and an SSH key
-added to that account (or `gh auth login`, then clone with `gh repo clone jrklab/gemma-bot`). The
-tests take ~3 min on an M-series Mac and ~8 min on a laptop CPU (Ryzen 7 4700U).
+The tests take ~3 min on an M-series Mac and ~8 min on a laptop CPU (Ryzen 7 4700U).
 
-`--all-extras` adds `sounddevice` (needed by voice) and the demo tools. Install it on the
-computer that runs the brain.
+`--extra voice` adds `sounddevice` (the microphone), `--extra demos` the tools that read a
+recorded demo. Don't use `--all-extras` on macOS: it includes the PiPER's `real` extra, whose
+RealSense package (`pyrealsense2`) has no macOS build, and the install stops.
 
 ## 4. llama.cpp, the model server
 
@@ -166,8 +166,28 @@ the 3 failures was reported as success (a ball released when the box's marker wa
 the camera's view). Runs: `runs/20261128T081739-sim-lekiwi-trials` (both) and
 `runs/20261128T081742-sim-lekiwi-trials` (`--small`).
 
-`--small` has not been tried on a real robot. Use it to get started on a smaller computer; use
-both models for real work.
+**Plans from spoken or typed tasks** (Nov 29): the same 15 tasks given to each model with
+one wrist frame, a green and a yellow brick (`runs/20261128T224352-voice/001_plan_wrist.jpg`),
+plans only, nothing moved. Speech to text is the same whisper model either way; only the
+plan changes. E2B planned the plain tasks as well as the 26B: pick ("pick", "grab", "pick …
+and hold it"), put down ("drop the brick you hold", "put it down", "place it on the table"),
+place next to, and the Chinese pick and put-down. Its known limits:
+- **"On" another object becomes "in":** "put the green brick on the yellow brick" planned
+  `place "green brick" in "yellow brick"`, which the robot then tries. The 26B refuses it
+  (the robot can't stack). Say "next to" with `--small`.
+- **A pick of what it already holds:** holding the green brick, "pick the green brick" planned
+  `pick`, refused before anything moves. "Put the brick you hold next to the yellow brick"
+  began with a `pick` too; the task loop drops a leading pick of the held object, so that task
+  still runs.
+- **Loose names:** "next to the green one" kept "green one" as the object's name, which the
+  finding step then has to match.
+
+It plans in about 0.2-0.4 s against 0.45-0.9 s for the 26B. With `--small`, E2B also finds
+and checks objects, where most of the simulation's drop above comes from.
+
+On a real robot, `--small` has run the desk arm from Ubuntu: picks (10 of 12) and spoken tasks
+with `voice-brain` ([so101_desk.md](so101_desk.md)); not placing, and never LeKiwi. Use it to get started on a
+smaller computer; use both models for real work.
 
 ## 7. Voice (optional)
 
@@ -203,12 +223,14 @@ curl -L -o ~/models/whisper/ggml-small.bin \
 - On the Ryzen laptop's CPU, whisper takes about 3 s for a 3 s sentence (~0.3 s on an M-series
   Mac).
 
-## 8. Device access on Ubuntu (untested)
+## 8. Device access on Ubuntu
 
-To reach the servo board and cameras without `sudo`, add yourself to the serial and video
-groups, then log out and back in:
+To reach the servo board without `sudo`, add yourself to the serial group (`dialout`), then log
+out and back in. The user logged in at the desktop can use the cameras without the `video`
+group; add `video` too on a machine nobody is logged in to ([so101_desk.md](so101_desk.md),
+step 2):
 ```bash
-sudo usermod -aG dialout,video $USER
+sudo usermod -aG dialout $USER
 ls /dev/ttyACM* /dev/ttyUSB*          # the servo board
 ls /dev/serial/by-id/                 # a name for it that stays the same across replugs
 ```

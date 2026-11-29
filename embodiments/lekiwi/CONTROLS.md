@@ -23,11 +23,13 @@ the leader isn't already in a matching pose when you switch (see `robot_bridge.p
 
 ## Starting the server
 
-On the Pi (or host PC with `--mock`, no hardware needed):
+On the Pi, from the repo's environment (the service does this,
+[docs/setup/lekiwi.md](../../docs/setup/lekiwi.md) section 2):
 
 ```bash
-uv run lekiwi-server --port 8000
+.venv/bin/lekiwi-server --port 8000
 ```
+On a development computer, `uv run lekiwi-server --mock` needs no hardware.
 
 Useful flags:
 - `--mock` — use a simulated robot (no hardware), for UI development/testing.
@@ -89,7 +91,7 @@ robot** — gamepad, web, or leader arm — it just captures whatever's actually
   has no upstream route) — the **internet: connected/disconnected** badge next to the
   episode list shows this. Episodes are safe on local disk regardless; upload is a
   deliberate, retryable action, not automatic.
-- One-time setup on the Pi before uploading works: `uv run hf auth login` (needs a
+- One-time setup on the Pi before uploading works: `.venv/bin/hf auth login` (needs a
   Hugging Face token with write access, and Ethernet connected to verify it).
 
 ## Gamepad (Bluetooth or USB)

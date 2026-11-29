@@ -48,14 +48,15 @@ For running Claude Code and pulling dependencies, the Pi requires external inter
 Do the development on host pc, and run testing on raspberry pi.
 
 The web server is the package `gemma-bot-lekiwi` (`gemma_bot.lekiwi`, this folder's `src/`), with
-what it shares with the brain in `packages/protocol` and `packages/models`. On the Pi, the
+what it shares with the brain in `packages/protocol` and `packages/models`, and the servo bus in
+`packages/feetech`. On the Pi, the
 service runs `lekiwi-server` from the repo's environment (Python 3.12, `uv`); the Pi has no
 internet over the Hub, so the repo arrives as a git bundle and the packages install offline:
 
 ```bash
 cd ~/Work/gemma-bot
 ~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
-    -e packages/protocol -e packages/models -e embodiments/lekiwi
+    -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
 ```
 
 The brain calls the `/v1` paths; the server also answers at the paths before `/v1` (`/auto/...`,

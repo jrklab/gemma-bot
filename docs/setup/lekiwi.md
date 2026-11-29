@@ -1,4 +1,4 @@
-# Setup 3: LeKiwi
+# LeKiwi
 
 LeKiwi is an SO-101 arm on a three-wheel omni base, with a front camera and a wrist camera. Its
 executor runs on the robot's Raspberry Pi as a service, and the brain runs on your computer and
@@ -7,6 +7,8 @@ brick on the floor, picks it up and puts it in a cup or next to another brick, f
 spoken task.
 
 **Before you start:** finish [computer.md](computer.md) first. The model servers must be running.
+This page doesn't need the desk arm's ([so101_desk.md](so101_desk.md)); the two robots are set up
+independently.
 
 > **Tested:** the brain on macOS, and the Pi as described below, which is how this robot runs
 > (checked on its Pi, Nov 27).
@@ -49,8 +51,7 @@ cd ~/Work/gemma-bot && git pull --ff-only /tmp/gb.bundle <branch>
 ~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
     -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
 ```
-(`packages/feetech` is the servo bus since LeRobot was dropped. The older command in
-`lekiwi_web_server.md` predates it.)
+(`packages/feetech` is the servo bus.)
 
 **2.3 Try the executor by hand,** first without motors, then with them:
 ```bash
@@ -100,8 +101,10 @@ to ~90 s more to deliver frames.
 ## 3. Connect your computer to the robot
 
 Pick one:
-- **Ethernet cable (recommended, ~17 ms).** On your computer, give the USB LAN adapter the
-  fixed address `10.55.0.1/24`. On the Pi, `eth0` is `10.55.0.102`.
+- **Ethernet cable (recommended, ~17 ms).** Both ends have fixed addresses, with no DHCP: on
+  your computer, give the USB LAN adapter `10.55.0.1/24` (no router); on the Pi, `eth0` is set
+  to `10.55.0.102/24` (NetworkManager, `ipv4.method manual`, gateway `10.55.0.1`).
+  (`networking_setup.md` describes the earlier setup, a Linux computer serving DHCP.)
 - **The robot's Wi-Fi hotspot `LeKiwi-RoboNet`.** Join it from your computer; the Pi is
   `10.42.0.1`. Your computer has no internet while on it, which is fine, since the models run
   locally. Setting up the hotspot on the Pi is in `embodiments/lekiwi/networking_setup.md`
@@ -218,15 +221,16 @@ uv run plan-brain --plan-only "put the red block in the paper cup"           # p
 - The main model plans once from both cameras, then each step runs. A failed step folds the
   arm and replans.
 - The run ends with `SUCCESS` or `NOT DONE` and `runs/<time>-plan/`.
-- **What a task can say:** pick, put *in*, put *next to*. Other relations are refused before
-  anything moves.
+- **What a task can say:** pick, put *in*, put *next to*, or put the held object down ("drop
+  it"; not yet tried on LeKiwi itself). Other relations are refused before anything moves.
 - **Don't use `--small` (E2B only) with LeKiwi.** In LeKiwi's simulation it finished 2 of 10
   tasks against 7 of 10 with both models, and it reported success for 5 that had failed
   ([computer.md](computer.md), section 6.1). Use both models.
 
-## 8. Pick and place by voice (macOS)
+## 8. Pick and place by voice
 
-Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal**:
+Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal** (on Ubuntu, a
+terminal on the desktop; tested with LeKiwi from macOS only):
 ```bash
 uv run voice-brain                    # --lang en | zh | auto
 ```
@@ -246,7 +250,7 @@ uv run voice-brain                    # --lang en | zh | auto
 
 ## 10. Known limits
 
-- Only "in" and "next to" placements.
+- Only "in" and "next to" placements, and putting the held object down.
 - Keep objects apart. Two bricks of similar shades can't be told apart.
 - A brick hidden behind the cup can make the "is it in?" check wrong.
 - Sightings about 1 m away are less reliable than near ones.

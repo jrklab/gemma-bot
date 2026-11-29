@@ -2,19 +2,20 @@ This file guides AI agents working in this repository.
 
 ## Project
 
-gemma-bot runs a Gemma-driven "brain" on the Mac against one robot executor per embodiment. They
+gemma-bot runs a Gemma-driven "brain" on a computer (macOS; Ubuntu tested) against one robot executor per embodiment. They
 talk over an HTTP protocol (`/v1`, `/v1/describe`) even when both run on the same computer.
 
 - **LeKiwi:** a mobile base with an SO-101 arm. Its executor runs on its Raspberry Pi.
-- **The desk SO-101:** a fixed arm with a wrist camera only, USB to the Mac (phase 3).
+- **The desk SO-101:** a fixed arm with a wrist camera only, USB to the brain's computer (the
+  Mac; also run from Ubuntu, Nov 28).
 
-The design doc has the phases and decisions; the git history has the rest.
+The phases and decisions are in a design doc outside the repo; the git history has the rest.
 
 ## Setup and checks
 
 ```bash
 uv sync --all-packages                    # one environment: brain, executors, protocol, models
-uv run pytest -q -p no:cacheprovider      # all tests (~2.5 min); testpaths in pyproject.toml
+uv run pytest -q -p no:cacheprovider      # all tests (~3 min); testpaths in pyproject.toml
 uv run ruff check packages embodiments    # lint
 pre-commit run --all-files                # ruff, typos, gitleaks, file checks (also on commit)
 ```
@@ -37,13 +38,19 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
   - `chains.py`: what the planner's verbs (pick, place) expand to;
   - `params.py`: every number, each with its source;
   - `geometry.py`: the camera and arm model;
-  - `calibration/`: the calibration tools;
+  - `planner.py`, `task_loop.py`: the plan and its run;
+  - `arm.py`, `client.py`, `gemma.py`, `vision.py`, `runlog.py`: the arm model, the executor's
+    HTTP client, the model servers' client, looks and boxes, the run log;
+  - `calibration/`: the calibration tools; `checks/`: one-off robot checks;
   - `run_skills.py` (`run-skills`), `plan_brain.py`, `voice_brain.py`.
 - `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's executor (`lekiwi-server`, on the Pi).
   `server.py` takes an `Embodiment` record; `auto_control.py` validates and runs commands.
 - `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm. It's LeKiwi's executor on
   LeKiwi's arm without the base (`so101-desk-server`). `NOTES.md` there is the desk arm's
   working log (results, decisions, open issues); read it first for desk work.
+- `embodiments/sim`: `gemma_bot.sim`, the MuJoCo robots (desk arm, LeKiwi, PiPER) behind the same
+  executor (`so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server`).
+- `embodiments/piper`: `gemma_bot.piper`, the AgileX PiPER's executor (read-only on hardware so far).
 - `configs/<robot>/`: per-robot values. `robot.toml` holds hand-set values with their reasons;
   `calib.json` and `floor_touches.json` hold measured ones. The robot is selected by
   `GEMMA_BOT_ROBOT` (default `lekiwi`; the desk arm is `so101_desk`), through
@@ -56,8 +63,9 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
 
 ## Running on the robots
 
-- **The desk arm's executor** must run in the owner's Terminal, because macOS camera access
-  is Terminal-only: `uv run so101-desk-server --allow-uncalibrated`. Brain tools then use
+- **The desk arm's executor** on macOS must run in the owner's Terminal, because macOS camera
+  access is Terminal-only: `uv run so101-desk-server --allow-uncalibrated`. On Ubuntu it runs
+  over ssh too (docs/setup/so101_desk.md, step 3). Brain tools then use
   `GEMMA_BOT_ROBOT=so101_desk`, e.g. `GEMMA_BOT_ROBOT=so101_desk uv run run-skills reach "light green block"`.
   - If the wrist camera stalls (fresh frames give HTTP 504 while old frames still come
     back), only a restart of that executor brings it back.
