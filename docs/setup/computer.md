@@ -6,16 +6,17 @@ Raspberry Pi instead ([lekiwi.md](lekiwi.md)).
 
 When you've finished this page, go on to [so101_desk.md](so101_desk.md) or [lekiwi.md](lekiwi.md).
 
-> **Tested:** macOS on Apple Silicon. **Untested:** Ubuntu. Its steps below are the usual ones for
-> each tool, but no robot run has been made from Ubuntu yet. Tell us what you had to change.
+> **Tested:** macOS on Apple Silicon, everything. Ubuntu 24.04, in simulation only (Nov 28, an
+> HP laptop: Ryzen 7 4700U, 16 GB, no NVIDIA GPU, so E2B on the CPU with `--small`): sections
+> 2-6 and 9 as written below. No robot run has been made from Ubuntu yet, and voice needs macOS.
 
 ## 1. What you need
 
-| | macOS (tested) | Ubuntu 22.04 / 24.04 (untested) |
+| | macOS (tested) | Ubuntu 24.04 (tested in simulation) |
 |---|---|---|
-| Machine | Apple Silicon (M1 or later) | an NVIDIA GPU (or enough RAM to run on the CPU, much slower) |
+| Machine | Apple Silicon (M1 or later) | an NVIDIA GPU, or the CPU alone (tested: much slower, see section 9) |
 | Memory, both models (default) | **32 GB** or more | **~26 GB** of GPU memory for the two models |
-| Memory, small option (`--small`, E2B only) | **16 GB** (untested) | **~6 GB** of GPU memory |
+| Memory, small option (`--small`, E2B only) | **16 GB** (untested) | **~6 GB** of GPU memory, or **16 GB** of RAM on the CPU (tested) |
 | Free disk | ~23 GB for both models, ~4 GB for E2B only | the same |
 | For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | voice needs macOS for now (see step 7) |
 
@@ -43,18 +44,22 @@ curl -LsSf https://astral.sh/uv/install.sh | sh          # uv: Python and the pr
 **Ubuntu**
 ```bash
 sudo apt update && sudo apt install -y git curl build-essential cmake libportaudio2
-curl -LsSf https://astral.sh/uv/install.sh | sh
+curl -LsSf https://astral.sh/uv/install.sh | sh          # into ~/.local/bin: open a new terminal after it
 ```
 
 ## 3. The repository and its Python environment
 
 ```bash
 mkdir -p ~/Work && cd ~/Work
-git clone <this repository's URL> gemma-bot
+git clone git@github.com:jrklab/gemma-bot.git gemma-bot
 cd gemma-bot
 uv sync --all-packages --all-extras    # Python 3.12, every package, and the extras (voice, demos)
-uv run pytest -q -p no:cacheprovider   # ~3 min; no robot or model needed. All should pass
+uv run pytest -q -p no:cacheprovider   # no robot or model needed. All should pass
 ```
+
+The repository is private: the clone needs a GitHub account with access to it, and an SSH key
+added to that account (or `gh auth login`, then clone with `gh repo clone jrklab/gemma-bot`). The
+tests take ~3 min on an M-series Mac and ~8 min on a laptop CPU (Ryzen 7 4700U).
 
 `--all-extras` adds `sounddevice` (needed by voice) and the demo tools. Install it on the
 computer that runs the brain.
@@ -63,11 +68,16 @@ computer that runs the brain.
 
 **macOS:** `brew install llama.cpp` (tested with 0.7.0).
 
-**Ubuntu (NVIDIA):** build it with CUDA. This needs the NVIDIA driver and CUDA toolkit installed first.
+**Ubuntu:** build it from source (~5 min on a laptop CPU). With an NVIDIA GPU, add
+`-DGGML_CUDA=ON` to the first `cmake` (it needs the NVIDIA driver and CUDA toolkit first); without
+one it runs on the CPU (tested). No sudo: the link goes in `~/.local/bin`, which uv's installer put
+on your PATH.
 ```bash
-git clone https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp
-cmake -B build -DGGML_CUDA=ON && cmake --build build --config Release -j
-sudo ln -s ~/llama.cpp/build/bin/llama-server /usr/local/bin/llama-server
+git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp
+cmake -B build -DCMAKE_BUILD_TYPE=Release            # NVIDIA: add -DGGML_CUDA=ON
+cmake --build build --config Release -j --target llama-server
+mkdir -p ~/.local/bin && ln -sf ~/llama.cpp/build/bin/llama-server ~/.local/bin/llama-server
+llama-server --version
 ```
 
 ## 5. The Gemma 4 models
@@ -192,8 +202,19 @@ Before touching a robot, run a simulated desk arm with a brick and a bowl:
 ```bash
 uv run so101-sim-server                                                   # terminal 1: http://127.0.0.1:8001
 GEMMA_BOT_ROBOT=so101_sim uv run run-skills pick "dark green brick" --no-drive   # terminal 2
+```
+The pick leaves the brick in the jaws. Stop the sim (Ctrl-C in terminal 1) and start it again,
+so the brick is back on the table, then:
+```bash
 GEMMA_BOT_ROBOT=so101_sim uv run plan-brain "put the dark green brick in the grey paper bowl" \
   --height "grey paper bowl=0.025"
 ```
-If these end in `ok=True` and `SUCCESS`, the computer is ready. The logs and frames are in
-`runs/<time>-skills-pick/` and `runs/<time>-plan/`.
+Add `--small` to both if you run E2B alone. If these end in `ok=True` and `SUCCESS`, the computer
+is ready. The logs and frames are in `runs/<time>-skills-pick/` and `runs/<time>-plan/`. With
+`--small`, a `NOT DONE` now and then is expected (about 1 in 3 for this task, section 6.1); run it
+again.
+
+On Ubuntu without a screen (over SSH), the sim renders offscreen with EGL by itself. On the
+Ryzen 7 4700U laptop with E2B on the CPU, the pick took 67 s and the bowl task 146 s (`SUCCESS`;
+an earlier try ended `NOT DONE` after 6 min, a place refused at the wrist's limit). On an M-series
+Mac with both models the bowl task takes about a minute.

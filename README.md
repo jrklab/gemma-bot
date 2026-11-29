@@ -41,7 +41,7 @@ The brain picks the robot with `GEMMA_BOT_ROBOT` (`lekiwi` by default; `so101_de
 Step-by-step guides take a first-time user from a bare computer to a pick-and-place task, typed
 or spoken:
 
-1. **[The computer](docs/setup/computer.md)** (macOS, or Ubuntu, untested): uv, the
+1. **[The computer](docs/setup/computer.md)** (macOS; Ubuntu tested in simulation only): uv, the
    repository, llama.cpp and the Gemma 4 models, voice, and a check in simulation. Do this first.
 2. **[The SO-101 desk arm](docs/setup/so101_desk.md):** parts, wiring, the executor,
    calibration, first moves, then typed and spoken tasks.
