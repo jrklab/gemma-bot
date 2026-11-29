@@ -153,6 +153,14 @@ def world(monkeypatch):
     monkeypatch.setattr(chains, "pick", pick)
     monkeypatch.setattr(chains, "place_in", place("in"))
     monkeypatch.setattr(chains, "place_next_to", place("next_to"))
+
+    def put_down(sk):
+        r = do("put_down", sk)
+        if r.ok:
+            sk.gripped = False
+        return r
+
+    monkeypatch.setattr(actions, "put_down", put_down)
     monkeypatch.setattr(actions, "hover_at", lambda sk, h: (w.calls.append("hover"), Result(w.hover_ok))[1])
     return w
 
@@ -165,9 +173,17 @@ def test_parse_plan():
     steps = parse_plan('pick "red block"\nplace "red block" in "cup"\ndone')
     assert steps == [Step("pick", "red block"), Step("place", "red block", "in", "cup")]
     assert str(steps[1]) == 'place "red block" in "cup"'
-    for bad in ('pick "a" in "b"', 'place "a" under "b"', 'push "a" in "b"', "hello", "done"):
+    for bad in ('pick "a" in "b"', 'put_down "a" in "b"', 'place "a" under "b"', 'push "a" in "b"', "hello", "done"):
         with pytest.raises(ValueError):
             parse_plan(bad)
+
+
+def test_a_place_on_the_table_is_a_put_down():
+    # what both models wrote for "drop the brick" (Nov 28)
+    for line in ('put_down "brick"', 'place "brick" on "table"', 'place "brick" in "table"', 'place "brick" on "floor"'):
+        assert parse_plan(line) == [Step("put_down", "brick")], line
+    assert str(Step("put_down", "brick")) == 'put_down "brick"'
+    assert parse_plan('place "brick" on "plate"') == [Step("place", "brick", "on", "plate")]
 
 
 def test_check_plan():
@@ -181,6 +197,8 @@ def test_check_plan():
     assert check_plan(parse_plan('place "a" in "cup"'), SUPPORTED, "a") == []
     assert any("not holding" in p for p in check_plan(parse_plan('place "a" in "cup"'), SUPPORTED, None))
     assert any("push" in p for p in check_plan(parse_plan('push "a" toward "b"'), SUPPORTED, None))
+    assert check_plan(parse_plan('pick "a"\nput_down "a"'), SUPPORTED, None) == []
+    assert any("not holding" in p for p in check_plan(parse_plan('put_down "a"'), SUPPORTED, None))
 
 
 def test_runs_the_steps_on_the_chains_and_tracks_what_is_held(world):
@@ -188,6 +206,36 @@ def test_runs_the_steps_on_the_chains_and_tracks_what_is_held(world):
     ok, _ = brain(FakePlanner('pick "red block"\nplace "red block" in "cup"\ndone'), sk).run("red in cup")
     assert ok and world.calls == ["pick red block", "place red block in cup"], world.calls
     assert sk.holding is None
+
+
+def test_a_pick_alone_ends_holding(world):
+    sk = FakeSkills()
+    ok, _ = brain(FakePlanner('pick "red block"\ndone'), sk).run("pick the red block")
+    assert ok and world.calls == ["pick red block"] and sk.holding == "red block", world.calls
+
+
+def test_a_held_object_is_put_down(world):
+    sk = FakeSkills()
+    sk.gripped = True
+    ok, _ = brain(FakePlanner('put_down "red block"\ndone'), sk, holding="red block").run("drop it")
+    assert ok and world.calls == ["put_down"] and sk.holding is None, world.calls
+
+
+def test_a_put_down_that_lets_go_of_nothing_keeps_holding(world):
+    sk = FakeSkills()
+    sk.gripped = True
+    world.fail["put_down"] = 1
+    b = brain(FakePlanner('put_down "red block"\ndone', 'put_down "red block"\ndone'), sk, holding="red block")
+    ok, _ = b.run("drop it")
+    assert ok and world.calls.count("put_down") == 2 and sk.holding is None, world.calls
+
+
+def test_a_pick_of_what_is_already_held_is_dropped_from_the_plan(world):
+    sk = FakeSkills()
+    sk.gripped = True
+    plan = 'pick "red block"\nplace "red block" in "cup"\ndone'
+    ok, _ = brain(FakePlanner(plan), sk, holding="red block").run("put it in the cup")
+    assert ok and world.calls == ["place red block in cup"], world.calls
 
 
 def test_unsupported_plan_moves_nothing(world):

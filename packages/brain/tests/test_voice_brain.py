@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from gemma_bot.brain import voice_brain as vb
-from gemma_bot.brain.common.planner import parse_plan
+from gemma_bot.brain.common.planner import Step, parse_plan
 
 
 @pytest.mark.parametrize(
@@ -153,3 +153,24 @@ def test_the_height_question_is_asked_again_then_given_up(monkeypatch):
                     "I didn't get a height. How tall is the grey paper bowl, in centimetres?"]
     answers = iter(["no idea", "pass"])
     assert vb.ask_height(Voice(), Mic(), "auto", "grey paper bowl") is None
+
+
+def test_sounds_that_arent_speech_are_nothing_heard():
+    # whisper's marks, planned as tasks before (Nov 21: "[BLANK_AUDIO]" became a pick and a place)
+    for out in ("[BLANK_AUDIO]", " [Pause]\n", "(music)", "[ Silence ] (wind)", "", " . "):
+        assert vb.spoken_text(out, "", "auto") == "", out
+    assert vb.spoken_text(" pick the red brick\n", "", "en") == "pick the red brick"
+    assert vb.spoken_text("把红色的积木捡起来", "", "auto") == "把红色的积木捡起来"
+
+
+def test_a_language_nobody_speaks_to_it_is_nothing_heard():
+    ja = "whisper_full_with_state: auto-detected language: ja (p = 0.61)"
+    assert vb.spoken_text("わー、一個と一個と", ja, "auto") == ""
+    en = "whisper_full_with_state: auto-detected language: en (p = 0.95)"
+    assert vb.spoken_text("pick the red brick", en, "auto") == "pick the red brick"
+    assert vb.spoken_text("pick the red brick", ja, "en") == "pick the red brick"  # a set language is trusted
+
+
+def test_a_put_down_is_read_back():
+    assert vb.plan_words([Step("put_down", "red brick")]) == "put the red brick down"
+    assert vb.plan_words([Step("pick", "red brick"), Step("put_down", "red brick")]) == "pick the red brick, put it down"

@@ -45,8 +45,8 @@ from gemma_bot.brain.common.robot import OperatorTookOverError, RobotError
 from gemma_bot.brain.common.runlog import Log
 from gemma_bot.brain.primitives import Result, Skills
 
-# What the chains can run: (verb, relation).
-SUPPORTED = {("pick", None), ("place", "in"), ("place", "next_to")}
+# What the chains can run: (verb, relation). put_down: actions.put_down, at the reach point.
+SUPPORTED = {("pick", None), ("place", "in"), ("place", "next_to"), ("put_down", None)}
 # The cameras every chain uses (by role, as the robot describes them): with a base, the front
 # one finds and approaches; without one (the desk arm) the wrist camera's search does it all.
 REQUIRED_CAMERAS = ("front", "wrist")
@@ -91,9 +91,15 @@ class PlanBrain:
         print(f"plan ({a.ms / 1000:.1f} s):\n  " + "\n  ".join(map(str, steps)))
         if self.held_unnamed:
             self.held_unnamed = False
-            self.holding = steps[0].obj if steps and steps[0].verb == "place" else "object in the gripper"
+            self.holding = steps[0].obj if steps and steps[0].verb in ("place", "put_down") else "object in the gripper"
             self.sk.holding = self.holding
             self.log.ev("held_at_start", named=self.holding)
+        if len(steps) > 1 and steps[0] == Step("pick", self.holding):
+            # A pick of what's already held, then the rest: E2B writes one in front of a place
+            # though told what the gripper holds (Nov 28: holding the dark green brick, "put the
+            # brick in the grey paper bowl"). Planned from there, not refused.
+            self.log.ev("held_pick_dropped", step=str(steps[0]))
+            steps = steps[1:]
         problems = check_plan(steps, SUPPORTED, self.holding)
         if problems:
             self.log.ev("plan_rejected", problems=problems)
@@ -173,9 +179,20 @@ class PlanBrain:
                 self._park()
         return Result(False, f"failed {tries} times ({'; '.join(reasons)})", r.data)
 
+    def put_down(self) -> Result:
+        """The held object set down on the table over the reach point (actions.put_down, as the
+        trials do after each pick: 9 of 9 on the desk arm, Nov 28). Not retried: a failure
+        before letting go goes to the planner, still holding."""
+        r = actions.put_down(self.sk)
+        if not self.sk.held():
+            self.sk.holding = None
+        return r
+
     def run_step(self, s: Step) -> Result:
         if s.verb == "pick":
             return self.pick(s.obj)
+        if s.verb == "put_down":
+            return self.put_down()
         return self.place(s.rel, s.target)
 
     def fold(self) -> str:
@@ -211,7 +228,7 @@ class PlanBrain:
         """The plan's remaining steps (`steps`, the failed one first) to run again, from what the
         gripper holds now: a place whose object isn't held any more (it fell, or missed the
         target) gets its pick back in front; a pick that got hold of its object after all goes."""
-        if failed.verb == "place" and self.holding != failed.obj:
+        if failed.verb in ("place", "put_down") and self.holding != failed.obj:
             return [Step("pick", failed.obj), *steps]
         if failed.verb == "pick" and self.holding == failed.obj:
             return steps[1:]

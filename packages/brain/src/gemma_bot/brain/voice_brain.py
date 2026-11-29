@@ -142,20 +142,40 @@ class Mic:
 
 
 def transcribe(audio: np.ndarray, lang: str) -> str:
-    """whisper.cpp's text of 16 kHz int16 audio."""
+    """whisper.cpp's text of 16 kHz int16 audio, as spoken_text: "" for no speech."""
     with tempfile.NamedTemporaryFile(suffix=".wav") as f:
         with wave.open(f.name, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(RATE)
             w.writeframes(audio.tobytes())
-        p = subprocess.run(
-            ["whisper-cli", "-m", str(WHISPER_MODEL), "-f", f.name, "-l", lang, "-nt", "-np"],
+        p = subprocess.run(  # without -np: its log (stderr) names the language it detected
+            ["whisper-cli", "-m", str(WHISPER_MODEL), "-f", f.name, "-l", lang, "-nt"],
             capture_output=True,
             text=True,
             timeout=60,
         )
-    return " ".join(line.strip() for line in p.stdout.splitlines() if line.strip())
+    return spoken_text(p.stdout, p.stderr, lang)
+
+
+# What whisper writes for sounds that aren't speech: "[BLANK_AUDIO]", "[Pause]", "(music)".
+NOT_SPEECH = re.compile(r"\[[^\]]*\]|\([^)]*\)")
+# The languages spoken to it (--lang auto): the fixed answers' (ANSWERS)
+SPOKEN = ("en", "zh")
+
+
+def spoken_text(out: str, log: str, lang: str) -> str:
+    """The words in whisper's output, "" when there are none to plan from: only its marks for
+    sounds that aren't speech, or (lang auto) a language nobody speaks to it. Both were planned
+    as tasks before (Nov 21): "[BLANK_AUDIO]" became pick the pink block and place it in the
+    bowl, and a mutter heard as Japanese ("わー、一個と一個と") a pick, a pick and a place."""
+    text = " ".join(line.strip() for line in out.splitlines() if line.strip())
+    if not re.search(r"[A-Za-z0-9一-鿿]", NOT_SPEECH.sub("", text)):
+        return ""
+    found = re.search(r"auto-detected language: (\w+)", log)
+    if lang == "auto" and found and found.group(1) not in SPOKEN:
+        return ""
+    return text
 
 
 def _edits(a: str, b: str) -> int:
@@ -325,6 +345,8 @@ def plan_words(steps: list[Step]) -> str:
     for s in steps:
         if s.verb == "pick":
             parts.append(f"pick the {s.obj}")
+        elif s.verb == "put_down":
+            parts.append("put it down" if parts else f"put the {s.obj} down")
         else:
             parts.append(f"put it {rel.get(s.rel, s.rel)} the {s.target}")
     pairs = [", ".join(parts[i : i + 2]) for i in range(0, len(parts), 2)]
@@ -344,11 +366,14 @@ class SpokenLog(Log):
             verb, rest = kw["step"].split(" ", 1)
             names = re.findall(r'"([^"]+)"', rest)
             if kw.get("ok"):
-                self.voice.say(
-                    f"Got the {names[0]}." if verb == "pick" else f"The {names[0]} is in the {names[-1]}."
-                )
+                if verb == "pick":
+                    self.voice.say(f"Got the {names[0]}.")
+                elif verb == "put_down":
+                    self.voice.say(f"The {names[0]} is down.")
+                else:
+                    self.voice.say(f"The {names[0]} is {'next to' if 'next_to' in rest else 'in'} the {names[-1]}.")
             else:
-                self.voice.say(f"Couldn't {verb} the {names[0]}. Trying again.")
+                self.voice.say(f"Couldn't {verb.replace('_', ' ')} the {names[0]}. Trying again.")
         elif kind == "turn_to_remembered":
             self.voice.say(f"Turning to the {kw['obj']}.")
 

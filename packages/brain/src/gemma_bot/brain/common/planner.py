@@ -15,8 +15,8 @@
 # limitations under the License.
 
 """Goal-level task plans from Gemma 4 26B: a task sentence and the two camera frames in,
-2-8 lines of `pick "x"` / `place "x" <rel> "y"` / `push "x" toward "y"` out, limited by a
-grammar. The planner only names verbs, objects and relations; code expands each verb into
+1-8 lines of `pick "x"` / `place "x" <rel> "y"` / `put_down "x"` / `push "x" toward "y"` out,
+limited by a grammar. The planner only names verbs, objects and relations; code expands each verb into
 skills. Benchmarked Oct 26: 15 of 16 reworded tasks correct in ~0.8 s.
 """
 
@@ -30,7 +30,10 @@ RELATIONS = ("in", "on", "next_to", "left_of", "right_of", "front_of", "behind")
 STEPS_HELP = """Steps:
 pick <obj>
 place <obj> <rel> <obj>      rel: in on next_to left_of right_of front_of behind
+put_down <obj>               set the held object down on the table, in front of the robot
 push <obj> toward <obj>
+Only the steps the task asks for: a task that only picks something ends holding it. Never pick
+what the gripper already holds.
 <obj> is a short quoted noun phrase naming one thing in the task's own words, with the task's colour
 when it gives one (the robot finds objects by these names). Add a colour you see only when the
 images show more than one such thing and the colour tells them apart."""
@@ -49,6 +52,12 @@ done
 Example. Task: put the block in the box (the images show a red block and a green block; the red one is nearer)
 pick "red block"
 place "red block" in "box"
+done
+Example. Task: pick up the blue cup
+pick "blue cup"
+done
+Example. Task: drop the cup (the gripper holds the blue cup)
+put_down "blue cup"
 done"""
 
 REPLAN_SYSTEM = f"""You control a mobile robot arm. Image 1: front camera. Image 2: wrist camera.
@@ -56,11 +65,14 @@ A step of the task failed. Write the steps that still need doing, one per line, 
 Start from what the robot holds now. {STEPS_HELP}"""
 
 PLAN_GBNF = r'''root ::= (step "\n"){1,8} "done"
-step ::= "pick " o | "place " o " " rel " " o | "push " o " toward " o
+step ::= "pick " o | "place " o " " rel " " o | "put_down " o | "push " o " toward " o
 rel ::= "in" | "on" | "next_to" | "left_of" | "right_of" | "front_of" | "behind"
 o ::= "\"" [a-z ]{1,24} "\""'''
 
-_STEP = re.compile(r'^(pick|place|push)\s+"([^"]+)"(?:\s+(\w+)\s+"([^"]+)")?$')
+_STEP = re.compile(r'^(pick|place|put_down|push)\s+"([^"]+)"(?:\s+(\w+)\s+"([^"]+)")?$')
+# A place on one of these is a put-down: what the planner writes for "drop it" or "put it down"
+# (both models, Nov 28: place "dark green brick" on "table"; E2B: in "table").
+SURFACES = ("table", "floor", "desk", "ground")
 
 
 @dataclass(frozen=True)
@@ -71,8 +83,8 @@ class Step:
     target: str | None = None
 
     def __str__(self) -> str:
-        if self.verb == "pick":
-            return f'pick "{self.obj}"'
+        if self.verb in ("pick", "put_down"):
+            return f'{self.verb} "{self.obj}"'
         return f'{self.verb} "{self.obj}" {self.rel} "{self.target}"'
 
 
@@ -87,8 +99,10 @@ def parse_plan(text: str) -> list[Step]:
         if not m:
             raise ValueError(f"not a plan step: {line!r}")
         verb, obj, rel, target = m.groups()
-        if verb == "pick" and rel:
-            raise ValueError(f"pick takes one object: {line!r}")
+        if verb in ("pick", "put_down") and rel:
+            raise ValueError(f"{verb} takes one object: {line!r}")
+        if verb == "place" and rel in ("on", "in") and target.strip() in SURFACES:
+            verb, rel, target = "put_down", None, None
         if verb == "place" and rel not in RELATIONS:
             raise ValueError(f"unknown relation: {line!r}")
         if verb == "push" and rel != "toward":
@@ -121,7 +135,7 @@ def check_plan(steps: list[Step], supported: set[tuple[str, str | None]], holdin
             if held:
                 problems.append(f"step {i} ({s}): already holding the {held}")
             held = s.obj
-        elif s.verb == "place":
+        elif s.verb in ("place", "put_down"):
             if held != s.obj:
                 problems.append(f"step {i} ({s}): not holding the {s.obj}")
             held = None
