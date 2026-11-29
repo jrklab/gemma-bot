@@ -52,9 +52,14 @@ def _mic(blocks):
     return m
 
 
+def _sound(n, amplitude, offset=0):
+    """A block of sound: `amplitude` either side of the microphone's `offset`."""
+    return (offset + amplitude * (-1) ** np.arange(n)).astype(np.int16)
+
+
 def test_an_utterance_runs_from_the_first_loud_block_to_a_second_of_quiet():
     n = int(vb.RATE * vb.BLOCK_S)
-    quiet, loud = np.full(n, 20, np.int16), np.full(n, 3000, np.int16)
+    quiet, loud = _sound(n, 20), _sound(n, 3000)
     gap = int(vb.QUIET_S / vb.BLOCK_S) + 1
     m = _mic([quiet] * 10 + [loud] * 20 + [quiet] * 5 + [loud] * 5 + [quiet] * gap + [loud] * 3)
     got = m.utterance()
@@ -64,7 +69,14 @@ def test_an_utterance_runs_from_the_first_loud_block_to_a_second_of_quiet():
 
 def test_nothing_said_in_time_is_none():
     n = int(vb.RATE * vb.BLOCK_S)
-    m = _mic([np.full(n, 20, np.int16)] * 10)
+    m = _mic([_sound(n, 20)] * 10)
+    assert m.utterance(wait_s=0.0) is None
+
+
+def test_a_microphones_offset_is_not_sound():
+    # HP-15z's built-in microphone, Nov 28: mean 2423, the room 13 about it
+    n = int(vb.RATE * vb.BLOCK_S)
+    m = _mic([_sound(n, 13, offset=2423)] * 10)
     assert m.utterance(wait_s=0.0) is None
 
 

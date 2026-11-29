@@ -28,8 +28,8 @@ gamepad's RB and the web page's STOP stay the emergency stops: speech takes a se
 Speech to text: whisper.cpp (whisper-cli, the small model: on the owner's voice through the Anker
 PowerConf it got every task command exactly in ~0.3 s, Nov 11; Gemma E2B 4 of 9). The words go to
 the planner as a typed goal does (plan_brain.py, which works as before without any of this).
-Speech out: macOS `say` on the PowerConf. Answers with fixed choices (go/cancel, stop) take the
-nearest allowed word: whisper heard "Go." as "Goal." on the same recordings.
+Speech out: macOS `say` on the PowerConf, or `spd-say` on Linux (Voice). Answers with fixed
+choices (go/cancel, stop) take the nearest allowed word: whisper heard "Go." as "Goal." on the same recordings.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ import logging
 import os
 import queue
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,7 +122,10 @@ class Mic:
                 b = self.blocks.get(timeout=0.2)
             except queue.Empty:
                 continue
-            rms = float(np.sqrt(np.mean(b.astype(np.float64) ** 2)))
+            # Loudness about the block's mean: a microphone's DC offset isn't sound (HP-15z's
+            # built-in digital microphone, Nov 28: mean 2423, the room 13 about it; raw, every
+            # block read "loud" and each utterance ran to MAX_UTTERANCE_S).
+            rms = float(np.std(b.astype(np.float64)))
             loud = rms > max(MIN_SPEECH_RMS, SPEECH_OVER_NOISE * self.noise)
             if not got:
                 if loud:
@@ -278,22 +282,33 @@ def _cm(metres: float) -> str:
 
 
 class Voice:
-    """macOS `say`, one sentence after another, on the speakerphone when it's there."""
+    """Speech out, one sentence after another: macOS `say`, on the speakerphone when it's there;
+    elsewhere speech-dispatcher's `spd-say` (on Ubuntu's desktop by default, espeak-ng behind
+    it; HP-15z, Nov 28) on the default output, PipeWire's choice."""
 
     def __init__(self):
-        devices = subprocess.run(["say", "-a", "?"], capture_output=True, text=True).stdout
-        self.device = next((ln.split(None, 1)[0] for ln in devices.splitlines() if DEVICE_NAME in ln), None)
+        self.mac = sys.platform == "darwin"
+        self.device = None
+        if self.mac:
+            devices = subprocess.run(["say", "-a", "?"], capture_output=True, text=True).stdout
+            self.device = next((ln.split(None, 1)[0] for ln in devices.splitlines() if DEVICE_NAME in ln), None)
+        elif shutil.which("spd-say") is None:
+            raise SystemExit("voice-brain: no speech output: install speech-dispatcher "
+                             "(sudo apt install speech-dispatcher), or use plan-brain")
         self.q: queue.Queue = queue.Queue()
         threading.Thread(target=self._loop, daemon=True).start()
 
     def _loop(self) -> None:
         while True:
             text = self.q.get()
-            # A moment of silence first: the speakerphone fades in when a sentence opens its
-            # stream, and the first word came out low (owner, Nov 11).
-            subprocess.run(
-                ["say"] + (["-a", self.device] if self.device else []) + [f"[[slnc {LEAD_IN_MS}]] {text}"]
-            )
+            if self.mac:
+                # A moment of silence first: the speakerphone fades in when a sentence opens its
+                # stream, and the first word came out low (owner, Nov 11).
+                subprocess.run(
+                    ["say"] + (["-a", self.device] if self.device else []) + [f"[[slnc {LEAD_IN_MS}]] {text}"]
+                )
+            else:
+                subprocess.run(["spd-say", "--wait", text])
             self.q.task_done()
 
     def say(self, text: str, wait: bool = False) -> None:

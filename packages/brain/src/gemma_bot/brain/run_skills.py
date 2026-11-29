@@ -57,7 +57,7 @@ def main() -> None:
     ap.add_argument("--back", type=float, default=0.40, help="trials: base backs up this far (m) between picks")
     ap.add_argument("--put-rolls", default="",
                     help="trials: wrist rolls (deg, comma-separated, used in turn) to put each brick down at; "
-                    "default roll 0, where the jaws are square to the arm")
+                    "default roll 0, where the jaws are square to the arm; a list starting negative needs '=': --put-rolls=-30,60")
     ap.add_argument("obj", nargs="?", default="red block")
     ap.add_argument("--to", default="paper cup", help="the container (place-in) or the reference object (next-to)")
     ap.add_argument("--no-drive", action="store_true")
