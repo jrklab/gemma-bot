@@ -14,7 +14,7 @@ dependencies = [
     "gemma-bot-protocol",
     "gemma-bot-models",
     "numpy",
-    "opencv-python",
+    "opencv-python-headless>=4.9.0,<4.14.0",  # as the executor's: one cv2 in the environment (two builds overwrite each other's files)
 ]
 
 [project.optional-dependencies]
