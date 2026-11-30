@@ -90,11 +90,13 @@ def test_the_gripper_holds_at_half_torque_and_its_measured_gain():
 def executor(monkeypatch, tmp_path):
     robot = SO101Sim(SO101SimConfig(calibration_dir=tmp_path))
     bridge = RobotBridge(robot)
-    bridge.start()
-    monkeypatch.setattr(server, "bridge", bridge)
-    monkeypatch.setattr(server, "EMBODIMENT", SO101_SIM)
-    yield TestClient(server.app)
-    bridge.stop()
+    try:  # a start that fails (a frame too old) must not leave the sim's threads running for later tests
+        bridge.start()
+        monkeypatch.setattr(server, "bridge", bridge)
+        monkeypatch.setattr(server, "EMBODIMENT", SO101_SIM)
+        yield TestClient(server.app)
+    finally:
+        bridge.stop()
 
 
 def _wait(client, timeout=10.0):

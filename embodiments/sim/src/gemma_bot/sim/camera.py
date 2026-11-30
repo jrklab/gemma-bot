@@ -9,6 +9,7 @@ colour and noise)."""
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from dataclasses import dataclass
@@ -19,6 +20,12 @@ import numpy as np
 from gemma_bot.executor.camera import Camera, CameraConfig
 from gemma_bot.sim import model
 from gemma_bot.sim.world import SimWorld
+
+# GEMMA_BOT_SIM_SHADOWS=0 draws the cameras without shadows, for computers with no GPU (CI). In
+# software (Mesa llvmpipe or OSMesa, 2 cores of HP-15z, Nov 29) a 835x630 front frame took 611 ms
+# with shadows and 120 ms without; the map size barely matters (398 ms at 512), so it is the
+# shadow passes. At ~1 frame/s, reads that want a frame under 500 ms old failed.
+SHADOWS = os.environ.get("GEMMA_BOT_SIM_SHADOWS", "1") != "0"
 
 logger = logging.getLogger(__name__)
 
@@ -113,6 +120,8 @@ class SimCamera(Camera):
                 t = time.monotonic()
                 with self.world.lock:
                     renderer.update_scene(self.world.d, camera=self.config.name)
+                if not SHADOWS:
+                    renderer.scene.flags[mujoco.mjtRndFlag.mjRND_SHADOW] = False
                 frame = model.frame(renderer.render(), lens)
                 sensor = getattr(self.world, "sensors", {}).get(self.config.name)  # each frame: a trial may change it
                 frame = develop(frame, sensor, rng) if sensor is not None else frame.copy()

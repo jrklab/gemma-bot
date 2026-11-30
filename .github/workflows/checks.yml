@@ -18,9 +18,9 @@ jobs:
   pre-commit:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - uses: actions/cache@v4
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.3  # no floating major tag; enable-cache defaults to auto
+      - uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
@@ -30,14 +30,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      # The sim renders with EGL by default (gemma_bot.sim); a runner has no GPU, so use OSMesa.
+      # The sim renders with EGL by default (gemma_bot.sim); a runner has no GPU, so use OSMesa,
+      # and draw the sim's cameras without shadows: in software a frame took ~610 ms with them
+      # and ~120 ms without, and at ~1 frame/s the LeKiwi sim's start failed on a stale frame
+      # (gemma_bot.sim.camera.SHADOWS).
       MUJOCO_GL: osmesa
       PYOPENGL_PLATFORM: osmesa
+      GEMMA_BOT_SIM_SHADOWS: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libosmesa6
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
+      - uses: astral-sh/setup-uv@v10.3.3  # no floating major tag; enable-cache defaults to auto
       - run: uv sync --all-packages --locked
       - run: uv run pytest -q -p no:cacheprovider

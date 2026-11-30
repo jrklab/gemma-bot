@@ -257,3 +257,7 @@ On Ubuntu without a screen (over SSH), the sim renders offscreen with EGL by its
 Ryzen 7 4700U laptop with E2B on the CPU, the pick took 67 s and the bowl task 146 s (`SUCCESS`;
 an earlier try ended `NOT DONE` after 6 min, a place refused at the wrist's limit). On an M-series
 Mac with both models the bowl task takes about a minute.
+
+On a computer with no GPU at all (CI), the sim draws in software, which is slow with shadows: a
+camera frame took about 610 ms on 2 cores, so `GEMMA_BOT_SIM_SHADOWS=0` turns them off (about
+120 ms), with `MUJOCO_GL=osmesa`. The CI workflow sets both.

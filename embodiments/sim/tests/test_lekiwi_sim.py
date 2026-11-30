@@ -82,11 +82,13 @@ def test_a_turn_turns_about_the_measured_turn_centre(robot):
 def executor(monkeypatch, tmp_path):
     robot = LeKiwiSim(LeKiwiSimConfig(calibration_dir=tmp_path, scene=None))
     bridge = RobotBridge(robot)
-    bridge.start()
-    monkeypatch.setattr(server, "bridge", bridge)
-    monkeypatch.setattr(server, "EMBODIMENT", LEKIWI_SIM)
-    yield TestClient(server.app), robot
-    bridge.stop()
+    try:  # a start that fails (a frame too old) must not leave the sim's threads running for later tests
+        bridge.start()
+        monkeypatch.setattr(server, "bridge", bridge)
+        monkeypatch.setattr(server, "EMBODIMENT", LEKIWI_SIM)
+        yield TestClient(server.app), robot
+    finally:
+        bridge.stop()
 
 
 def test_lekiwis_executor_drives_the_simulated_base_by_its_odometry(executor):
