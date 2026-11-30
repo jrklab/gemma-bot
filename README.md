@@ -105,6 +105,9 @@ uv run ruff check packages embodiments   # lint
 uv run pre-commit install                # once: ruff, typos, gitleaks and file checks on each commit
 ```
 
+The same checks run on every pull request (`.github/workflows/checks.yml`); how to propose a
+change is in [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
 What a change is expected to carry, and what to check when reviewing one:
 
 - **Numbers live in `params.py`**, each with its source (`SPEC`, `RULE`, `DEMO`, `CALIB`,
