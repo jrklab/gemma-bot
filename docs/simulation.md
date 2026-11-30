@@ -133,7 +133,7 @@ the world. Uses:
 ```
   brain (Mac)                                executor (Pi for LeKiwi, Mac for the desk arm)
   ──────────                                 ────────────────────────────────────────────────
-  plan_brain / run_skills                    gemma_bot.lekiwi.server  (FastAPI, /v1, web page)
+  plan_brain / run_skills                    gemma_bot.executor.server  (FastAPI, /v1, web page)
     task_loop → planner (Gemma 26B :8081)      │
     chains → actions → primitives (Skills)     ├─ auto_control.AutoController
       Arm: IK, trajectories (models/)          │    validates every command (reach, speed,
@@ -160,7 +160,7 @@ started with a different `Embodiment` (`so101_desk/server.py`). The `Robot` is t
 `embodiments/sim`, works like `so101_desk`:
 
 ```
-  so101-sim-server = gemma_bot.lekiwi.server  +  Embodiment(name="so101_sim", make_robot=…)
+  so101-sim-server = gemma_bot.executor.server  +  Embodiment(name="so101_sim", make_robot=…)
                                                    │
                                                    └─ SO101Sim(SO101Desk)
                                                         bus     = SimBus      (the STS3215s, in ticks)

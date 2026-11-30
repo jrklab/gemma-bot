@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gemma_bot import protocol
-from gemma_bot.lekiwi import auto_control, server
+from gemma_bot.executor import auto_control, server
 from gemma_bot.models import arm_models
 from gemma_bot.piper.bridge import PiperBridge
 from gemma_bot.piper.io import JOINTS, Frame, Reading

@@ -56,7 +56,7 @@ internet over the Hub, so the repo arrives as a git bundle and the packages inst
 ```bash
 cd ~/Work/gemma-bot
 ~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
-    -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
+    -e packages/protocol -e packages/models -e packages/feetech -e packages/executor -e embodiments/lekiwi
 ```
 
 The brain calls the `/v1` paths; the server also answers at the paths before `/v1` (`/auto/...`,

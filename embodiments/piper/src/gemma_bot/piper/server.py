@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 
-from gemma_bot.lekiwi import server
+from gemma_bot.executor import server
 
 # The Pika's camera, with depth; no front or scene camera on this arm.
 CAMERAS = {"wrist": "arm"}

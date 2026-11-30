@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The SO-101 desk arm's executor: LeKiwi's (gemma_bot.lekiwi.server: /v1, auto mode, the web
+"""The SO-101 desk arm's executor: the shared executor's (gemma_bot.executor.server: /v1, auto mode, the web
 page) on robot.SO101Desk, with no base and the wrist camera only. On this Mac:
 
     uv run so101-desk-server --allow-uncalibrated      # http://127.0.0.1:8000, the brain's --robot
@@ -20,7 +20,7 @@ page) on robot.SO101Desk, with no base and the wrist camera only. On this Mac:
 
 import argparse
 
-from gemma_bot.lekiwi import server
+from gemma_bot.executor import server
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 
 
@@ -43,7 +43,7 @@ def _add_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _make_robot(args: argparse.Namespace) -> SO101Desk:
-    from gemma_bot.lekiwi.camera import OpenCVCameraConfig
+    from gemma_bot.executor.camera import OpenCVCameraConfig
 
     cam = int(args.wrist_camera) if str(args.wrist_camera).isdigit() else args.wrist_camera
     wrist = OpenCVCameraConfig(index_or_path=cam, fps=30, width=640, height=480, warmup_s=2,

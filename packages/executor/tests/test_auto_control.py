@@ -32,7 +32,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from gemma_bot.lekiwi.auto_control import (
+from gemma_bot.executor.auto_control import (
     GRIPPER,
     GRIPPER_EASE_FRACTION,
     GRIPPER_SQUEEZE,

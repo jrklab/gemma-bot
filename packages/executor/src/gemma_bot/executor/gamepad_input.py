@@ -65,7 +65,7 @@ import select
 import threading
 import time
 
-from gemma_bot.lekiwi.robot_bridge import ARM_JOINTS, RobotBridge
+from gemma_bot.executor.robot_bridge import ARM_JOINTS, RobotBridge
 
 logger = logging.getLogger(__name__)
 

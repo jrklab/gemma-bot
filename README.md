@@ -73,9 +73,10 @@ has one event per line: each look, box, move and grip.
 | `packages/protocol` | the `/v1` paths and the robot `Description` (`/v1/describe`): what a robot has |
 | `packages/models` | SO-101 kinematics and joint angles, shared by the brain and the executors |
 | `packages/feetech` | the Feetech STS3215 servo bus and calibration files |
-| [`embodiments/lekiwi`](embodiments/lekiwi) | LeKiwi's executor: safety checks and playback (`auto_control.py`), the web page, gamepad, VR, leader arm |
-| [`embodiments/so101_desk`](embodiments/so101_desk) | the desk arm's executor: LeKiwi's, without the base |
-| `embodiments/piper` | the PiPER's executor |
+| [`packages/executor`](packages/executor) | the executor every robot runs: the `/v1` server, safety checks and playback (`auto_control.py`), the cameras, the web page (status, camera feeds, jogs, STOP, recording), gamepad, VR |
+| [`embodiments/lekiwi`](embodiments/lekiwi) | LeKiwi: its robot class (arm and omni base), `lekiwi-server`, the leader arm and keyboard client |
+| [`embodiments/so101_desk`](embodiments/so101_desk) | the desk arm: LeKiwi's robot class without the base, on the shared executor |
+| `embodiments/piper` | the PiPER: its own bridge (CAN arm, D405 camera) on the shared executor |
 | `embodiments/sim` | the simulated robots (MuJoCo): the desk arm, LeKiwi and the PiPER, behind the same executor code |
 | `configs/<robot>/` | per-robot values: hand-set in `robot.toml` (each with its reason), measured in `calib.json`; sim scenes in `scenes/` |
 | `tools/` | sim trial runners (`sim_trials.py`, `sim_pick_shapes.py`, …) and robot checks |

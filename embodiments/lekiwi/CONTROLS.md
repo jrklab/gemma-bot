@@ -5,6 +5,11 @@ leader arm + keyboard, or a Meta Quest 2. All drive the same robot through the s
 process — see `lekiwi_web_server.md` for the overall project spec and `networking_setup.md`
 for how the Pi's network is set up.
 
+The web page, the gamepad and the VR page are the shared executor's (`packages/executor`,
+`gemma_bot.executor`: `server.py`, `robot_bridge.py`, `gamepad_input.py`, `static/`), so the
+desk arm and the simulated robots serve the same page; the base controls do nothing on a robot
+without a base. The files named below (`robot_bridge.py`, `gamepad_input.py`) are there.
+
 ## Control mode selector
 
 The web app has a **Control** selector (top of the page, under the status bar) with three

@@ -14,7 +14,7 @@
 
 """The SO-101 desk arm's robot class: LeKiwi's arm without the base (gemma_bot.lekiwi.robot). The same six STS3215
 motors, ids 1-6, named as on LeKiwi (arm_shoulder_pan ... arm_gripper), so LeKiwi's executor
-(gemma_bot.lekiwi.robot_bridge, auto_control) runs on it unchanged; no wheels: the base reads
+(gemma_bot.executor.robot_bridge, auto_control) runs on it unchanged; no wheels: the base reads
 still and every base action is dropped. Its calibration is its own file (robots/so101_desk/<id>.json
 under LeRobot's calibration folder, gemma_bot.feetech.calibration_store). It behaves as it did on
 LeRobot's LeKiwi, packet for packet (test_parity_so101_desk_with_lerobot.py at 5ba6e8b, deleted with LeRobot)."""
@@ -26,9 +26,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
+from gemma_bot.executor.camera import CameraConfig
 from gemma_bot.feetech import FeetechBus, Motor, MotorNormMode
 from gemma_bot.feetech.bus import check_if_not_connected
-from gemma_bot.lekiwi.camera import CameraConfig
 from gemma_bot.lekiwi.robot import (
     READ_STATS_EVERY,
     TEMP_READ_EVERY,

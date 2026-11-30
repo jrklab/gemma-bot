@@ -21,8 +21,8 @@ usb_core = pytest.importorskip("usb.core")  # pyusb: the desk arm's package brin
 
 from test_camera_controls import LISTING  # noqa: E402  (the same model's v4l2-ctl listing, Nov 11)
 
-from gemma_bot.lekiwi.camera_controls import CameraControls, parse_ctrls  # noqa: E402
-from gemma_bot.lekiwi.camera_controls_uvc import UvcUsb, units  # noqa: E402
+from gemma_bot.executor.camera_controls import CameraControls, parse_ctrls  # noqa: E402
+from gemma_bot.executor.camera_controls_uvc import UvcUsb, units  # noqa: E402
 
 CT, PU, INTF = 1, 2, 0
 # The probe (Nov 17): {(unit, selector): {request: value}}, absent requests stall.

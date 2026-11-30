@@ -1,4 +1,4 @@
-"""The PiPER's bridge: what LeKiwi's server (gemma_bot.lekiwi.server) asks of a RobotBridge, for an
+"""The PiPER's bridge: what the shared executor (gemma_bot.executor.server) asks of a RobotBridge, for an
 arm behind io.PiperIO and cameras behind io.CameraSource. Its control loop reads the arm, runs
 the auto mode's AutoController (the same validation, trajectories, floor guard, contact stop and
 gripper hold as LeKiwi's) on the readings in degrees, and sends the targets.
@@ -25,7 +25,7 @@ import time
 import cv2
 import numpy as np
 
-from gemma_bot.lekiwi.auto_control import AutoController
+from gemma_bot.executor.auto_control import AutoController
 from gemma_bot.models.arm_models import PIPER
 from gemma_bot.models.joint_angles import DegreeAngles
 from gemma_bot.piper.io import JOINTS, CameraSource, Frame, PiperIO

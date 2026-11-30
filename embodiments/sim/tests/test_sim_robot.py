@@ -12,9 +12,9 @@ mujoco = pytest.importorskip("mujoco")
 from fastapi.testclient import TestClient  # noqa: E402
 
 from gemma_bot import protocol  # noqa: E402
+from gemma_bot.executor import server  # noqa: E402
+from gemma_bot.executor.robot_bridge import RobotBridge  # noqa: E402
 from gemma_bot.feetech import Motor, MotorNormMode  # noqa: E402
-from gemma_bot.lekiwi import server  # noqa: E402
-from gemma_bot.lekiwi.robot_bridge import RobotBridge  # noqa: E402
 from gemma_bot.sim import model  # noqa: E402
 from gemma_bot.sim.bus import ZERO_TICK, SimBus, ticks  # noqa: E402
 from gemma_bot.sim.robot import CAMERA_CALIB, SO101Sim, SO101SimConfig, rest_pose  # noqa: E402

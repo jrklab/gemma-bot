@@ -29,7 +29,7 @@ import array
 import logging
 import struct
 
-from gemma_bot.lekiwi.camera_controls import CONTROLS
+from gemma_bot.executor.camera_controls import CONTROLS
 
 logger = logging.getLogger(__name__)
 

@@ -19,8 +19,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gemma_bot import protocol
-from gemma_bot.lekiwi import server
-from gemma_bot.lekiwi.robot_bridge import MockLeKiwi, RobotBridge
+from gemma_bot.executor import server
+from gemma_bot.executor.robot_bridge import MockLeKiwi, RobotBridge
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 from gemma_bot.so101_desk.server import SO101_DESK
 

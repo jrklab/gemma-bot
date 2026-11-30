@@ -19,7 +19,7 @@ import subprocess
 
 import pytest
 
-from gemma_bot.lekiwi.camera_controls import CONTROLS, CameraControls, parse_ctrls
+from gemma_bot.executor.camera_controls import CONTROLS, CameraControls, parse_ctrls
 
 # v4l2-ctl --list-ctrls-menus on the wrist camera (Innomaker U20CAM-1080p), Nov 11.
 LISTING = """

@@ -20,9 +20,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from gemma_bot import protocol
-from gemma_bot.lekiwi import server
-from gemma_bot.lekiwi.auto_control import IK_ARM_JOINTS
-from gemma_bot.lekiwi.robot_bridge import MockLeKiwi, RobotBridge
+from gemma_bot.executor import server
+from gemma_bot.executor.auto_control import IK_ARM_JOINTS
+from gemma_bot.executor.robot_bridge import MockLeKiwi, RobotBridge
+from gemma_bot.lekiwi.server import LEKIWI
+
+
+@pytest.fixture(autouse=True)
+def lekiwi(monkeypatch):
+    """The shared server, as lekiwi-server runs it: LeKiwi's embodiment."""
+    monkeypatch.setattr(server, "EMBODIMENT", LEKIWI)
 
 
 @pytest.fixture

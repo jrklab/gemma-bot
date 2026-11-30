@@ -39,7 +39,7 @@ needs, not the brain:
 curl -LsSf https://astral.sh/uv/install.sh | sh
 mkdir -p ~/Work && cd ~/Work && git clone <this repository's URL> gemma-bot && cd gemma-bot
 uv venv --python 3.12
-uv pip install -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
+uv pip install -e packages/protocol -e packages/models -e packages/feetech -e packages/executor -e embodiments/lekiwi
 ```
 If the Pi has no internet (for example, it's on its own hotspot), bring the repository over as
 a git bundle and install offline, as `embodiments/lekiwi/lekiwi_web_server.md` describes:
@@ -49,9 +49,9 @@ git bundle create /tmp/gb.bundle <branch> && scp /tmp/gb.bundle lekiwi:/tmp/
 # on the Pi
 cd ~/Work/gemma-bot && git pull --ff-only /tmp/gb.bundle <branch>
 ~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
-    -e packages/protocol -e packages/models -e packages/feetech -e embodiments/lekiwi
+    -e packages/protocol -e packages/models -e packages/feetech -e packages/executor -e embodiments/lekiwi
 ```
-(`packages/feetech` is the servo bus.)
+(`packages/feetech` is the servo bus; `packages/executor`, the server and web page every robot shares.)
 
 **2.3 Try the executor by hand,** first without motors, then with them:
 ```bash

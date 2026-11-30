@@ -141,7 +141,7 @@ function updateJointLoads(joints) {
   });
 }
 
-// --- Stall audio alert (gamepad has no vibration motor -- see CONTROLS.md -- so a beep
+// --- Stall audio alert (gamepad has no vibration motor -- see embodiments/lekiwi/CONTROLS.md -- so a beep
 // substitutes for haptic feedback). Pitch/volume track the worst-stalled joint's severity
 // (0-1, from robot_bridge.py) so the alert reflects how bad the stall is, not just that one
 // exists. A continuous tone (not a one-shot beep) so it's always current with live severity.

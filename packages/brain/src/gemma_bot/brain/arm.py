@@ -38,7 +38,7 @@ from gemma_bot.models.joint_angles import JointAngles
 
 logger = logging.getLogger(__name__)
 # The executor's refusal of a trajectory whose first segment is too fast from its own targets
-# (gemma_bot.lekiwi.auto_control._check_trajectory).
+# (gemma_bot.executor.auto_control._check_trajectory).
 NOT_FROM_HERE = "does the first waypoint start near the current pose"
 
 # This robot's arm (configs/<robot>/robot.toml [arm] model): the SO-101 (LeKiwi, the desk arm) or

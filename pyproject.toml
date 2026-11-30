@@ -1,13 +1,14 @@
 # gemma-bot: one uv workspace. `uv sync --all-packages` makes one environment with every package
-# (the brain, LeKiwi's executor, the shared protocol and models) for development and the tests.
+# (the brain, the shared executor and each robot's, the shared protocol and models) for development and the tests.
 # A robot's computer installs only its executor's package, the brain's computer only the brain's.
 [tool.uv.workspace]
-members = ["packages/protocol", "packages/models", "packages/feetech", "packages/brain", "embodiments/lekiwi", "embodiments/so101_desk", "embodiments/sim", "embodiments/piper"]
+members = ["packages/protocol", "packages/models", "packages/feetech", "packages/executor", "packages/brain", "embodiments/lekiwi", "embodiments/so101_desk", "embodiments/sim", "embodiments/piper"]
 
 [tool.uv.sources]
 gemma-bot-protocol = { workspace = true }
 gemma-bot-models = { workspace = true }
 gemma-bot-feetech = { workspace = true }
+gemma-bot-executor = { workspace = true }
 gemma-bot-brain = { workspace = true }
 gemma-bot-lekiwi = { workspace = true }
 gemma-bot-so101-desk = { workspace = true }
@@ -21,7 +22,7 @@ gemma-bot-piper = { workspace = true }
 dev = ["pytest>=8", "ruff>=0.8", "pre-commit>=4", "httpx>=0.27"]
 
 [tool.pytest.ini_options]
-testpaths = ["packages/brain/tests", "packages/feetech/tests", "embodiments/lekiwi/tests", "embodiments/so101_desk/tests", "embodiments/sim/tests", "embodiments/piper/tests"]
+testpaths = ["packages/brain/tests", "packages/feetech/tests", "packages/executor/tests", "embodiments/lekiwi/tests", "embodiments/so101_desk/tests", "embodiments/sim/tests", "embodiments/piper/tests"]
 
 # As LeRobot's (pyproject.toml there), so code moves between the two without churn.
 [tool.ruff]

@@ -6,7 +6,8 @@ Copyright 2024-2026 The HuggingFace Inc. team, licensed under the Apache License
 (see LICENSE). The derived files say so in their headers and name the LeRobot file each was
 ported from (from the fork jrklab/lerobot at 548f2ec); among them packages/feetech
 (gemma_bot.feetech), ported from lerobot/motors; LeKiwi's robot and camera
-(embodiments/lekiwi: gemma_bot.lekiwi.robot, gemma_bot.lekiwi.camera), ported from
+(gemma_bot.lekiwi.robot in embodiments/lekiwi; gemma_bot.executor.camera in
+packages/executor, shared by every robot), ported from
 lerobot/robots/lekiwi and lerobot/cameras; and the operator's leader arm, keyboard and torque
 feedback (gemma_bot.lekiwi.leader, gemma_bot.lekiwi.keyboard_input,
 gemma_bot.lekiwi.torque_feedback), ported from lerobot/teleoperators.

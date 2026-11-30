@@ -1,6 +1,6 @@
 # The SO-101 arm on a desk (no base, a wrist camera), on this computer's USB: its executor is
-# LeKiwi's (gemma_bot.lekiwi: the /v1 protocol, auto mode, the safety watches) on a robot class
-# that is LeKiwi's arm without the base.
+# the shared one (gemma_bot.executor: the /v1 protocol, auto mode, the safety watches, the web page)
+# on a robot class that is LeKiwi's arm without the base (gemma_bot.lekiwi.robot).
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -12,8 +12,9 @@ description = "The SO-101 desk arm's executor for gemma-bot"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = [
+    "gemma-bot-executor",
     "gemma-bot-feetech",
-    "gemma-bot-lekiwi",
+    "gemma-bot-lekiwi",  # the robot class (SO101Desk is LeKiwi's, without the base)
     # The wrist camera's image controls on macOS (UVC requests over USB, camera_controls_uvc.py)
     "pyusb>=1.2; sys_platform == 'darwin'",
     "libusb-package>=1.0.26; sys_platform == 'darwin'",

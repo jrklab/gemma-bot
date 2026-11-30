@@ -4,7 +4,7 @@
 // static/app.js's flat UI uses) as two flat WebGL-textured panels inside a WebXR immersive
 // session, and drives the robot via two controller modes -- see the "Controller input"
 // section below for the full button mapping, robot_bridge.py's update_vr_pose()/
-// _apply_vr_target() for the IK-mode server-side half, and CONTROLS.md's "Quest 2 VR"
+// _apply_vr_target() for the IK-mode server-side half, and embodiments/lekiwi/CONTROLS.md's "Quest 2 VR"
 // section for user-facing docs.
 //
 // No external libraries (no three.js, no CDN) -- raw WebGL/WebXR only, since the Pi's own
@@ -79,7 +79,7 @@ async function checkSupport() {
   // explicitly rather than leaving it looking like a generic "not supported" device issue.
   if (!window.isSecureContext) {
     setXrStatus(
-      "Not a secure context (need HTTPS or localhost) -- WebXR is unavailable over plain HTTP. See CONTROLS.md's Quest VR troubleshooting section."
+      "Not a secure context (need HTTPS or localhost) -- WebXR is unavailable over plain HTTP. See embodiments/lekiwi/CONTROLS.md's Quest VR troubleshooting section."
     );
     enterBtn.disabled = true;
     return;

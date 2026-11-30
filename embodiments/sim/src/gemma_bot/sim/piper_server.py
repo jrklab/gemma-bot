@@ -16,7 +16,7 @@ from pathlib import Path
 
 from fastapi import Body, HTTPException
 
-from gemma_bot.lekiwi import server
+from gemma_bot.executor import server
 from gemma_bot.piper import server as piper_server
 from gemma_bot.sim.robot import scene_objects
 

@@ -1,4 +1,4 @@
-"""The simulated wrist camera: a Camera (gemma_bot.lekiwi.camera) rendering a SimWorld's camera at its fps on its
+"""The simulated wrist camera: a Camera (gemma_bot.executor.camera) rendering a SimWorld's camera at its fps on its
 own thread (an OpenGL context belongs to the thread that made it), the latest frame kept for
 read_latest(), as OpenCVCamera keeps its capture thread's. Frames are RGB, as
 OpenCVCamera's default color mode, which the executor turns into JPEGs; drawn through the real
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
-from gemma_bot.lekiwi.camera import Camera, CameraConfig
+from gemma_bot.executor.camera import Camera, CameraConfig
 from gemma_bot.sim import model
 from gemma_bot.sim.world import SimWorld
 

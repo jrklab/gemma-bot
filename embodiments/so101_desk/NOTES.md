@@ -359,7 +359,7 @@ opposite sides, ~10 runs in all.
 ## Camera controls on the page, on the Mac, Nov 17 (night)
 
 The page's camera panel (exposure, brightness, gain, ...) was LeKiwi-only: it drives
-`v4l2-ctl`, which macOS doesn't have. `camera_controls_uvc.py` (lekiwi package) sends the same
+`v4l2-ctl`, which macOS doesn't have. `camera_controls_uvc.py` (gemma_bot.executor) sends the same
 UVC requests over USB (pyusb + libusb-package, macOS-only dependencies of this package), a
 backend for the same `CameraControls`, so the page and routes are unchanged. Probed on the wrist
 camera (Innomaker U20CAM, 0c45:6366, LeKiwi's wrist model): every control reads and sets while

@@ -33,8 +33,8 @@ from typing import Protocol
 import cv2
 import numpy as np
 
-from gemma_bot.lekiwi.auto_control import DEFAULT_Z_MIN_M, AutoController
-from gemma_bot.lekiwi.episode_recorder import EpisodeRecorder
+from gemma_bot.executor.auto_control import DEFAULT_Z_MIN_M, AutoController
+from gemma_bot.executor.episode_recorder import EpisodeRecorder
 from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.models.joint_angles import JointAngles
 from gemma_bot.models.so101 import STALL_LOAD_THRESHOLDS, STALL_SPEED_THRESHOLD

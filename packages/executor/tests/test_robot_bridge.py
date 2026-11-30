@@ -14,15 +14,15 @@
 
 """RobotBridge's motor-side pieces for the arm calibrating itself, on a fake Feetech bus: the
 uncalibrated start, the calibration write between two control ticks, the probe's register
-writes. Run: uv run pytest -q embodiments/lekiwi/tests/test_robot_bridge.py"""
+writes. Run: uv run pytest -q packages/executor/tests/test_robot_bridge.py"""
 
 import threading
 import time
 
 import pytest
 
+from gemma_bot.executor.robot_bridge import ARM_JOINTS, MockLeKiwi, RobotBridge
 from gemma_bot.feetech import MotorCalibration
-from gemma_bot.lekiwi.robot_bridge import ARM_JOINTS, MockLeKiwi, RobotBridge
 
 RES = 4096
 EEPROM = {"Homing_Offset", "Min_Position_Limit", "Max_Position_Limit"}
@@ -250,7 +250,7 @@ def test_a_calibration_write_moves_nothing_and_saves_only_when_asked(started):
 
 def test_a_missed_reply_during_a_calibration_write_is_tried_again(started):
     # Nov 4: one missed status packet from the gripper motor stopped a calibration run.
-    from gemma_bot.lekiwi.robot_bridge import CALIBRATION_WRITE_RETRIES
+    from gemma_bot.executor.robot_bridge import CALIBRATION_WRITE_RETRIES
 
     robot = _new_arm()
     bridge = started(robot, allow_uncalibrated=True)
@@ -325,7 +325,7 @@ def test_a_relax_lets_the_arm_settle_before_the_write(started):
         robot.bus.actual["arm_elbow_flex"] += round(6 * RES / 360)
         real_sleep(s)
 
-    from gemma_bot.lekiwi import robot_bridge
+    from gemma_bot.executor import robot_bridge
 
     robot_bridge.time.sleep, orig = settle, robot_bridge.time.sleep
     try:
@@ -427,7 +427,7 @@ def test_the_web_pages_bus_health_shows_a_recent_motor_error():
 def test_motor_reads_failing_for_a_second_reopen_the_port(monkeypatch):
     # Nov 4, 22:25: every read "There is no status packet", while commands (sent without a reply)
     # never failed, so the reopen on a failed command never ran.
-    from gemma_bot.lekiwi import robot_bridge
+    from gemma_bot.executor import robot_bridge
 
     robot = _Wheels()
     bridge = RobotBridge(robot, allow_uncalibrated=True)
@@ -456,7 +456,7 @@ TICK_S = 0.02
 def _jogging_arm():
     """A calibrated arm at the IK jog's ready pose (the URDF zero), not started: the tests tick
     the jog by hand."""
-    from gemma_bot.lekiwi.robot_bridge import CARTESIAN_READY_POSE, IK_ARM_JOINTS
+    from gemma_bot.executor.robot_bridge import CARTESIAN_READY_POSE, IK_ARM_JOINTS
 
     bus = FakeBus(ACTUAL, dict.fromkeys(ACTUAL, 0))
     bridge = RobotBridge(FakeLeKiwi(bus, bus.read_calibration()))
@@ -474,7 +474,7 @@ def _jog(bridge, seconds, speed="slow", **sticks):
 
 
 def _arm_deg(bridge):
-    from gemma_bot.lekiwi.robot_bridge import IK_ARM_JOINTS
+    from gemma_bot.executor.robot_bridge import IK_ARM_JOINTS
 
     angles = bridge._auto._angles()
     return {j: angles.to_deg(j, bridge._joint_targets[j]) for j in IK_ARM_JOINTS}
@@ -507,7 +507,7 @@ def test_a_jog_moves_the_gripper_straight_at_the_set_speed(stick, axis, sign):
     # its 100 and sank 15 mm on the way.
     import numpy as np
 
-    from gemma_bot.lekiwi.robot_bridge import CARTESIAN_JOG_SPEEDS
+    from gemma_bot.executor.robot_bridge import CARTESIAN_JOG_SPEEDS
 
     bridge = _jogging_arm()
     p0 = _pose(bridge)
@@ -525,7 +525,7 @@ def test_tilting_and_spinning_turn_the_gripper_where_it_is(stick):
     # jaws 41 cm finding something close.
     import numpy as np
 
-    from gemma_bot.lekiwi.robot_bridge import CARTESIAN_ROT_JOG_SPEEDS
+    from gemma_bot.executor.robot_bridge import CARTESIAN_ROT_JOG_SPEEDS
 
     bridge = _jogging_arm()
     p0 = _pose(bridge)
@@ -535,7 +535,7 @@ def test_tilting_and_spinning_turn_the_gripper_where_it_is(stick):
 
 
 def test_a_descent_stops_at_the_floor_guard_and_comes_straight_back_up():
-    from gemma_bot.lekiwi.auto_control import DEFAULT_Z_MIN_M
+    from gemma_bot.executor.auto_control import DEFAULT_Z_MIN_M
 
     bridge = _jogging_arm()
     # Tipped down and nearer the base first: a level gripper reaching out from the ready pose
@@ -551,7 +551,7 @@ def test_a_descent_stops_at_the_floor_guard_and_comes_straight_back_up():
 
 
 def test_a_reach_holds_inside_the_joint_limits():
-    from gemma_bot.lekiwi.robot_bridge import CARTESIAN_LIMIT_MARGIN_DEG
+    from gemma_bot.executor.robot_bridge import CARTESIAN_LIMIT_MARGIN_DEG
 
     bridge = _jogging_arm()
     _jog(bridge, 6.0, speed="fast", dx=-1.0)  # pulled in to the base until a joint can't fold further
@@ -584,7 +584,7 @@ class _WedgedCamera:
 def test_a_camera_whose_release_hangs_is_replaced_and_recovery_runs_again(monkeypatch):
     # Nov 16, the desk arm: the wrist camera stalled and only a restart brought it back. A
     # release blocked under a stuck read used to hang the recovery worker for good.
-    from gemma_bot.lekiwi import robot_bridge as rb
+    from gemma_bot.executor import robot_bridge as rb
 
     monkeypatch.setattr(rb, "CAMERA_RECONNECT_COOLDOWN_S", 0.2)
     _WedgedCamera.instances = []

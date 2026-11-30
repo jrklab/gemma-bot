@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Simulated robots (MuJoCo) behind gemma-bot's executor: the SO-101 desk arm, LeKiwi, the PiPER"
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
-dependencies = ["gemma-bot-feetech", "gemma-bot-lekiwi", "gemma-bot-so101-desk", "gemma-bot-piper", "gemma-bot-models", "mujoco>=3.2", "pillow"]
+dependencies = ["gemma-bot-executor", "gemma-bot-feetech", "gemma-bot-lekiwi", "gemma-bot-so101-desk", "gemma-bot-piper", "gemma-bot-models", "mujoco>=3.2", "pillow"]
 
 [project.scripts]
 so101-sim-server = "gemma_bot.sim.server:main"

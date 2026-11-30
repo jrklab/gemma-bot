@@ -43,10 +43,13 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
     HTTP client, the model servers' client, looks and boxes, the run log;
   - `calibration/`: the calibration tools; `checks/`: one-off robot checks;
   - `run_skills.py` (`run-skills`), `plan_brain.py`, `voice_brain.py`.
-- `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's executor (`lekiwi-server`, on the Pi).
-  `server.py` takes an `Embodiment` record; `auto_control.py` validates and runs commands.
-- `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm. It's LeKiwi's executor on
-  LeKiwi's arm without the base (`so101-desk-server`). `NOTES.md` there is the desk arm's
+- `packages/executor`: `gemma_bot.executor`, the executor every robot runs. `server.py` (the `/v1`
+  server and the web page) takes an `Embodiment` record; `auto_control.py` validates and runs
+  commands; `robot_bridge.py` is the 30 Hz loop; `static/` is the web page.
+- `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's robot class (`robot.py`) and executor
+  (`lekiwi-server`, on the Pi), the leader arm and keyboard client.
+- `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm: the shared executor on
+  LeKiwi's robot class without the base (`so101-desk-server`). `NOTES.md` there is the desk arm's
   working log (results, decisions, open issues); read it first for desk work.
 - `embodiments/sim`: `gemma_bot.sim`, the MuJoCo robots (desk arm, LeKiwi, PiPER) behind the same
   executor (`so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server`).

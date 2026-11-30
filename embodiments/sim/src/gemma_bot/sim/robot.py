@@ -16,8 +16,8 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from gemma_bot.executor.camera import CameraConfig
 from gemma_bot.feetech import MotorCalibration
-from gemma_bot.lekiwi.camera import CameraConfig
 from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
 from gemma_bot.sim.bus import ADDR, RESOLUTION, ZERO_TICK, SimBus
 from gemma_bot.sim.camera import Sensor, SimCamera, SimCameraConfig

@@ -48,15 +48,15 @@ from typing import Any
 
 import numpy as np
 
-from gemma_bot.feetech import FeetechBus, Motor, MotorCalibration, MotorNormMode, OperatingMode
-from gemma_bot.feetech.bus import check_if_already_connected, check_if_not_connected
-from gemma_bot.feetech.calibration_store import calibration_path, load_calibration, save_calibration
-from gemma_bot.lekiwi.camera import (
+from gemma_bot.executor.camera import (
     CameraConfig,
     Cv2Rotation,
     OpenCVCameraConfig,
     make_cameras_from_configs,
 )
+from gemma_bot.feetech import FeetechBus, Motor, MotorCalibration, MotorNormMode, OperatingMode
+from gemma_bot.feetech.bus import check_if_already_connected, check_if_not_connected
+from gemma_bot.feetech.calibration_store import calibration_path, load_calibration, save_calibration
 
 logger = logging.getLogger(__name__)
 

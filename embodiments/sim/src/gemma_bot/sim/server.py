@@ -1,4 +1,4 @@
-"""The simulated robots' executors: LeKiwi's (gemma_bot.lekiwi.server: /v1, auto mode, the web
+"""The simulated robots' executors: the shared executor's (gemma_bot.executor.server: /v1, auto mode, the web
 page) on robot.SO101Sim (the desk arm) or robot.LeKiwiSim, as the real ones run on SO101Desk and
 LeKiwi. On their own ports, beside the desk arm's executor (8000):
 
@@ -12,7 +12,7 @@ import math
 
 from fastapi import Body, HTTPException
 
-from gemma_bot.lekiwi import server
+from gemma_bot.executor import server
 from gemma_bot.sim.robot import LeKiwiSim, LeKiwiSimConfig, SO101Sim, SO101SimConfig
 
 PORT = 8001  # the web server's (the desk arm's executor is on 8000)

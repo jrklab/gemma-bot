@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[2] / "embodiments" / "lekiwi" / "tests"))
+sys.path.insert(0, str(HERE.parents[2] / "packages" / "executor" / "tests"))
 
 from test_auto_control import Sim, run_tests  # noqa: E402
 

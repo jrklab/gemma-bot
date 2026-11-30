@@ -1,6 +1,6 @@
-# LeKiwi's executor, on its Raspberry Pi: the /v1 protocol (auto mode), the web page, gamepad and VR,
-# the cameras, on its own LeKiwi robot class (robot.py, camera.py: ported from LeRobot's) and Feetech bus
-# (gemma-bot-feetech). No LeRobot (dropped Nov 2026; its fork's last pin: jrklab/lerobot@548f2ec).
+# LeKiwi's executor, on its Raspberry Pi: the shared executor (gemma-bot-executor: the /v1 protocol,
+# the web page, gamepad and VR, the cameras) on LeKiwi's own robot class (robot.py, ported from
+# LeRobot's) and Feetech bus (gemma-bot-feetech); the operator's leader arm and keyboard client. No LeRobot (dropped Nov 2026; its fork's last pin: jrklab/lerobot@548f2ec).
 [build-system]
 requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
@@ -12,20 +12,10 @@ description = "LeKiwi's executor for gemma-bot: the web server on the robot's Ra
 requires-python = ">=3.12"
 license = { text = "Apache-2.0" }
 dependencies = [
-    "gemma-bot-protocol",
+    "gemma-bot-executor",  # the server, auto mode, the web page, the cameras (gemma_bot.executor)
     "gemma-bot-models",
     "gemma-bot-feetech",  # the servos (gemma_bot.feetech, on Feetech's own SDK)
     "numpy>=2.0.0,<2.3.0",
-    "opencv-python-headless>=4.9.0,<4.14.0",  # the cameras (camera.py) and the MJPEG feeds
-    "fastapi>=0.115.0,<1.0.0",
-    "uvicorn[standard]>=0.34.0,<1.0.0",
-    # episode_recorder.py writes LeRobotDataset v3.0 files itself (no torch: its wheel dies with
-    # SIGILL on the Pi), and uploads them to the Hub from the web app.
-    "av>=15.0.0,<16.0.0",
-    "huggingface-hub>=1.0.0,<2.0.0",
-    "pandas>=2.0.0,<3.0.0",
-    "pyarrow>=21.0.0,<30.0.0",
-    "evdev>=1.9.3; sys_platform == 'linux'",  # the gamepad (gamepad_input.py)
 ]
 
 [project.optional-dependencies]
@@ -43,6 +33,3 @@ lekiwi-server = "gemma_bot.lekiwi.server:main"
 where = ["src"]
 include = ["gemma_bot.*"]
 namespaces = true
-
-[tool.setuptools.package-data]
-"gemma_bot.lekiwi" = ["static/*"]
