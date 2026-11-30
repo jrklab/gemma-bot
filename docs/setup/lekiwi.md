@@ -64,7 +64,7 @@ ls /dev/serial/by-id/                                # the servo adapter: usb-1a
 **Prop the wheels off the ground** before the first run with motors.
 
 **2.4 Run it as a service** (`lekiwi-web`), so it starts at boot and restarts if it fails.
-This is the robot's unit, as it runs on its Pi:
+This is the robot's unit, as it runs on its Pi (`<user>` is the Pi's login):
 ```ini
 # /etc/systemd/system/lekiwi-web.service
 [Unit]
