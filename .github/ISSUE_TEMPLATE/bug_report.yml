@@ -1,0 +1,58 @@
+name: Bug report
+description: Something gemma-bot did wrong, on a robot or in the sim
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A security problem? Please don't file it here: see SECURITY.md (Security tab → Report a vulnerability).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+      description: The task or command you gave, what the robot or sim did, and what it should have done.
+    validations:
+      required: true
+  - type: dropdown
+    id: robot
+    attributes:
+      label: Robot
+      options:
+        - LeKiwi
+        - Desk SO-101
+        - AgileX PiPER
+        - Sim (desk arm)
+        - Sim (LeKiwi)
+        - Sim (PiPER)
+        - None (brain or tools only)
+    validations:
+      required: true
+  - type: input
+    id: computer
+    attributes:
+      label: Computer
+      description: Where the brain ran, and the executor if elsewhere (e.g. "M2 Mac; executor on the Pi", "Ubuntu 24.04 laptop").
+    validations:
+      required: true
+  - type: input
+    id: commit
+    attributes:
+      label: Commit
+      description: The output of `git rev-parse --short HEAD`.
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Models
+      description: The planner and vision models (e.g. "Gemma 26B at :8081, E2B at :8082", or "--small").
+  - type: textarea
+    id: run
+    attributes:
+      label: The run
+      description: The run id (`runs/<id>`) and its `log.jsonl`, attached or the relevant lines; a frame helps for vision problems.
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to reproduce
+      description: The commands, in order. For the sim, the scene and seed if you used them.

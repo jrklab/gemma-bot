@@ -5,6 +5,8 @@ judged by what they do on a robot (or in the sim), with the numbers to show it.
 
 ## Before you start
 
+- **Security problems:** report them privately, as [`SECURITY.md`](SECURITY.md) says, not in
+  an issue. It also says how to run the executors safely.
 - **Bugs and questions:** open an issue. Say which robot (LeKiwi, the desk SO-101, the PiPER,
   or a sim), which computer, and attach the run's log (`runs/<id>/log.jsonl`) if there is one.
 - **Bigger changes** (a new skill, a new robot, a change to the `/v1` protocol): open an issue
