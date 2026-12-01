@@ -9,30 +9,30 @@ or [lekiwi.md](lekiwi.md). The two are independent; you need only one.
 
 > **Tested:** macOS on Apple Silicon, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7
 > 4700U, 16 GB, no NVIDIA GPU, so E2B on the CPU with `--small`): sections 2-7 and 9 as written
-> below, the desk arm's picks, and spoken tasks on the desk arm with `voice-brain`
+> below, the desk arm's picks, and spoken tasks on the desk arm with [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py)
 > ([so101_desk.md](so101_desk.md)).
 
 ## 1. What you need
 
 | | macOS (tested) | Ubuntu 24.04 (tested with `--small`: the sim, desk-arm picks, voice) |
 |---|---|---|
-| Machine | Apple Silicon (M1 or later) | an NVIDIA GPU, or the CPU alone (tested: much slower, see section 9) |
+| Machine | Apple Silicon (M1 or later) | an NVIDIA GPU, or the CPU alone (tested: much slower, see [section 9](#9-check-the-whole-chain-in-simulation)) |
 | Memory, both models (default) | **32 GB** or more | **~26 GB** of GPU memory for the two models |
 | Memory, small option (`--small`, E2B only) | **16 GB** (untested) | **~6 GB** of GPU memory, or **16 GB** of RAM on the CPU (tested) |
 | Free disk | ~23 GB for both models, ~4 GB for E2B only | the same |
-| For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | macOS, or Ubuntu's desktop (see step 7) |
+| For voice | a microphone and a speaker (an Anker PowerConf speakerphone is picked automatically if it's plugged in) | macOS, or Ubuntu's desktop (see [step 7](#7-voice-optional)) |
 
-How much memory the models take, measured on a 32 GB Mac with the servers in section 6
+How much memory the models take, measured on a 32 GB Mac with the servers in [section 6](#6-start-the-two-model-servers)
 running (Nov 28; the weights, the image projector, and the server's own working memory):
 
 | Model server | Weights | Projector | Working memory | Total |
 |---|---|---|---|---|
-| Gemma 4 26B-A4B (main) | 16.9 GB | 1.2 GB | 2.2 GB | **~20 GB** |
+| [Gemma 4](https://ai.google.dev/gemma) 26B-A4B (main) | 16.9 GB | 1.2 GB | 2.2 GB | **~20 GB** |
 | Gemma 4 E2B (fast) | 3.1 GB | 1.0 GB | 1.2 GB | **~5.3 GB** |
 
 Both together take **~26 GB**, so the default needs a 32 GB Mac with large apps closed. The
 brain, the executor and the voice tools add well under 1 GB. If your computer has less memory,
-use the small option (section 6.1): E2B alone, ~5.3 GB.
+use the small option ([section 6.1](#61-the-small-option-e2b-only)): E2B alone, ~5.3 GB.
 
 ## 2. Base tools
 
@@ -62,14 +62,14 @@ uv run pytest -q -p no:cacheprovider   # no robot or model needed. All should pa
 The tests take ~3 min on an M-series Mac and ~8 min on a laptop CPU (Ryzen 7 4700U).
 
 `--extra voice` adds `sounddevice` (the microphone), `--extra demos` the tools that read a
-recorded demo. Don't use `--all-extras` on macOS: it includes the PiPER's `real` extra, whose
-RealSense package (`pyrealsense2`) has no macOS build, and the install stops.
+recorded demo. Don't use `--all-extras` on macOS: it includes the PiPER's [`real` extra](../../embodiments/piper/pyproject.toml), whose
+RealSense package ([`pyrealsense2`](https://github.com/realsenseai/librealsense)) has no macOS build, and the install stops.
 
 ## 4. llama.cpp, the model server
 
 **macOS:** `brew install llama.cpp` (tested with 0.7.0).
 
-**Ubuntu:** build it from source (~5 min on a laptop CPU). With an NVIDIA GPU, add
+**Ubuntu:** build it [from source](https://github.com/ggml-org/llama.cpp) (~5 min on a laptop CPU). With an NVIDIA GPU, add
 `-DGGML_CUDA=ON` to the first `cmake` (it needs the NVIDIA driver and CUDA toolkit first); without
 one it runs on the CPU (tested). No sudo: the link goes in `~/.local/bin`, which uv's installer put
 on your PATH.
@@ -84,7 +84,7 @@ llama-server --version
 ## 5. The Gemma 4 models
 
 The brain uses two of them:
-- **Gemma 4 26B-A4B** (main): plans the task, finds objects it hasn't seen yet, and picks the
+- **[Gemma 4](https://ai.google.dev/gemma) 26B-A4B** (main): plans the task, finds objects it hasn't seen yet, and picks the
   right one among similar objects.
 - **Gemma 4 E2B** (fast): the repeated looks while the arm closes in. Its boxes are checked
   against the colour the main model's box showed.
@@ -138,8 +138,8 @@ curl -s http://127.0.0.1:8081/health; echo; curl -s http://127.0.0.1:8082/health
 
 ### 6.1 The small option: E2B only
 
-Start only the second server (E2B, port 8082), and add `--small` to `plan-brain`,
-`voice-brain` and `run-skills`. Every model role (the plan, the first sighting of each object,
+Start only the second server (E2B, port 8082), and add `--small` to [`plan-brain`](../../packages/brain/src/gemma_bot/brain/plan_brain.py),
+[`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py) and [`run-skills`](../../packages/brain/src/gemma_bot/brain/run_skills.py). Every model role (the plan, the first sighting of each object,
 the choice among similar objects, and the repeat looks) then goes to E2B:
 ```bash
 GEMMA_BOT_ROBOT=so101_sim uv run plan-brain --small "put the dark green brick in the grey paper bowl" \
@@ -151,9 +151,9 @@ and seeds (Nov 28):
 
 | Test | Both models | `--small` |
 |---|---|---|
-| Desk arm: brick into the bowl, 30 trials (`tools/sim_trials.py`) | 28 of 30 | **21 of 30** |
-| Desk arm: picks of 6 objects, 5 each (`tools/sim_pick_shapes.py`) | 28 of 30 | **25 of 30** |
-| LeKiwi: ball into the box and brick into the bowl, 10 trials (`tools/sim_lekiwi_trials.py`) | 7 of 10 | **2 of 10** |
+| Desk arm: brick into the bowl, 30 trials ([`tools/sim_trials.py`](../../tools/sim_trials.py)) | 28 of 30 | **21 of 30** |
+| Desk arm: picks of 6 objects, 5 each ([`tools/sim_pick_shapes.py`](../../tools/sim_pick_shapes.py)) | 28 of 30 | **25 of 30** |
+| LeKiwi: ball into the box and brick into the bowl, 10 trials ([`tools/sim_lekiwi_trials.py`](../../tools/sim_lekiwi_trials.py)) | 7 of 10 | **2 of 10** |
 
 **Use it on the desk arm only.** There, the brain still knew every time it had failed (its
 verdict matched the sim's truth in 30 of 30), so a miss is reported, not claimed as done. Most of
@@ -191,7 +191,7 @@ smaller computer; use both models for real work.
 
 ## 7. Voice (optional)
 
-`voice-brain` hears you with whisper.cpp and answers with the macOS `say` command, or
+[`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py) hears you with [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and answers with the macOS `say` command, or
 `spd-say` on Ubuntu.
 
 **macOS**
@@ -260,4 +260,4 @@ Mac with both models the bowl task takes about a minute.
 
 On a computer with no GPU at all (CI), the sim draws in software, which is slow with shadows: a
 camera frame took about 610 ms on 2 cores, so `GEMMA_BOT_SIM_SHADOWS=0` turns them off (about
-120 ms), with `MUJOCO_GL=osmesa`. The CI workflow sets both.
+120 ms), with `MUJOCO_GL=osmesa`. The [CI workflow](../../.github/workflows/checks.yml) sets both.

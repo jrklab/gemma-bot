@@ -1,9 +1,9 @@
 # Camera calibration with ChArUco boards
 
-One session with three printed ChArUco boards measures both cameras, with nobody holding anything:
+One session with three printed [ChArUco](https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html) boards measures both cameras, with nobody holding anything:
 the boards stay put and the robot moves (its arm, then its base). First run 2026-10-29.
 
-What it measures (`configs/lekiwi/calib.json` "cameras"):
+What it measures ([`configs/lekiwi/calib.json`](../../../../../../configs/lekiwi/calib.json) "cameras"):
 
 - **each lens**: focal length, optical centre, distortion (wrist and front camera);
 - **the wrist camera's mount**: its pose on the gripper (TCP frame);
@@ -13,12 +13,12 @@ What it measures (`configs/lekiwi/calib.json` "cameras"):
 It can also fit the zero offsets of shoulder lift, elbow and wrist flex (`--fit-offsets`), but
 doesn't by default: see [Results](#results-2026-10-29).
 
-Tools, in this folder: `boards.py` (detection), `capture_cameras.py` (the capture),
-`solve_cameras.py` (the solve). The boards: `targets/` (PDFs; `make_boards.py` regenerates them).
-Tests: `tests/test_camera_calibration.py`.
+Tools, in this folder: [`boards.py`](boards.py) (detection), [`capture_cameras.py`](capture_cameras.py) (the capture),
+[`solve_cameras.py`](solve_cameras.py) (the solve). The boards: [`targets/`](targets) (PDFs; [`make_boards.py`](targets/make_boards.py) regenerates them).
+Tests: [`tests/test_camera_calibration.py`](../../../../tests/test_camera_calibration.py).
 
-**Since Oct 30 this is one part of `calibrate_all.py`**, which calibrates the arm's joints,
-these cameras and the floor in one unattended run (the brain's README, "Calibrations"). The board
+**Since Oct 30 this is one part of [`calibrate_all.py`](calibrate_all.py)**, which calibrates the arm's joints,
+these cameras and the floor in one unattended run ([the brain's README](../../../../README.md#lekiwis-calibrations-configslekiwicalibjson), "Calibrations"). The board
 placement below is the same; in that run the floor board also takes some of the floor touches (its
 thickness, `--board-thickness`, a ruler's), and it has to be readable by the front camera from
 where the robot starts: nearer the robot rather than further (with its near edge 23-27 cm in
@@ -30,14 +30,14 @@ noted in the output).
 
 ## What you need
 
-Three boards, each one Letter or A4 page from `targets/` (print the PDF, not the preview PNG).
-Each board has its own marker IDs, so a camera can see several at once. Dictionary DICT_5X5_100.
+Three boards, each one Letter or A4 page from [`targets/`](targets) (print the PDF, not the preview PNG).
+Each board has its own marker IDs, so a camera can see several at once. Dictionary [DICT_5X5_100](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html).
 
 | Board | Squares | Square / marker | Marker IDs | Pattern size | Where it goes |
 |---|---|---|---|---|---|
-| wrist | 10 x 7 | 25 mm / 18 mm | 0-34 | 25 x 17.5 cm | flat on the floor |
-| front | 7 x 5 | 35 mm / 26 mm | 35-51 | 24.5 x 17.5 cm | upright, in front |
-| side | 7 x 5 | 35 mm / 26 mm | 52-68 | 24.5 x 17.5 cm | upright, beside the robot, facing its side |
+| [wrist](targets/wrist_charuco_10x7_25mm_a4.pdf) | 10 x 7 | 25 mm / 18 mm | 0-34 | 25 x 17.5 cm | flat on the floor |
+| [front](targets/front_charuco_7x5_35mm_a4.pdf) | 7 x 5 | 35 mm / 26 mm | 35-51 | 24.5 x 17.5 cm | upright, in front |
+| [side](targets/side_charuco_7x5_35mm_a4.pdf) | 7 x 5 | 35 mm / 26 mm | 52-68 | 24.5 x 17.5 cm | upright, beside the robot, facing its side |
 
 Preparing them:
 
@@ -123,7 +123,7 @@ From the repo root (`~/Work/gemma-bot`), robot connected and free to drive.
 
        uv run python -m gemma_bot.brain.calibration.solve_cameras --scene runs/<t1>-scene runs/<t2>-scene ...
 
-   Prints the results; `--write` stores them in `configs/lekiwi/calib.json` "cameras", after they're
+   Prints the results; `--write` stores them in [`configs/lekiwi/calib.json`](../../../../../../configs/lekiwi/calib.json) "cameras", after they're
    reviewed. Runs in both pose orders (one with `--reverse`) average out the arm's play.
 
 Also: `capture_cameras.py home --scene runs/<t>-scene` drives the robot back to where that scene
@@ -154,7 +154,7 @@ It moves each motor's Homing_Offset and position limits by the same ticks, in th
 calibration file together (LeKiwi refuses to start quietly when they differ), after backing the
 file up; `--restore <backup> --write` undoes it. The offset register holds +/-2047 (11-bit
 sign-magnitude), so a shifted offset is wrapped by a turn: this arm's elbow sits at 2014.
-LeRobot's normalized units don't change (reading and range move together), so teleop and
+[LeRobot](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/motors/motors_bus.py)'s normalized units don't change (reading and range move together), so teleop and
 recorded demos are unaffected; the degrees the planner and the Pi use are corrected.
 
 Then redo what was measured through the arm's kinematics: the floor touches and the camera
@@ -184,7 +184,7 @@ lowest arm point is 35 mm above the floor.
 ## Results (2026-10-29)
 
 Four scenes (runs 0, A and C in the usual pose order, B reversed) and one side board close-up,
-solved together and written to `configs/lekiwi/calib.json` (commit 2679a902).
+solved together and written to [`configs/lekiwi/calib.json`](../../../../../../configs/lekiwi/calib.json) ([commit 2679a902](https://github.com/jrklab/lerobot/commit/2679a902013d180c2ea52274aebe464429fbd95b) in the LeRobot fork, from before gemma-bot moved to its own repository).
 
 | Quantity | Result |
 |---|---|
@@ -221,19 +221,19 @@ the solve found each again within 0.01 deg (see Correcting the arm's joint zeros
 
 **The base.** The sweep's turns came out 3-8% short, more so turning left than right: wheel
 slip or friction more than a wrong base radius (5.0 cm wheels and 12.5 cm base radius are
-LeRobot's defaults, not measured); its drives were within 1-2%. The calibration doesn't depend
+[LeRobot](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/robots/lekiwi/lekiwi.py#L242)'s defaults, not measured); its drives were within 1-2%. The calibration doesn't depend
 on them: it returns to its start closed loop on the cameras.
 
 Before `--write` on a new run, look at: lens rms under ~0.6 px; the wrist mount physically
 sensible; the scenes' front camera estimates agreeing within a few mm.
 
-Positions in `calib.json` are in the arm model's frame (so101_kinematics, the URDF's
+Positions in `calib.json` are in the arm model's frame ([so101_kinematics](../../../../../models/src/gemma_bot/models/so101_kinematics.py), the [URDF](https://github.com/TheRobotStudio/SO-ARM100/blob/main/Simulation/SO101/so101_new_calib.urdf)'s
 `base_link`): its origin is on the arm's mounting surface, 3.9 cm behind the pan axis, so the
 front camera's T_base_cam reads x 82 mm there.
 
 ## The brain's geometry from these cameras (Oct 30)
 
-The brain's geometry (`brain/geometry.py`, `brain/cameras.py`) works from these cameras instead of
+The brain's geometry ([`brain/geometry.py`](../geometry.py), [`brain/cameras.py`](../cameras.py)) works from these cameras instead of
 fitted image-space values: the wrist camera's image motion, descent and one-look locate are
 projections at any height and roll; the front approach turns the degrees and drives the metres
 the camera model gives, about the base's measured turning centre (4.6 cm behind the arm frame's
@@ -269,17 +269,17 @@ far away (one approach from 52 cm stopped 5 cm past its target; a pixel of the b
   rides the gripper, so neither the arm's recalibration nor the camera model changes it.
 - **The floor under the board.** The cameras measured the floor board's top (z -0.1058); the
   robot works on the bare floor. The owner's ruler gave the board 1-1.5 mm, so the cameras'
-  floor is now -0.1071 (`solve_cameras.py --floor-board-thickness 0.00125`, calib.json
+  floor is now -0.1071 (`solve_cameras.py --floor-board-thickness 0.00125`, [calib.json](../../../../../../configs/lekiwi/calib.json)
   `floor_z`, `floor_board_thickness_m`). A touch on the board couldn't resolve this: the floor
   probe's 3 mm steps and run-to-run sag are as large as the board, and 1 mm steps were below
   the smallest move the Pi carries out (the arm didn't move).
 - **The jaw-tip offset: 9.7 mm, measured.** The jaw tips are modelled as one point on the TCP's
-  pointing axis (the URDF's gripper_frame_link); with the gripper straight down the offset is
+  pointing axis (the [URDF](https://github.com/TheRobotStudio/SO-ARM100/blob/main/Simulation/SO101/so101_new_calib.urdf)'s gripper_frame_link); with the gripper straight down the offset is
   the TCP's height above the tips. The floor probe's TCP at contact (-0.0973 m at x 0.24) less
   the cameras' floor (-0.1071) gives 9.7 mm; the taught grasp agrees (the held brick's top
   face level with the TCP, the tips 1.5 mm up: ~10 mm). It was 15 mm, estimated against a floor
-  measured before the joint-zero fix. Defined once, in `gemma_bot.models.so101`, used by the Pi's
-  floor guard and by `arm.py`.
+  measured before the joint-zero fix. Defined once, in [`gemma_bot.models.so101`](../../../../../models/src/gemma_bot/models/so101.py), used by the Pi's
+  floor guard and by [`arm.py`](../arm.py).
 - **Two floor-guard flaws the old offset hid.** With the tips where they are, the final look's
   descent (TCP 3 cm up) ends with the tips 2.03 cm up, 0.3 mm over the free-move clearance: a
   free move under the free-move guard. That guard was taken from the floor plane's height at

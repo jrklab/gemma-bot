@@ -18,7 +18,7 @@
 
 """The executors' cameras: LeRobot's Camera base class and its OpenCVCamera, with the fork's
 connect retry, behaving as LeRobot's do (the same calls on cv2.VideoCapture, in the same order:
-test_parity_lekiwi_with_lerobot.py at 5ba6e8b, deleted with LeRobot).
+test_parity_lekiwi_with_lerobot.py at fbb75e2, deleted with LeRobot).
 
 Left out of LeRobot's: find_cameras (tools/find_cameras.py does that job), the draccus
 ChoiceRegistry behind CameraConfig (make_cameras_from_configs builds an OpenCVCamera from an

@@ -22,7 +22,7 @@
 """The SO-101 leader arm (the operator's, for leader_keyboard_client.py): six STS3215 servos on a
 Feetech bus, ids 1-6, read for their positions and, with torque feedback, written a Torque_Limit.
 LeRobot's SOLeader (the fork's, with send_feedback), behaving as it does, packet for packet
-(test_parity_leader_with_lerobot.py at 5ba6e8b, deleted with LeRobot).
+(test_parity_leader_with_lerobot.py at fbb75e2, deleted with LeRobot).
 
 Differences from LeRobot's: a plain dataclass config, no draccus TeleoperatorConfig registry and no
 Teleoperator base class (the calibration file is handled here, through

@@ -1,12 +1,12 @@
 # LeKiwi Controls — Web App, Gamepad, Leader Arm & Quest VR
 
-How to drive LeKiwi via the web app (phone or computer browser), a Bluetooth/USB gamepad, a
-leader arm + keyboard, or a Meta Quest 2. All drive the same robot through the same server
-process — see `lekiwi_web_server.md` for the overall project spec and `networking_setup.md`
+How to drive [LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi) via the web app (phone or computer browser), a Bluetooth/USB gamepad, a
+leader arm + keyboard, or a [Meta Quest 2](https://www.meta.com/quest/). All drive the same robot through the same server
+process — see [`lekiwi_web_server.md`](lekiwi_web_server.md) for the overall project spec and [`networking_setup.md`](networking_setup.md)
 for how the Pi's network is set up.
 
-The web page, the gamepad and the VR page are the shared executor's (`packages/executor`,
-`gemma_bot.executor`: `server.py`, `robot_bridge.py`, `gamepad_input.py`, `static/`), so the
+The web page, the gamepad and the VR page are the shared executor's ([`packages/executor`](../../packages/executor),
+`gemma_bot.executor`: [`server.py`](../../packages/executor/src/gemma_bot/executor/server.py), [`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py), [`gamepad_input.py`](../../packages/executor/src/gemma_bot/executor/gamepad_input.py), [`static/`](../../packages/executor/src/gemma_bot/executor/static)), so the
 desk arm and the simulated robots serve the same page; the base controls do nothing on a robot
 without a base. The files named below (`robot_bridge.py`, `gamepad_input.py`) are there.
 
@@ -23,13 +23,13 @@ one screen switches it everywhere.
 **Reset arm to neutral** and the gamepad's emergency stop remain available regardless of
 mode. Switching *into* Leader arm + keyboard mode ramps the arm smoothly from its current
 pose to the leader arm's live pose over ~1.5s instead of snapping there instantly, in case
-the leader isn't already in a matching pose when you switch (see `robot_bridge.py`'s
+the leader isn't already in a matching pose when you switch (see [`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s
 `LEADER_CATCHUP_S`).
 
 ## Starting the server
 
 On the Pi, from the repo's environment (the service does this,
-[docs/setup/lekiwi.md](../../docs/setup/lekiwi.md) section 2):
+[docs/setup/lekiwi.md](../../docs/setup/lekiwi.md#2-the-raspberry-pi) section 2):
 
 ```bash
 .venv/bin/lekiwi-server --port 8000
@@ -42,7 +42,7 @@ Useful flags:
 - `--robot-id` / `--port-name` — override the LeKiwi calibration id / serial port
   (defaults: `kiwi_sn_0`, `/dev/ttyUSB0`).
 - `--repo-id` — Hugging Face dataset repo episodes are recorded into (default:
-  `jrkhf/lekiwi_recordings`; one dataset per deployment).
+  [`jrkhf/lekiwi_recordings`](https://huggingface.co/datasets/jrkhf/lekiwi_recordings); one dataset per deployment).
 - `--dataset-root` — local directory for the recorded dataset (default:
   `$HF_LEROBOT_HOME/<repo-id>`).
 - `--no-recording` — disable the Record tab entirely (enabled by default).
@@ -79,7 +79,7 @@ its folded rest pose in one action.
 Slow / Medium / Fast, applies to whichever tab (Base or Arm) is active.
 
 ### Record tab
-Records episodes in the standard LeRobot dataset format (`LeRobotDataset`) — the same
+Records episodes in the standard [LeRobot](https://github.com/huggingface/lerobot) dataset format ([`LeRobotDataset`](https://huggingface.co/docs/lerobot/lerobot-dataset-v3)) — the same
 format `lerobot-record` produces, usable for training/visualization with the rest of the
 lerobot ecosystem. Recording works **regardless of which Control mode is driving the
 robot** — gamepad, web, or leader arm — it just captures whatever's actually happening.
@@ -97,7 +97,7 @@ robot** — gamepad, web, or leader arm — it just captures whatever's actually
   episode list shows this. Episodes are safe on local disk regardless; upload is a
   deliberate, retryable action, not automatic.
 - One-time setup on the Pi before uploading works: `.venv/bin/hf auth login` (needs a
-  Hugging Face token with write access, and Ethernet connected to verify it).
+  [Hugging Face token](https://huggingface.co/docs/hub/security-tokens) with write access, and Ethernet connected to verify it).
 
 ## Gamepad (Bluetooth or USB)
 
@@ -171,17 +171,17 @@ verified on hardware.
 | RT | `gripper` close (proportional) | |
 
 Same caveat as base mode — these directions come from the code's sign conventions
-(`gamepad_input.py`'s `_dispatch_arm()`), inherited from the old ZMQ gamepad script's
+([`gamepad_input.py`](../../packages/executor/src/gemma_bot/executor/gamepad_input.py)'s `_dispatch_arm()`), inherited from the old ZMQ gamepad script's
 mapping (since removed), but not yet re-confirmed by hand on this specific unit
 since the code changed. Verify on hardware and flip any sign that feels backwards.
 
 ### Motion mapping — Arm mode, Cartesian/IK sub-mode
-Drives the end-effector's position and orientation directly (via `packages/models/src/gemma_bot/models/so101_kinematics.py`'s
+Drives the end-effector's position and orientation directly (via [`packages/models/src/gemma_bot/models/so101_kinematics.py`](../../packages/models/src/gemma_bot/models/so101_kinematics.py)'s
 inverse kinematics) instead of jogging individual joints. **Entering this sub-mode first
 ramps the arm to a fixed, more open mid-range pose over ~1.5s** (all 5 arm joints at
 normalized 0) rather than jogging from wherever it was — starting cartesian jogging from a
 deeply-folded pose needs disproportionately large joint swings for small hand motions, which
-looks like a bug but isn't (see `robot_bridge.py`'s `CARTESIAN_READY_POSE`). Jog input is
+looks like a bug but isn't (see [`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s `CARTESIAN_READY_POSE`). Jog input is
 ignored while this ramp is in progress.
 
 | Control | Motion | Frame |
@@ -223,11 +223,11 @@ Jog speeds (`robot_bridge.py`'s `CARTESIAN_JOG_SPEEDS` / `CARTESIAN_ROT_JOG_SPEE
 | B | Reset arm to neutral pose |
 
 Select/Start would have been the more conventional buttons for speed-cycle/e-stop, but on
-this specific controller unit they're dead — confirmed via `probe_gamepad.py` to produce no
-evdev event at all — so LB/RB are used instead.
+this specific controller unit they're dead — confirmed via [`probe_gamepad.py`](scripts/probe_gamepad.py) to produce no
+[evdev](https://python-evdev.readthedocs.io/) event at all — so LB/RB are used instead.
 
 ### Verified button/axis mapping
-Confirmed one control at a time via `embodiments/lekiwi/scripts/probe_gamepad.py` against the actual
+Confirmed one control at a time via [`embodiments/lekiwi/scripts/probe_gamepad.py`](scripts/probe_gamepad.py) against the actual
 paired controller — this differs from the SHANWAN reference mapping of the old ZMQ gamepad
 script, since removed (different right-stick axes and face-button codes; the mapping in use
 lives in `gamepad_input.py`):
@@ -251,7 +251,7 @@ lives in `gamepad_input.py`):
 
 ## Leader arm + keyboard
 
-For precise teleoperation: an SO101 leader arm mirrors directly onto LeKiwi's arm, and the
+For precise teleoperation: an [SO101](https://huggingface.co/docs/lerobot/so101) leader arm mirrors directly onto LeKiwi's arm, and the
 keyboard drives the base. Unlike the gamepad (paired directly to the Pi), **the leader arm
 and keyboard connect to your own workstation** (host PC), not the Pi — a separate script
 there talks to the already-running web server over the network:
@@ -263,14 +263,14 @@ uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
 ```
 
 This needs the `operator` extra (`uv sync --all-packages --extra operator`, or `pip install
-'gemma-bot-lekiwi[operator]'`: pynput and websockets) and a real desktop session on the machine
+'gemma-bot-lekiwi[operator]'`: [pynput](https://pynput.readthedocs.io/) and websockets) and a real desktop session on the machine
 you run it from (keyboard capture uses `pynput`, which requires `DISPLAY` on Linux) — run it on your workstation, not the headless
 Pi. Running the script alone doesn't drive anything by itself: you still need to select
 **Leader arm + keyboard** in the web app's Control selector for its commands to take effect.
 
 ### Base key mapping
-LeRobot's LeKiwi keyboard mapping (its `LeKiwiClientConfig.teleop_keys` defaults); the keys are
-`TELEOP_KEYS` in `leader_keyboard_client.py`:
+LeRobot's LeKiwi keyboard mapping (its [`LeKiwiClientConfig.teleop_keys`](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/robots/lekiwi/config_lekiwi.py#L110) defaults); the keys are
+`TELEOP_KEYS` in [`leader_keyboard_client.py`](src/gemma_bot/lekiwi/leader_keyboard_client.py):
 
 | Key | Action |
 |---|---|
@@ -287,8 +287,8 @@ after connecting, it otherwise runs quietly (no per-tick logging).
 ### Torque feedback
 When enabled, the leader arm resists more as the corresponding follower joint's load rises
 (using the follower's live load/speed, fetched from the server's periodic state broadcast
-rather than a local reading). The map is `torque_feedback.py` (design and tuning in
-`torque_feedback.md`); `leader_keyboard_client.py`'s `TORQUE_FEEDBACK_CONFIG` currently sets
+rather than a local reading). The map is [`torque_feedback.py`](src/gemma_bot/lekiwi/torque_feedback.py) (design and tuning in
+[`torque_feedback.md`](torque_feedback.md)); `leader_keyboard_client.py`'s `TORQUE_FEEDBACK_CONFIG` currently sets
 every per-motor scale to 1.0, above `torque_feedback.md`'s recommended starting point.
 
 ### Safety notes
@@ -300,15 +300,15 @@ every per-motor scale to 1.0, above `torque_feedback.md`'s recommended starting 
 
 ## Quest 2 VR
 
-A 4th control mode, driving the arm's end-effector (position + orientation) from a Quest 2
+A 4th control mode, driving the arm's end-effector (position + orientation) from a [Quest 2](https://www.meta.com/quest/)
 controller's tracked pose, with the headset displaying the `front`/`wrist` camera feeds (the
 same MJPEG streams the web app's Arm/Base tabs already use) on two flat panels — both shown
 at once, side by side, unlike the flat web app which only streams whichever tab is active —
-in a WebXR session.
+in a [WebXR](https://developer.mozilla.org/en-US/docs/Web/API/WebXR_Device_API) session.
 
 Has two top-level modes, toggled by the **right thumbstick click**:
 - **Motor Control mode** (default on entry) — direct joint/base jogging, mirroring the
-  gamepad's controls exactly (`gamepad_input.py`'s `_dispatch_base()`/`_dispatch_arm()`), just
+  gamepad's controls exactly ([`gamepad_input.py`](../../packages/executor/src/gemma_bot/executor/gamepad_input.py)'s `_dispatch_base()`/`_dispatch_arm()`), just
   split across two hands instead of one gamepad's two sticks. Has its own base/arm sub-mode,
   toggled by the **left thumbstick click** (mirrors the gamepad's joint/cartesian toggle).
   Needs no dedicated server-side logic at all -- it just sends the same `"jog"`/`"base"` WS
@@ -324,7 +324,7 @@ port instead: **`https://<pi-ip>:8443/vr`**. Port 8000 (plain HTTP) is unaffecte
 serves the regular flat app for phone/laptop browsers.
 
 Two ways to reach it, depending on which network the Quest is on (see
-`networking_setup.md`'s Step 5 for how the second path was set up):
+[`networking_setup.md`](networking_setup.md)'s [Step 5](networking_setup.md#step-5--raspberry-pi-second-wi-fi-adapter-for-direct-home-network-access) for how the second path was set up):
 
 - **Quest on the `LeKiwi-RoboNet` hotspot** (always available): `https://10.42.0.1:8443/vr`
   or `https://raspberrypi.local:8443/vr`.
@@ -394,7 +394,7 @@ gamepad's "always-active controls"):
 Speed affects two different things depending on which control: for the base and Motor
 Control's joint jogging it's a rate (m/s or normalized-units/s, same `BASE_SPEEDS`/
 `JOG_SPEEDS` as every other control mode); for IK mode's arm it's a **motion scale**
-(`robot_bridge.py`'s `VR_MOTION_SCALE`) applied to hand motion, since that control is
+([`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s `VR_MOTION_SCALE`) applied to hand motion, since that control is
 absolute-pose tracking, not rate-based jogging — "fast" (1.0) is full 1:1 hand tracking,
 "slow"/"medium" deliberately under-track hand motion (0.3x/0.6x) for finer control. There's
 no in-headset display of the current mode/speed yet (the status lines showing them live on
@@ -404,7 +404,7 @@ cycle by feel and watch the robot's response.
 Axis mapping from the controller's WebXR-frame pose to the arm's base frame
 (`robot_bridge.py`'s `WEBXR_TO_ARM_FRAME`, IK mode only), rotate directions (X/Y → left/right
 in IK mode; Y/X → wrist_roll +/− in Motor Control), and the camera panels' placement/size
-(`vr.js`) are first guesses, not yet confirmed by hand on the headset — expect to retune by
+([`vr.js`](../../packages/executor/src/gemma_bot/executor/static/vr.js)) are first guesses, not yet confirmed by hand on the headset — expect to retune by
 feel, same as the gamepad's sign conventions were.
 
 ### Stall haptics
@@ -420,12 +420,12 @@ just wasn't listening to incoming messages before.
 ### Camera feed freezes mid-session (joint load/position readout freezes too)
 A USB UVC camera can wedge -- its background read thread blocks inside the OS/driver, or
 keeps delivering a frame whose timestamp never advances -- without `send_action()` ever
-noticing, so arm/base motor control keeps working throughout. `LeKiwi.get_observation()`
+noticing, so arm/base motor control keeps working throughout. [`LeKiwi.get_observation()`](src/gemma_bot/lekiwi/robot.py)
 reads motor state *then* cameras in the same call, so a wedged camera also freezes the
 joint-state/load readout in the web UI, not just the video.
 
 This now self-heals: if `get_observation()` keeps failing for more than
-`robot_bridge.py`'s `CAMERA_WATCHDOG_TIMEOUT_S` (2s), `RobotBridge` disconnects and
+[`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s `CAMERA_WATCHDOG_TIMEOUT_S` (2s), `RobotBridge` disconnects and
 reconnects every camera on a background thread (so arm/base control isn't stalled during the
 reconnect, which can itself take several seconds). `CAMERA_RECONNECT_COOLDOWN_S` (8s) caps
 how often it'll retry, so a genuinely-dead camera doesn't get hammered. Watch

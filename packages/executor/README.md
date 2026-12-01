@@ -1,27 +1,27 @@
 # gemma_bot.executor: the executor every robot runs
 
-The brain never drives motors itself. It sends commands over HTTP (`/v1`, `gemma_bot.protocol`)
+The brain never drives motors itself. It sends commands over HTTP (`/v1`, [`gemma_bot.protocol`](../protocol/src/gemma_bot/protocol/__init__.py))
 to the robot's executor, which checks each one and plays it back. This package is that
 executor, shared by every robot:
 
 | File | What it does |
 |---|---|
-| `server.py` | the FastAPI server: the `/v1` protocol, the web page, its WebSocket, the camera feeds; `Embodiment`, the record a robot's package fills in to describe its robot |
-| `auto_control.py` | auto mode: validates each command (reach, speed, joint limits, the floor guard), turns it into a trajectory, and watches it (the brain's heartbeat, contacts, stalls) |
-| `robot_bridge.py` | the 30 Hz loop: reads the motors and cameras, plays trajectories and jogs, stall detection, the camera watchdog; `MockLeKiwi` for `--mock` |
-| `camera.py`, `camera_controls.py`, `camera_controls_uvc.py` | the OpenCV cameras, and their image controls (v4l2 on Linux, UVC over USB on macOS) |
-| `episode_recorder.py` | records teleop episodes in the LeRobotDataset v3.0 format, and uploads them |
-| `gamepad_input.py` | a Bluetooth or USB gamepad (Linux only: evdev) |
-| `static/` | the web page (`index.html`, `app.js`) and the Quest VR page (`vr.html`, `vr.js`) |
+| [`server.py`](src/gemma_bot/executor/server.py) | the [FastAPI](https://fastapi.tiangolo.com/) server: the `/v1` protocol, the web page, its WebSocket, the camera feeds; `Embodiment`, the record a robot's package fills in to describe its robot |
+| [`auto_control.py`](src/gemma_bot/executor/auto_control.py) | auto mode: validates each command (reach, speed, joint limits, the floor guard), turns it into a trajectory, and watches it (the brain's heartbeat, contacts, stalls) |
+| [`robot_bridge.py`](src/gemma_bot/executor/robot_bridge.py) | the 30 Hz loop: reads the motors and cameras, plays trajectories and jogs, stall detection, the camera watchdog; `MockLeKiwi` for `--mock` |
+| [`camera.py`](src/gemma_bot/executor/camera.py), [`camera_controls.py`](src/gemma_bot/executor/camera_controls.py), [`camera_controls_uvc.py`](src/gemma_bot/executor/camera_controls_uvc.py) | the [OpenCV](https://github.com/opencv/opencv-python) cameras, and their image controls (v4l2 on Linux, UVC over USB on macOS) |
+| [`episode_recorder.py`](src/gemma_bot/executor/episode_recorder.py) | records teleop episodes in the [LeRobotDataset v3.0](https://huggingface.co/docs/lerobot/lerobot-dataset-v3) format, and uploads them |
+| [`gamepad_input.py`](src/gemma_bot/executor/gamepad_input.py) | a Bluetooth or USB gamepad (Linux only: [evdev](https://python-evdev.readthedocs.io/)) |
+| [`static/`](src/gemma_bot/executor/static) | the web page ([`index.html`](src/gemma_bot/executor/static/index.html), [`app.js`](src/gemma_bot/executor/static/app.js)) and the Quest VR page ([`vr.html`](src/gemma_bot/executor/static/vr.html), [`vr.js`](src/gemma_bot/executor/static/vr.js)) |
 
 Each robot's package describes its robot as an `Embodiment` and calls `server.main`:
 
 | Robot | Package | Command |
 |---|---|---|
-| LeKiwi | `embodiments/lekiwi` (`gemma_bot.lekiwi.server`) | `lekiwi-server` |
-| SO-101 desk arm | `embodiments/so101_desk` | `so101-desk-server` |
-| AgileX PiPER | `embodiments/piper` | `piper-server` |
-| The simulated robots | `embodiments/sim` | `so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server` |
+| [LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi) | [`embodiments/lekiwi`](../../embodiments/lekiwi) ([`gemma_bot.lekiwi.server`](../../embodiments/lekiwi/src/gemma_bot/lekiwi/server.py)) | [`lekiwi-server`](../../embodiments/lekiwi/src/gemma_bot/lekiwi/server.py) |
+| [SO-101](https://github.com/TheRobotStudio/SO-ARM100) desk arm | [`embodiments/so101_desk`](../../embodiments/so101_desk) | [`so101-desk-server`](../../embodiments/so101_desk/src/gemma_bot/so101_desk/server.py) |
+| [AgileX PiPER](https://global.agilex.ai/products/piper) | [`embodiments/piper`](../../embodiments/piper) | [`piper-server`](../../embodiments/piper/src/gemma_bot/piper/server.py) |
+| The simulated robots | [`embodiments/sim`](../../embodiments/sim) | [`so101-sim-server`](../../embodiments/sim/src/gemma_bot/sim/server.py), [`lekiwi-sim-server`](../../embodiments/sim/src/gemma_bot/sim/server.py), [`piper-sim-server`](../../embodiments/sim/src/gemma_bot/sim/piper_server.py) |
 
 So every robot serves the same web page at `http://<host>:<port>/`: its status, the camera feeds,
 jogs, STOP and recording. The page reads `/v1/describe` for what the robot has. How to use the

@@ -1,6 +1,6 @@
 # LeKiwi
 
-LeKiwi is an SO-101 arm on a three-wheel omni base, with a front camera and a wrist camera. Its
+[LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi) is an [SO-101](https://github.com/TheRobotStudio/SO-ARM100) arm on a three-wheel omni base, with a front camera and a wrist camera. Its
 executor runs on the robot's Raspberry Pi as a service, and the brain runs on your computer and
 talks to it over a cable or the robot's Wi-Fi. At the end of this page, LeKiwi drives to a
 brick on the floor, picks it up and puts it in a cup or next to another brick, from a typed or
@@ -17,32 +17,32 @@ independently.
 
 | Part | Notes |
 |---|---|
-| LeKiwi | built following the LeKiwi guide: SO-101 arm (motors 1-6) and three wheel motors (7-9), all STS3215 on one bus, through a CH341 USB serial adapter |
-| Wheels | the printed **108 mm** omni wheels. The code assumes 100 mm, so the base drives about 6 % further than asked (a known open issue) |
+| LeKiwi | built following the [LeKiwi guide](https://github.com/SIGRobotics-UIUC/LeKiwi): SO-101 arm (motors 1-6) and three wheel motors (7-9), all STS3215 on one bus, through a CH341 USB serial adapter |
+| Wheels | the printed **108 mm** [omni wheels](https://www.thingiverse.com/thing:7079216). The code assumes 100 mm, so the base drives about 6 % further than asked (a known open issue) |
 | Raspberry Pi 4 | **a solid 5.1 V / 3 A supply.** On a weak one, the Pi throttled and the motor bus dropped |
 | Cameras | front and wrist, the same model (Innomaker U20CAM), 640 × 480 MJPG. Front in USB port 1.2, wrist in port 1.1 (they're told apart by port) |
 | Link | an Ethernet cable and a USB LAN adapter for your computer (recommended), or the robot's own Wi-Fi hotspot |
 | Gamepad | a Bluetooth gamepad paired to the Pi. **Its RB button is the emergency stop**, so keep it in hand |
-| Calibration boards | three ChArUco boards printed at **100 %** from `packages/brain/src/gemma_bot/brain/calibration/targets/`: `wrist_charuco_10x7_25mm`, `front_charuco_7x5_35mm`, `side_charuco_7x5_35mm` (A4 or letter) |
+| Calibration boards | three [ChArUco](https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html) boards printed at **100 %** from [`packages/brain/src/gemma_bot/brain/calibration/targets/`](../../packages/brain/src/gemma_bot/brain/calibration/targets): [`wrist_charuco_10x7_25mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf), [`front_charuco_7x5_35mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/front_charuco_7x5_35mm_a4.pdf), [`side_charuco_7x5_35mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/side_charuco_7x5_35mm_a4.pdf) (A4 or letter) |
 | Space and objects | a clear floor, about 1 × 1.5 m; LEGO 2 × 4 bricks; a paper cup |
 
 ## 2. The Raspberry Pi
 
 **2.1 Operating system.** Raspberry Pi OS (64-bit), the 2025-10-01 release (Debian 13
 "trixie", the full desktop image), on a Raspberry Pi 4 Model B. That's what this robot runs.
-Flash it with Raspberry Pi Imager, enabling SSH and a user account there. The steps below use
+Flash it with [Raspberry Pi Imager](https://www.raspberrypi.com/software/), enabling SSH and a user account there. The steps below use
 the user `<user>`; use your own.
 
 **2.2 The repository and the executor's packages.** The Pi installs only what the executor
 needs, not the brain:
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-mkdir -p ~/Work && cd ~/Work && git clone <this repository's URL> gemma-bot && cd gemma-bot
+mkdir -p ~/Work && cd ~/Work && git clone https://github.com/jrklab/gemma-bot.git gemma-bot && cd gemma-bot
 uv venv --python 3.12
 uv pip install -e packages/protocol -e packages/models -e packages/feetech -e packages/executor -e embodiments/lekiwi
 ```
 If the Pi has no internet (for example, it's on its own hotspot), bring the repository over as
-a git bundle and install offline, as `embodiments/lekiwi/lekiwi_web_server.md` describes:
+a git bundle and install offline, as [`embodiments/lekiwi/lekiwi_web_server.md`](../../embodiments/lekiwi/lekiwi_web_server.md) describes:
 ```bash
 # on your computer
 git bundle create /tmp/gb.bundle <branch> && scp /tmp/gb.bundle lekiwi:/tmp/
@@ -51,7 +51,7 @@ cd ~/Work/gemma-bot && git pull --ff-only /tmp/gb.bundle <branch>
 ~/.local/bin/uv pip install --offline --python .venv/bin/python --no-deps --no-build-isolation \
     -e packages/protocol -e packages/models -e packages/feetech -e packages/executor -e embodiments/lekiwi
 ```
-(`packages/feetech` is the servo bus; `packages/executor`, the server and web page every robot shares.)
+([`packages/feetech`](../../packages/feetech) is the servo bus; [`packages/executor`](../../packages/executor), the server and web page every robot shares.)
 
 **2.3 Try the executor by hand,** first without motors, then with them:
 ```bash
@@ -83,7 +83,7 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 ```
-The `--ssl-*` options serve the Quest VR page on :8443 (`embodiments/lekiwi/CONTROLS.md`).
+The `--ssl-*` options serve the [Quest](https://www.meta.com/quest/) VR page on :8443 ([`embodiments/lekiwi/CONTROLS.md`](../../embodiments/lekiwi/CONTROLS.md#quest-2-vr)).
 Without VR, leave them out. The certificate isn't in the repository. Make a self-signed one on
 the Pi:
 ```bash
@@ -103,14 +103,14 @@ to ~90 s more to deliver frames.
 Pick one:
 - **Ethernet cable (recommended, ~17 ms).** Both ends have fixed addresses, with no DHCP: on
   your computer, give the USB LAN adapter `10.55.0.1/24` (no router); on the Pi, `eth0` is set
-  to `10.55.0.102/24` (NetworkManager, `ipv4.method manual`, gateway `10.55.0.1`).
-  (`networking_setup.md` describes the earlier setup, a Linux computer serving DHCP.)
+  to `10.55.0.102/24` ([NetworkManager](https://networkmanager.dev/docs/api/latest/nmcli.html), `ipv4.method manual`, gateway `10.55.0.1`).
+  ([`networking_setup.md`](../../embodiments/lekiwi/networking_setup.md) describes the earlier setup, a Linux computer serving DHCP.)
 - **The robot's Wi-Fi hotspot `LeKiwi-RoboNet`.** Join it from your computer; the Pi is
   `10.42.0.1`. Your computer has no internet while on it, which is fine, since the models run
-  locally. Setting up the hotspot on the Pi is in `embodiments/lekiwi/networking_setup.md`
-  (step 3). To read its password:
+  locally. Setting up the hotspot on the Pi is in [`embodiments/lekiwi/networking_setup.md`](../../embodiments/lekiwi/networking_setup.md)
+  ([step 3](../../embodiments/lekiwi/networking_setup.md#step-3--raspberry-pi-create-the-lekiwi-robonet-hotspot)). To read its password:
   `ssh lekiwi 'sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet'`.
-- **Through a Cereb Hub (how this robot is connected now).** A Cereb Hub on the computer's USB
+- **Through a [Cereb Hub](https://github.com/jrklab/Cereb) (how this robot is connected now).** A Cereb Hub on the computer's USB
   joins the robot's `LeKiwi-RoboNet` hotspot, and the computer keeps its own Wi-Fi and internet.
   Start the route in Terminal; it needs `sudo`:
   ```bash
@@ -134,7 +134,7 @@ An SSH key and a host alias (`lekiwi`) in `~/.ssh/config` make the Pi commands b
 ## 4. The gamepad and the web page
 
 **Pair the gamepad** on the Pi with `bluetoothctl`: `power on`, `scan on`, then `pair`,
-`trust` and `connect` with its address (`embodiments/lekiwi/CONTROLS.md` has the details).
+`trust` and `connect` with its address ([`embodiments/lekiwi/CONTROLS.md`](../../embodiments/lekiwi/CONTROLS.md#one-time-bluetooth-pairing-on-the-pi) has the details).
 
 | Control | Does |
 |---|---|
@@ -155,16 +155,16 @@ its video stream (~11 Mbit/s) slows the link.
 Nobody moves the robot by hand: it probes its joints' ends, fits its cameras and zeros from the
 boards, and touches the floor. It also works on a brand-new arm; a full run took 8.4 min.
 
-**5.1 The scene** (details and a diagram: `packages/brain/src/gemma_bot/brain/calibration/CAMERA_CALIBRATION.md`)
+**5.1 The scene** (details and a diagram: [`packages/brain/src/gemma_bot/brain/calibration/CAMERA_CALIBRATION.md`](../../packages/brain/src/gemma_bot/brain/calibration/CAMERA_CALIBRATION.md))
 1. Glue each printed board flat onto stiff card. Check the printed scale bar measures 99.5-100.5 mm.
-2. **Wrist board, flat on the floor**, centred on the arm, its near edge ~6 cm from the robot's
+2. **[Wrist board](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf), flat on the floor**, centred on the arm, its near edge ~6 cm from the robot's
    front edge. Tape it down.
-3. **Front board, upright**, facing the robot, ~50-55 cm from its front edge, propped so it can't tip.
-4. **Side board, upright**, beside the robot, ~50-60 cm from its side, on either side.
+3. **[Front board](../../packages/brain/src/gemma_bot/brain/calibration/targets/front_charuco_7x5_35mm_a4.pdf), upright**, facing the robot, ~50-55 cm from its front edge, propped so it can't tip.
+4. **[Side board](../../packages/brain/src/gemma_bot/brain/calibration/targets/side_charuco_7x5_35mm_a4.pdf), upright**, beside the robot, ~50-60 cm from its side, on either side.
 5. Keep ~30 cm clear behind the robot. Fold the arm at rest, with nothing in its reach.
 6. Keep the computer awake and plugged in, and close the robot's web page.
 
-**5.2 Run it** from the brain's computer. Measure the board's thickness with a ruler (1.25 mm here):
+**5.2 [Run it](../../packages/brain/src/gemma_bot/brain/calibration/calibrate_all.py)** from the brain's computer. Measure the board's thickness with a ruler (1.25 mm here):
 ```bash
 uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.00125 --check-only   # no motion
 uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.00125
@@ -172,7 +172,7 @@ uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.0
 It runs **coarse** (joint ends), **position**, **fine** (cameras and joint zeros), **floor**
 (three floor touches) and **gripper** (the opening curve, on a 2 × 4 brick).
 - It passes when the touches agree within 3 mm.
-- Results go to `configs/lekiwi/calib.json`, and the motors' calibration to
+- Results go to [`configs/lekiwi/calib.json`](../../configs/lekiwi/calib.json), and the motors' calibration to
   `~/.cache/huggingface/lerobot/calibration/robots/lekiwi/kiwi_sn_0.json` on the Pi.
 - A summary and backups go to `runs/<time>-calibrate_all/`.
 
@@ -184,13 +184,13 @@ uv run python -m gemma_bot.brain.calibration.self_calibrate --state runs/<time>-
 **5.3 Check it:** `/v1/status` should show `"arm_calibration": "calibrated"`. The planner
 refuses to run on a `provisional` arm.
 
-**5.4 Teach the grasp point** (optional, recommended):
+**5.4 [Teach the grasp point](../../packages/brain/src/gemma_bot/brain/calibration/teach_grasp.py)** (optional, recommended):
 ```bash
 uv run python -m gemma_bot.brain.calibration.teach_grasp "red block" --write --close
 ```
 Put the brick between the open jaws by hand, then press Enter.
 
-**After a motor swap:** recalibrate just that joint on the Pi, with the service stopped:
+**After a motor swap:** [recalibrate just that joint](../../embodiments/lekiwi/scripts/calibrate_joint.py) on the Pi, with the service stopped:
 ```bash
 sudo systemctl stop lekiwi-web
 .venv/bin/python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
@@ -225,11 +225,11 @@ uv run plan-brain --plan-only "put the red block in the paper cup"           # p
   it"; not yet tried on LeKiwi itself). Other relations are refused before anything moves.
 - **Don't use `--small` (E2B only) with LeKiwi.** In LeKiwi's simulation it finished 2 of 10
   tasks against 7 of 10 with both models, and it reported success for 5 that had failed
-  ([computer.md](computer.md), section 6.1). Use both models.
+  ([computer.md](computer.md), [section 6.1](computer.md#61-the-small-option-e2b-only)). Use both models.
 
 ## 8. Pick and place by voice
 
-Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal** (on Ubuntu, a
+Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop; tested with LeKiwi from macOS only):
 ```bash
 uv run voice-brain                    # --lang en | zh | auto

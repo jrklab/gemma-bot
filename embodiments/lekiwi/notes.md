@@ -6,26 +6,26 @@ uv sync --all-packages --extra operator    # the leader arm and keyboard client 
 ```
 
 ## LeKiwi's executor on the Raspberry Pi
-The Pi runs `lekiwi-server` as the `lekiwi-web` systemd service
-([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 2).
+The Pi runs [`lekiwi-server`](src/gemma_bot/lekiwi/server.py) as the `lekiwi-web` systemd service
+([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md#2-the-raspberry-pi), section 2).
 
 ## Run teleoperation with SO101 arm + keyboard, only working on host laptop
-With `lekiwi-server` running on the Pi, and "Leader arm + keyboard" selected in its web page
-(see CONTROLS.md):
+With [`lekiwi-server`](src/gemma_bot/lekiwi/server.py) running on the Pi, and "Leader arm + keyboard" selected in its web page
+(see [CONTROLS.md](CONTROLS.md)):
 ```bash
 uv run python -m gemma_bot.lekiwi.leader_keyboard_client \
     --server ws://raspberrypi.local:8000/ws/control --leader-port /dev/ttyUSB0 --leader-id leader_arm_1
 ```
 
 ## Run teleoperation with gamepad
-The gamepad pairs with the Pi and is read by `lekiwi-server` itself (gamepad_input.py; see CONTROLS.md).
+The gamepad pairs with the Pi and is read by [`lekiwi-server`](src/gemma_bot/lekiwi/server.py) itself ([gamepad_input.py](../../packages/executor/src/gemma_bot/executor/gamepad_input.py); see [CONTROLS.md](CONTROLS.md)).
 
 ## Calibrate the leader arm
-`leader_keyboard_client` calibrates the leader arm the first time it connects to it, when it has
-no calibration file (`leader.py`, `calibrate()`).
+[`leader_keyboard_client`](src/gemma_bot/lekiwi/leader_keyboard_client.py) calibrates the leader arm the first time it connects to it, when it has
+no calibration file ([`leader.py`](src/gemma_bot/lekiwi/leader.py), `calibrate()`).
 
 ## Calibrate LeKiwi
-`calibrate_all` ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 5).
+[`calibrate_all`](../../packages/brain/src/gemma_bot/brain/calibration/calibrate_all.py) ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md#5-calibrate), section 5).
 
 ## How to connect Gamepad to Laptop via Bluetooth
 1. Make sure the controller is turned off.
@@ -68,7 +68,7 @@ no calibration file (`leader.py`, `calibrate()`).
    limit of seeing at that range, not a rule; maybe drive closer before trusting one.
 3. The marker reads ~6% more travel than the wheel odometry (the ~1.5 cm back-off). Owner:
    fine; a tape-measure check would show which is off.
-4. The brain's round-object aim (found in the sim, Nov 18; `docs/simulation.md`, "Phase 4, the
+4. The brain's round-object aim (found in the sim, Nov 18; [`docs/simulation.md`](../../docs/simulation.md), "Phase 4, the
    sim-only failures"). Without a grasp teach the aim puts a ball's near side 4-5 mm into the
    fixed jaw (the camera model has no arm sag; the sim's sag is the robot's), and across the
    jaws the aim depends on the outline's height: right at the ball's middle (32 mm), 4.5 mm off
@@ -78,14 +78,14 @@ no calibration file (`leader.py`, `calibrate()`).
 
 5. The approach trapped at a remembered place (found in the sim, Nov 18; seen in the robot's
    logs: 10 of 11 approaches from memory never saw the object again, the Nov 15 place failed).
-   Fixed on branch `brain-sim-findings` (`MEMORY_ARRIVED_LOOKS`): 3 of 3 robot runs done, Nov 18
-   (`docs/simulation.md`, "The sim's findings on the robot").
+   Fixed on branch `brain-sim-findings` (merged, since deleted; `MEMORY_ARRIVED_LOOKS`): 3 of 3 robot runs done, Nov 18
+   (`docs/simulation.md`, ["The sim's findings on the robot"](../../docs/simulation.md#the-sims-findings-on-the-robot-branch-brain-sim-findings-nov-18-evening)).
 
 ## The wheels: 108 mm, LeRobot's code assumed 100 (Nov 18)
 
 The wheels are printed: "Easy Omniwheel for ST3215 Servo" by teknoman117,
 https://www.thingiverse.com/thing:7079216 (CC BY-SA): effective 108 mm diameter (core 100 mm,
-18 rollers of 20 mm). `LeKiwi._body_to_wheel_raw` / `_wheel_raw_to_body` (`gemma_bot.lekiwi.robot`, ported from LeRobot) use
+18 rollers of 20 mm). `LeKiwi._body_to_wheel_raw` / `_wheel_raw_to_body` ([`gemma_bot.lekiwi.robot`](src/gemma_bot/lekiwi/robot.py), ported from [LeRobot](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/robots/lekiwi/lekiwi.py)) use
 `wheel_radius=0.05`, so the base travels ~6% further than commanded and than its odometry says
 (the marker against the odometry: 1.054-1.069 over four drives, a rolling radius of ~53.1 mm; the
 marker agrees with the front camera's floor geometry, so it's the wheels). That's the marker

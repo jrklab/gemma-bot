@@ -20,7 +20,7 @@
 
 """The operator's keyboard for leader_keyboard_client.py, read with pynput: the keys held down now.
 
-LeRobot's KeyboardTeleop, behaving as it does (test_parity_leader_with_lerobot.py at 5ba6e8b, deleted with LeRobot):
+LeRobot's KeyboardTeleop, behaving as it does (test_parity_leader_with_lerobot.py at fbb75e2, deleted with LeRobot):
 - connect() starts a pynput listener; without pynput, or on Linux without DISPLAY, it starts none
   and is_connected stays False (the client then stops with its "needs a graphical session" error).
 - get_action() is {char: None} for each character key held down (special keys are ignored).

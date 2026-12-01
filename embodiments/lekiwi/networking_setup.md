@@ -4,10 +4,10 @@
 > Ethernet address by DHCP (`ipv4.method shared`). Since Oct 23 the Pi's `eth0` has a fixed
 > address instead (`10.55.0.102/24`, `ipv4.method manual`, gateway `10.55.0.1`), so any computer
 > with the fixed address `10.55.0.1/24` on its cable works, a Mac included
-> ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), section 3). The hotspot below is unchanged.
+> ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md#3-connect-your-computer-to-the-robot), section 3). The hotspot below is unchanged.
 
-Companion doc to `lekiwi_web_server.md`. Covers the networking topology from
-section 4 of that spec: getting the Pi reachable for development (internet
+Companion doc to [`lekiwi_web_server.md`](lekiwi_web_server.md). Covers the networking topology from
+[section 4](lekiwi_web_server.md#4-networking--development-setup) of that spec: getting the Pi reachable for development (internet
 access via the host PC over Ethernet) while also standing up the
 `LeKiwi-RoboNet` hotspot so a "student device" can reach the future web
 server, without the two networks colliding.
@@ -43,10 +43,10 @@ that range.
 | Ethernet (`enxe8ea6a951df5` ↔ `eth0`) | Dev/management access + internet sharing | `10.55.0.1/24` | `10.55.0.102/24` |
 | Hotspot (`wlo1` ↔ `wlan0` AP `LeKiwi-RoboNet`, 5GHz channel 149) | Simulated student-device test path | `10.42.0.x/24` (DHCP) | `10.42.0.1/24` |
 | Home Wi-Fi (`wlx<dongle-mac>` RT5370 dongle ↔ `<home-wifi>`, 2.4GHz) | Host's internet | `192.168.1.180/24` (DHCP) | n/a |
-| Pi's second Wi-Fi adapter (`wlan1` ↔ home router `<home-wifi>`) | Lets home-Wi-Fi devices (e.g. the Quest) reach the Pi directly, and gives the Pi a real internet route | n/a (Pi-only adapter) | `192.168.1.180/24` (DHCP, may change) |
+| Pi's second Wi-Fi adapter (`wlan1` ↔ home router `<home-wifi>`) | Lets home-Wi-Fi devices (e.g. the [Quest](https://www.meta.com/quest/)) reach the Pi directly, and gives the Pi a real internet route | n/a (Pi-only adapter) | `192.168.1.180/24` (DHCP, may change) |
 
 - Pi has internet access (DNS + HTTP verified) via the host's shared Ethernet connection.
-- Pi's `wlan0` broadcasts `LeKiwi-RoboNet` (WPA-PSK, password `lekiwi_test`), matching `lekiwi_web_server.md` §4.1.
+- Pi's `wlan0` broadcasts `LeKiwi-RoboNet` (WPA-PSK, password `lekiwi_test`), matching [`lekiwi_web_server.md`](lekiwi_web_server.md) [§4.1](lekiwi_web_server.md#41-production-field-mode-student-access).
 - Host's second Wi-Fi interface connects to that hotspot and can reach/SSH the Pi at `10.42.0.1`, standing in for a student's laptop/tablet/phone.
 - Pi is **not reachable over the home Wi-Fi via `wlan0`** — it can't be both an AP and a home-network client at once on this hardware. (Step 5 below adds a *second*, USB, Wi-Fi adapter specifically to restore home-network reachability without giving up the hotspot -- two adapters, not a limitation of `wlan0` itself.)
 
@@ -88,7 +88,7 @@ sudo nmcli connection down "Wired connection 1"
 sudo nmcli connection up "Wired connection 1"
 ```
 
-`ipv4.method shared` makes NetworkManager: assign the static address, turn
+`ipv4.method shared` makes [NetworkManager](https://networkmanager.dev/): assign the static address, turn
 on `ip_forward`, run a `dnsmasq` DHCP/DNS server on that interface, and add
 NAT/masquerade + forwarding rules for that subnet automatically.
 
@@ -193,13 +193,13 @@ Result: `wlo1` → `10.42.0.182/24` on channel 149 at 117 Mbit/s, ping to `10.42
 
 A dual-band AIC8800D80 USB dongle (`a69c:8d80`, ships in "driver CD" mode `a69c:5723`) was
 tried first and abandoned: it needs an out-of-tree driver (signed for Secure Boot), and with
-the radxa-pkg driver its firmware upload always timed out at `0x170400` (this chip reports
+the [radxa-pkg](https://github.com/radxa-pkg/aic8800) driver its firmware upload always timed out at `0x170400` (this chip reports
 `chip_id=7, chip_mcu_id=1`, which needs the `legacy-mcu1` branch of
-`shenmintao/aic8800d80`, not tried).
+[`shenmintao/aic8800d80`](https://github.com/shenmintao/aic8800d80), not tried).
 
 ## Step 5 — Raspberry Pi: second Wi-Fi adapter for direct home-network access
 
-Added later, for the Quest 2 VR page (`CONTROLS.md`'s "Quest 2 VR" section): a USB Wi-Fi
+Added later, for the Quest 2 VR page ([`CONTROLS.md`](CONTROLS.md)'s ["Quest 2 VR"](CONTROLS.md#quest-2-vr) section): a USB Wi-Fi
 dongle on the Pi, joined to the home Wi-Fi (`<home-wifi>`), so the headset can reach the web
 server's HTTPS port while staying on the home network instead of having to switch onto the
 isolated `LeKiwi-RoboNet` hotspot. `wlan0` keeps running the hotspot exactly as before --
@@ -224,7 +224,7 @@ list, avoiding an extra hostname-mismatch note on top of the usual self-signed w
 
 Removing the dongle is safe at any time, including across a reboot: the `<home-wifi>`
 connection is bound to the interface *name* `wlan1`, so with the dongle absent NetworkManager
-has nothing to activate for that profile -- no retry loop, no boot delay. `lekiwi-web.service`
+has nothing to activate for that profile -- no retry loop, no boot delay. [`lekiwi-web.service`](../../docs/setup/lekiwi.md#2-the-raspberry-pi)
 only depends on `network.target` (generic "networking subsystem present"), not
 `network-online.target` (which actually waits for a live connection and could stall on a
 missing device), so the service starts immediately regardless. Falls back to hotspot-only

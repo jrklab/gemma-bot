@@ -18,7 +18,7 @@
 
 """The Feetech servo bus: LeRobot's SerialMotorsBus and FeetechMotorsBus as one class, FeetechBus,
 keeping only what gemma-bot calls and behaving as LeRobot's does, packet for packet (checked by
-test_parity_with_lerobot.py, which ran both through the same scripted transport; at 5ba6e8b,
+test_parity_with_lerobot.py, which ran both through the same scripted transport; at fbb75e2,
 deleted with LeRobot).
 
 Left out of LeRobot's: protocol 1 and the SCS series (every servo here is an STS3215 on protocol

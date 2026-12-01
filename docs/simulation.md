@@ -1,16 +1,16 @@
 # gemma-bot in simulation: the SO-101 first
 
 > **A design log.** It records the simulation's plan, phases and findings as they happened
-> (Nov 2026), so parts are in the past tense of the work. Two things changed since: LeRobot was
+> (Nov 2026), so parts are in the past tense of the work. Two things changed since: [LeRobot](https://github.com/huggingface/lerobot) was
 > dropped on Nov 21, so "LeRobot's `FeetechMotorsBus`" and "LeRobot's `LeKiwi`" below are now
-> `gemma_bot.feetech.FeetechBus` and `gemma_bot.lekiwi.robot.LeKiwi`, ported from it; and the
-> simulation package is `embodiments/sim` (`gemma_bot.sim`), once `so101_sim`. To run the sim,
+> [`gemma_bot.feetech.FeetechBus`](../packages/feetech/src/gemma_bot/feetech/__init__.py) and [`gemma_bot.lekiwi.robot.LeKiwi`](../embodiments/lekiwi/src/gemma_bot/lekiwi/robot.py), ported from it; and the
+> simulation package is [`embodiments/sim`](../embodiments/sim) ([`gemma_bot.sim`](../embodiments/sim/src/gemma_bot/sim/__init__.py)), once `so101_sim`. To run the sim,
 > see [setup/computer.md](setup/computer.md), section 9.
 
-Status: phases 1-5 done (Nov 17). Phase 1: the arm and the wrist camera in MuJoCo,
-checked against the brain's models (`embodiments/sim`: `model.py`, `render.py`, tests).
+Status: phases 1-5 done (Nov 17). Phase 1: the arm and the wrist camera in [MuJoCo](https://mujoco.org/),
+checked against the brain's models (`embodiments/sim`: [`model.py`](../embodiments/sim/src/gemma_bot/sim/model.py), [`render.py`](../embodiments/sim/src/gemma_bot/sim/render.py), tests).
 
-Phase 5 done (Nov 17): `tools/sim_trials.py`, the owner's command on seeded scenes, judged by
+Phase 5 done (Nov 17): [`tools/sim_trials.py`](../tools/sim_trials.py), the owner's command on seeded scenes, judged by
 the truth, on its own executor (`so101-sim-server --port 8003 --no-recording`). 30 trials
 (seed 1117, run `runs/20261117T221023-sim-trials`, ~27 min):
 
@@ -30,8 +30,8 @@ the truth, on its own executor (`so101-sim-server --port 8003 --no-recording`). 
 The sim is now a place to try a skill change on tens of scenes before a robot run: start the
 executor on 8003 and run `tools/sim_trials.py --n 30` (same seed, same scenes).
 
-Phase 3 done (Nov 17): Gemma finds the rendered brick as it finds the real one
-(`tools/sim_find_rates.py`, 20 seeded scenes from the hover, run `20261117T214052-sim-find`, on
+Phase 3 done (Nov 17): [Gemma](https://ai.google.dev/gemma) finds the rendered brick as it finds the real one
+([`tools/sim_find_rates.py`](../tools/sim_find_rates.py), 20 seeded scenes from the hover, run `20261117T214052-sim-find`, on
 its own executor at :8003 so the page's driving couldn't move the arm):
 
 | | Sim (20 scenes) | Desk today (all wrist looks, searches included) |
@@ -59,12 +59,12 @@ Phase 4 done (Nov 17): the whole task in the sim, 4 of 4 by the truth.
 and bowl with both models; the pick held on its first close every time.
 
 What it took:
-- **The servos fitted to the desk** (`tools/sim_servo_fit.py`, `world.STIFFNESS`): the model's
+- **The servos fitted to the desk** ([`tools/sim_servo_fit.py`](../tools/sim_servo_fit.py), [`world.STIFFNESS`](../embodiments/sim/src/gemma_bot/sim/world.py)): the model's
   gains were ~77x stiffer than the desk's servos (0.4 mm short against 4-7). One number, the
   stiffness at 0.013 of the model's (its damping with it), matches the desk's I = 0 probe (run
   `20261117T162352`) to 1.1 mm RMS over 15 numbers. The joints' friction changed the fit by under
   0.05 mm, so it's the model's. Not reproduced: the desk's extra shortfall arriving from below.
-- **The table measured by touches**, the desk's `calibrate_floor.py` through the executor's
+- **The table measured by touches**, the desk's [`calibrate_floor.py`](../packages/brain/src/gemma_bot/brain/calibration/calibrate_floor.py) through the executor's
   contact watch: TCP 8.4 mm at contact (the CAD's fixed jaw tip is 6.3 mm below the URDF's TCP;
   on the desk the fitted joint zeros put the tips near it, -0.9 mm).
 - **The jaws' collision shapes**: each jaw's mesh hull filled the space between the jaws (the
@@ -73,28 +73,28 @@ What it took:
 - **Grip contacts**: MuJoCo's soft contacts scale with mass, and the 2.3 g brick went through the
   fixed jaw under the servo's squeeze. Stiffer contacts (solref 0.004) on the jaws and objects,
   elliptic cones: it stalls on the brick (bench test).
-- **The gripper curve measured in the sim** (`sim/calibrate.py`, closing on held boxes):
+- **The gripper curve measured in the sim** ([`sim/calibrate.py`](../embodiments/sim/src/gemma_bot/sim/calibrate.py), closing on held boxes):
   11.4 mm at 6.5 deg, 15.8 at 9.9, 31.8 at 22.3, 47.8 at 35.2, 61.9 at 44.8; the desk's 7.5, 10.3,
   22.9, 34.7, 42.4. Empty, the sim's jaws close to their stop (0 deg; the desk's touch at 1.8).
 - **The scene**: a 2x4 brick with studs and a thin-walled bowl (2.5 cm tall; 11 cm across by eye,
-  not measured), red jaws, softer lights; `configs/so101_sim/scenes/brick_bowl.toml`; sim-only
+  not measured), red jaws, softer lights; [`configs/so101_sim/scenes/brick_bowl.toml`](../configs/so101_sim/scenes/brick_bowl.toml); sim-only
   routes `GET /v1/sim/truth`, `POST /v1/sim/place`.
 
-Open: the fixed jaw's image position (`wrist_jaws`, calibrate_jaws.py) needs 10 sim frames of its
+Open: the fixed jaw's image position (`wrist_jaws`, [calibrate_jaws.py](../packages/brain/src/gemma_bot/brain/calibration/calibrate_jaws.py)) needs 10 sim frames of its
 tags (4 so far); the bowl's real diameter; the from-below shortfall.
 
-Phase 2 done (Nov 17): `so101-sim-server` (port 8001) is LeKiwi's executor on `SO101Sim`, the
-desk robot class with `SimBus` (LeRobot's FeetechMotorsBus, its four transfers answered by six
-emulated STS3215s) and `SimCamera` (rendered on its own thread) on one `SimWorld` (MuJoCo, real
-time, its own thread). `configs/so101_sim/` holds the brain's side (the desk's values, the
+Phase 2 done (Nov 17): [`so101-sim-server`](../embodiments/sim/src/gemma_bot/sim/server.py) (port 8001) is LeKiwi's executor on [`SO101Sim`](../embodiments/sim/src/gemma_bot/sim/robot.py), the
+desk robot class with [`SimBus`](../embodiments/sim/src/gemma_bot/sim/bus.py) (LeRobot's FeetechMotorsBus, its four transfers answered by six
+emulated STS3215s) and [`SimCamera`](../embodiments/sim/src/gemma_bot/sim/camera.py) (rendered on its own thread) on one [`SimWorld`](../embodiments/sim/src/gemma_bot/sim/world.py) (MuJoCo, real
+time, its own thread). [`configs/so101_sim/`](../configs/so101_sim) holds the brain's side (the desk's values, the
 executor at :8001, the camera without distortion).
 
 Phase 2 findings:
 - LeRobot connects without a prompt: the sim writes itself an ideal calibration (no homing offset,
   each range symmetric about tick 2047, the URDF zero) and its servos' registers hold it.
 - The motors report LeRobot's -100..100 range units, as the desk's; the executor's degrees come
-  from the calibration (`JointAngles`), and match the world's joint angles.
-- The brain's `Arm` moves it through the executor: to the hover at three spots and back to rest,
+  from the calibration ([`JointAngles`](../packages/models/src/gemma_bot/models/joint_angles.py)), and match the world's joint angles.
+- The brain's [`Arm`](../packages/brain/src/gemma_bot/brain/arm.py) moves it through the executor: to the hover at three spots and back to rest,
   the TCP within 0.4 mm of the command. The real arm holds 8-11 mm short at P = 16 (Nov 16
   descent probe): the model's servo fit is much stiffer. Phase 4 fits it to the desk's numbers.
 - Contacts between the arm's own links are off (their convex hulls overlap when folded); the
@@ -104,11 +104,11 @@ Phase 2 findings:
 
 Phase 1 findings:
 - The model's meshes (~16 MB, each over the repo's large-file limit) aren't in git: `model.fetch()`
-  downloads TheRobotStudio's commit `a758567` once into `~/.cache/gemma-bot/so101_model/`.
-- The arm's TCP agrees with `so101_kinematics` to 0.003 mm at 50 random poses. The MJCF's
+  downloads TheRobotStudio's commit [`a758567`](https://github.com/TheRobotStudio/SO-ARM100/tree/a758567) once into `~/.cache/gemma-bot/so101_model/`.
+- The arm's TCP agrees with [`so101_kinematics`](../packages/models/src/gemma_bot/models/so101_kinematics.py) to 0.003 mm at 50 random poses. The MJCF's
   `gripperframe` site is turned 90 deg about y from the URDF's `gripper_frame_link`; the camera is
   placed from the brain's TCP frame, not the site.
-- The wrist camera (the desk's `calib.json` K and T_tcp_cam, rendered as a pinhole, no
+- The wrist camera (the desk's [`calib.json`](../configs/so101_desk/calib.json) K and T_tcp_cam, rendered as a pinhole, no
   distortion) puts a 2 mm dot within 0.9 px of the brain's projection. MuJoCo's principal point
   offset has the opposite sign to OpenCV's (the wrong sign put it 32 px off).
 - The desk arm lies at shoulder lift -101.4 deg, 1.4 deg past the model's +/-100 deg limit:
@@ -150,14 +150,14 @@ the world. Uses:
 
 The brain only meets the executor through `/v1`. Inside the executor, everything above the
 LeRobot `Robot` is the same for LeKiwi and the desk arm: the desk executor is LeKiwi's server
-started with a different `Embodiment` (`so101_desk/server.py`). The `Robot` is the narrow part:
+started with a different `Embodiment` ([`so101_desk/server.py`](../embodiments/so101_desk/src/gemma_bot/so101_desk/server.py)). The `Robot` is the narrow part:
 `connect`, `get_observation` (joint positions, loads, speeds, temperatures, camera frames),
 `send_action` (goal positions) and its `bus` (calibration, gains).
 
 ## Where the simulation plugs in
 
 **Recommended: below the robot class, at the motor bus and the cameras.** A new embodiment,
-`embodiments/sim`, works like `so101_desk`:
+[`embodiments/sim`](../embodiments/sim), works like `so101_desk`:
 
 ```
   so101-sim-server = gemma_bot.executor.server  +  Embodiment(name="so101_sim", make_robot=…)
@@ -169,17 +169,17 @@ started with a different `Embodiment` (`so101_desk/server.py`). The `Robot` is t
                                                         in real time on its own thread
 ```
 
-- **`SimBus`** stands in for `FeetechMotorsBus` at its register level: `Goal_Position`,
+- **[`SimBus`](../embodiments/sim/src/gemma_bot/sim/bus.py)** stands in for `FeetechMotorsBus` at its register level: `Goal_Position`,
   `Present_Position`, `Present_Load`, `Present_Temperature`, `Torque_Enable`, `P_Coefficient`,
   `I_Coefficient`, the homing offset and the limits. LeRobot's own normalization and
   calibration code then runs as it does on the real arm, so degrees, the calibration file and
-  `write_arm_calibration` behave the same. Each joint is a MuJoCo position actuator, with a gain
+  `write_arm_calibration` behave the same. Each joint is a [MuJoCo](https://mujoco.org/) position actuator, with a gain
   and a force limit fitted to an STS3215. That makes the gap between commanded and measured
   positions, which the contact watch reads, come out of the physics rather than being faked.
-- **`SimCamera`** renders the wrist camera offscreen at 640x480, 30 fps, with the intrinsics and
+- **[`SimCamera`](../embodiments/sim/src/gemma_bot/sim/camera.py)** renders the wrist camera offscreen at 640x480, 30 fps, with the intrinsics and
   mounting from the desk arm's `calib.json`, and gives the same `read_latest()` as LeRobot's
   `OpenCVCamera`.
-- **Everything above is unchanged:** `RobotBridge`, `AutoController` with its safety checks and
+- **Everything above is unchanged:** [`RobotBridge`](../packages/executor/src/gemma_bot/executor/robot_bridge.py), [`AutoController`](../packages/executor/src/gemma_bot/executor/auto_control.py) with its safety checks and
   contact watch, the web page, `/v1`, and the whole brain. The brain runs with
   `GEMMA_BOT_ROBOT=so101_sim`.
 
@@ -188,14 +188,14 @@ Other places it could plug in, and why not those:
 | Where | What it would be | Why not first |
 |---|---|---|
 | At `/v1`: a fake executor | a small server that answers `/v1` from MuJoCo | it skips `AutoController`: the validation, trajectories and contact watch, which are where many real failures come from |
-| At the serial port: a fake STS3215 | a simulated servo answering the Feetech packet protocol | the most faithful, but much more work for little gain over `SimBus` |
+| At the serial port: a fake STS3215 | a simulated servo answering the [Feetech](https://www.feetechrc.com/) packet protocol | the most faithful, but much more work for little gain over `SimBus` |
 | Inside the brain: a `Skills` without a robot | the skills calling MuJoCo directly | the brain would no longer be the real brain |
 
 ## Simulation tool: MuJoCo (recommended)
 
 | Tool | On this Mac (Apple silicon) | Fit |
 |---|---|---|
-| **MuJoCo** (`pip install mujoco`) | native wheels, offscreen rendering works on macOS | good contact and friction for small-object grasps; deterministic; fast; Python first; an SO-101 model exists |
+| **[MuJoCo](https://mujoco.org/)** (`pip install mujoco`) | native wheels, offscreen rendering works on macOS | good contact and friction for small-object grasps; deterministic; fast; Python first; an SO-101 model exists |
 | PyBullet | works | contact for grasping is weaker; the project is barely maintained |
 | Isaac Sim / Isaac Lab | no: needs an NVIDIA GPU on Linux | photoreal, but not on this machine |
 | Genesis | partly (Metal) | new, moving fast; worth a look later |
@@ -206,12 +206,12 @@ Why MuJoCo:
 
 - It runs natively on this Mac, including offscreen rendering for the wrist camera.
 - Its contact model handles the grasp that matters here, a 15.8 mm brick between the jaws.
-- The model already exists. `TheRobotStudio/SO-ARM100` ships the SO-101 as MJCF and URDF
-  (`so101_new_calib`). `packages/models/so101_kinematics.py` was taken from that same URDF, so
+- The model already exists. [`TheRobotStudio/SO-ARM100`](https://github.com/TheRobotStudio/SO-ARM100) ships the SO-101 as MJCF and URDF
+  (`so101_new_calib`). [`packages/models/so101_kinematics.py`](../packages/models/src/gemma_bot/models/so101_kinematics.py) was taken from that same URDF, so
   the sim's arm and the brain's kinematics start from one source. Phase 1 checks they agree.
-- MuJoCo Menagerie and LeRobot's sim environments build on the same arm, so there are worked
+- [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie/tree/main/trs_so_arm100) and [LeRobot](https://github.com/huggingface/lerobot)'s sim environments build on the same arm, so there are worked
   examples.
-- MJX, MuJoCo on JAX, can run many scenes at once later, without changing the model.
+- [MJX](https://mujoco.readthedocs.io/en/stable/mjx.html), MuJoCo on JAX, can run many scenes at once later, without changing the model.
 
 The limit is rendering realism. The main risk in this project's sim is whether Gemma finds
 objects in rendered frames the way it does in real ones. MuJoCo's renderer is plain but has
@@ -220,11 +220,11 @@ textures and lights, and Phase 3 measures this before anything else is built on 
 ## The scene
 
 - **Table:** a plane with a wood texture, at the height the desk calibration gives.
-- **Dark green 2x4 brick:** 31.8 x 15.8 x 11.4 mm (as `i_gain_trials.py` uses), about 2.3 g,
+- **Dark green 2x4 brick:** 31.8 x 15.8 x 11.4 mm (as [`i_gain_trials.py`](../tools/i_gain_trials.py) uses), about 2.3 g,
   dark green, with studs (a mesh) so it looks like a brick to Gemma.
 - **Grey paper bowl:** a thin-walled cup mesh, 2.5 cm tall, off-white with a green stripe like
   the real one.
-- **Scene file:** `configs/so101_sim/scenes/*.toml`: the objects, their poses or a random
+- **Scene file:** [`configs/so101_sim/scenes/*.toml`](../configs/so101_sim/scenes): the objects, their poses or a random
   range for each, the lighting, and a seed.
 - **Sim-only routes, offered only by the sim:**
   - `POST /v1/sim/reset {scene, seed}`: a new scene, with the arm at rest.
@@ -235,22 +235,23 @@ textures and lights, and Phase 3 measures this before anything else is built on 
 
 ## The brain's side
 
-- `configs/so101_sim/robot.toml`: the desk's values, with the executor at its own port (8001),
+- [`configs/so101_sim/robot.toml`](../configs/so101_sim/robot.toml): the desk's values, with the executor at its own port (8001),
   so the sim and the desk arm can run side by side.
-- `configs/so101_sim/calib.json`: the camera model written from the MuJoCo model itself, so it's
+- [`configs/so101_sim/calib.json`](../configs/so101_sim/calib.json): the camera model written from the MuJoCo model itself, so it's
   exact, not fitted.
-- `floor_touches.json`: the table's height, taken from the model.
+- `floor_touches.json`: the table's height, taken from the model. (As built, there is no such file:
+  the height is `floor_tcp_z_m` in `calib.json`, measured with `calibrate_floor.py` as on the desk arm.)
 - No code changes in the skills. Anything sim-specific goes through the description, as with
   `has_base` today.
 
 ## Phases
 
-1. **The arm:** add `mujoco` (a dependency of `embodiments/sim` only). Bring in the SO-101
+1. **The arm:** add `mujoco` (a dependency of [`embodiments/sim`](../embodiments/sim) only). Bring in the SO-101
    MJCF with its meshes (Apache-2.0, noted in the repo). Check its forward kinematics against
    `so101_kinematics` at 50 random poses (expect under 1 mm), and add the wrist camera at the
    desk's measured mounting. Done when a script moves the arm through poses and saves rendered
    wrist frames.
-2. **The executor:** `SimBus`, `SimCamera`, `SO101Sim`, and the `so101-sim-server` entry point,
+2. **The executor:** `SimBus`, `SimCamera`, `SO101Sim`, and the [`so101-sim-server`](../embodiments/sim/src/gemma_bot/sim/server.py) entry point,
    with the physics on its own thread. Done when the web page shows the rendered wrist feed,
    the gamepad and joint commands move it, and the existing executor tests pass against it.
 3. **The scene, and whether Gemma sees it:** the table, brick and bowl, the scene files and the
@@ -261,7 +262,7 @@ textures and lights, and Phase 3 measures this before anything else is built on 
    dark green block in the grey paper bowl"`. The STS3215 gains and force limits are fitted to
    two things measured on the desk: the 8-11 mm hold-short at P = 16, and the contact watch's
    free gap.
-5. **Trials with ground truth:** `tools/sim_trials.py`. Seeded scenes, the task, and pass/fail
+5. **Trials with ground truth:** [`tools/sim_trials.py`](../tools/sim_trials.py). Seeded scenes, the task, and pass/fail
    from `/v1/sim/truth` ("brick inside the bowl's rim"), plus the landing errors. Done when
    tens of runs go overnight and give a table.
 6. **Later:** LeKiwi (the omni base and the front camera), randomized lighting and textures,
@@ -291,10 +292,10 @@ Status: phases 1-3 done, phase 4 started (Nov 17-18). The desk arm's sim (above)
 the same seam, tools and judging, plus a base and a front camera.
 
 Phase 4, first runs (Nov 18, night; the owner away):
-- **LeKiwi's servos fitted** to its own centring looks (`tools/sim_servo_fit.py --robot lekiwi`,
+- **[LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi)'s servos fitted** to its own centring looks ([`tools/sim_servo_fit.py --robot lekiwi`](../tools/sim_servo_fit.py),
   561 looks over 15 runs: 5.5 / 4.9 mm short in x / z at the hover): stiffness 0.025 of the model's
-  (`robot.LEKIWI_STIFFNESS`), RMS 0.66 mm; about twice the desk's (7.4 V against 12 V).
-- **The floor** by `calibrate_floor.py` again: TCP -0.1002 m at contact (the robot's -0.1014).
+  ([`robot.LEKIWI_STIFFNESS`](../embodiments/sim/src/gemma_bot/sim/robot.py)), RMS 0.66 mm; about twice the desk's (7.4 V against 12 V).
+- **The floor** by [`calibrate_floor.py`](../packages/brain/src/gemma_bot/brain/calibration/calibrate_floor.py) again: TCP -0.1002 m at contact (the robot's -0.1014).
 - **The gripper curve** now to 70 mm (the ball needs 66). An 81.1 mm box stalled at the 70 mm
   box's angle: it caught on the gripper's body, so it isn't a measurement.
 - **`run-skills pick "tennis ball"`, driven:** approach, line-up, plan (round, 63.7 mm), align,
@@ -320,17 +321,17 @@ Phase 4, first runs (Nov 18, night; the owner away):
 Phase 4, the sim-only failures (Nov 18, morning):
 - **The truth tells more:** each object's tilt (deg from upright; on its side 90), and the TCP and
   both jaw tips (`/v1/sim/truth` "jaws"), to judge a grasp against the object. A base that goes
-  under 30% of its command for 0.5 s logs what the robot touches (`world.robot_contacts`).
+  under 30% of its command for 0.5 s logs what the robot touches ([`world.robot_contacts`](../embodiments/sim/src/gemma_bot/sim/world.py)).
 - **The brick's put-down doesn't tip it:** 20 more trials (runs `20261118T072508`, `T073036`), 20
   of 20, the brick never over 4 deg on the floor. Last night's brick on its side (frames: trials 4
   and 5) wasn't seen again; the put-down lets go with its bottom ~12 mm up and it lands flat.
 - **The gripper as the robots' own:** it held at full load (917-1000) where the robot's read
-  492-496. LeRobot's SO-101 setup writes Max_Torque_Limit 500 to the gripper ("to avoid
+  492-496. [LeRobot's SO-101 setup](https://huggingface.co/docs/lerobot/so101) writes Max_Torque_Limit 500 to the gripper ("to avoid
   burnout"), and both robots' loads stop at 500 (the ball at 45 units). Below it the load is 46.6
   per range unit of error over 152 stalled grips in 40 runs (IQR 46.6-46.7); the arm's fit had
-  given the gripper 74 (desk) and 143 (LeKiwi). Now `bus.GRIPPER_TORQUE_LIMIT` and
+  given the gripper 74 (desk) and 143 (LeKiwi). Now [`bus.GRIPPER_TORQUE_LIMIT`](../embodiments/sim/src/gemma_bot/sim/bus.py) and
   `world.GRIPPER_LOAD_PER_UNIT`: the brick held at load 399-400, 15.0 mm (the robot 15.7), 5 of 5
-  (run `20261118T074211`). The gripper curve re-measured with them (`calibrate.py`, within 0.3 deg).
+  (run `20261118T074211`). The gripper curve re-measured with them ([`calibrate.py`](../embodiments/sim/src/gemma_bot/sim/calibrate.py), within 0.3 deg).
 - **The jaws open as wide as the robot's:** the sim's curve stopped at 70 mm (an 81.1 mm box
   caught under the moving jaw's arc), so the brain opened 70 mm for the 64.5 mm ball (the robot:
   81.1), a jaw landed on it, the close stalled at 69.5 mm, and the ball rode on the jaw's edge until
@@ -350,13 +351,13 @@ Phase 4, the sim-only failures (Nov 18, morning):
   - across, the aim depends on the outline's height: right at the ball's middle (32 mm), 4.5 mm off
     at the robot's 42 mm, 7 mm at the sim's 46 mm (the sim's front profile reads 43-51 mm, the
     robot's 40-43). Along, it aims 4-5 mm into the fixed jaw at any outline height.
-  A teach in the sim (teach_grasp.py, the brick set between the jaws by the truth) improved the
+  A teach in the sim ([teach_grasp.py](../packages/brain/src/gemma_bot/brain/calibration/teach_grasp.py), the brick set between the jaws by the truth) improved the
   ball's across (4.6-8.9 mm) but put the bricks under the fixed jaw: 0 of 5 (run
   `20261118T082403`), so it's not kept. Both biases may be the robot's too (its Nov 15 ball landings
   met the top at 5-6 cm): a question for the brain's round-object aim, not the sim.
 
 Step 2, the replay and the cameras (Nov 18, late morning):
-- **`tools/sim_replay.py`** replays a real run in the sim:
+- **[`tools/sim_replay.py`](../tools/sim_replay.py)** replays a real run in the sim:
   - **The commands:** every base move as asked, every arm goal (a landing as a contact-stop move),
     the gripper opened for the landing, closed where the run closed it, opened after a release.
     The wrist roll isn't logged, so it follows `AngleGoal`'s step.
@@ -387,7 +388,7 @@ Step 2, the replay and the cameras (Nov 18, late morning):
     projection, where the pinhole is 20-40 px off.
   - **The bowl's boxes didn't move:** in the sim Gemma's rim box stops at the jaws where the real
     one runs under them, and the real camera darkens the frame when the white bowl fills it.
-- **The sensor** (`camera.Sensor`, LeKiwi's cameras only): grey-world white balance, auto
+- **The sensor** ([`camera.Sensor`](../embodiments/sim/src/gemma_bot/sim/camera.py), LeKiwi's cameras only): grey-world white balance, auto
   exposure, noise, as the real cameras run with auto exposure and white balance on.
   - **Measured over 414 front and 309 wrist frames** of LeKiwi's runs (Nov 14-17), against the
     sim's 553 and 351 (Nov 17-18):
@@ -422,7 +423,7 @@ Step 2, the replay and the cameras (Nov 18, late morning):
       (cables, a power supply, a bag) with the brick out of view, while the sim's room is open,
       its brick where it was last set down. A miss can't be anchored: it shows the room, not
       Gemma.
-- **The materials and the light** (Nov 18, midday; `tools/sim_look_fit.py`, offline, 17 s):
+- **The materials and the light** (Nov 18, midday; [`tools/sim_look_fit.py`](../tools/sim_look_fit.py), offline, 17 s):
   - **The real targets:** every wrist and front find with a box in LeKiwi's runs (Nov 5-17):
     each object's brightness over the floor's around it, and its L*a*b*. The sim's side is the
     same measures on the same kind of views, rendered through the lens, the sensor and the JPEG,
@@ -434,7 +435,7 @@ Step 2, the replay and the cameras (Nov 18, late morning):
     costs ~10 ms a frame (one 17 ms, four 37 ms, six 60-70 ms), so four.
   - **The colours** start from the robot's object over floor in display RGB, the floor grey.
     The ball and the brick are then scaled 1.25x and 1.08x for their own shapes' shading
-    (`model.py` note at ROOM_AMBIENT; `room.toml` for the brick and the bowl, so the desk's
+    ([`model.py`](../embodiments/sim/src/gemma_bot/sim/model.py) note at ROOM_AMBIENT; [`room.toml`](../configs/lekiwi_sim/scenes/room.toml) for the brick and the bowl, so the desk's
     scene is untouched):
 
     | brightness over the floor's | robot | before | now |
@@ -483,7 +484,7 @@ The arm's friction and response (Nov 18, afternoon; not settled):
   mixed in): arriving at the hover from above, 4.9 mm low (307 looks); by a small raise, 7.3 (8);
   by a move down, 2.6 (5).
 - **The carry's 12.4 mm sag is read while the arm is still moving.** The executor calls an arm
-  move done once every joint is within 3 deg (`auto_control.SETTLED_DEG`), about 12 mm at the
+  move done once every joint is within 3 deg ([`auto_control.SETTLED_DEG`](../packages/executor/src/gemma_bot/executor/auto_control.py)), about 12 mm at the
   reach point, and the carry reads the height 21 ms later.
 - **The robot's arm is slower to follow than the sim's.** On a landing's last centimetres at 2
   cm/s, the Pi's contact watch sees it start following after 0.46 s (45 landings) and then 4.7 mm
@@ -498,11 +499,11 @@ The arm's friction and response (Nov 18, afternoon; not settled):
     the lift's read at 6.3 mm low.
   - None of the defaults changed: `LEKIWI_STIFFNESS` 0.025, the model's friction.
 
-Phase 5, first batches (Nov 18, afternoon; `tools/sim_lekiwi_trials.py`, judged by the truth):
+Phase 5, first batches (Nov 18, afternoon; [`tools/sim_lekiwi_trials.py`](../tools/sim_lekiwi_trials.py), judged by the truth):
 - **The runner:** the robot back at the room's middle, the room reset, the task's two objects at
   seeded spots, a seeded light (`POST /v1/sim/light`: the four lights moved up to 0.5 m, their and
   the ambient share within +/-1/3, each camera's exposure target within the robot's 31-42 L*),
-  then `plan-brain` with the owner's command. It watches the moved object (when it left the floor,
+  then [`plan-brain`](../packages/brain/src/gemma_bot/brain/plan_brain.py) with the owner's command. It watches the moved object (when it left the floor,
   where it came down) and keeps the end positions.
 - **Results:** mixed, half far (`20261118T133232`): 0 of 10. Near only (`20261118T144204`): 2 of
   10, both brick into bowl. Ball only, near (`20261118T151956`): 2 of 5. The same five ball trials
@@ -547,9 +548,9 @@ Phase 5, first batches (Nov 18, afternoon; `tools/sim_lekiwi_trials.py`, judged 
     `T172915`; the sim's modelled grasp target is right: the fixed jaw's inner face at the TCP,
     +0.0 mm).
 
-Phase 3 (`textures.py`; `configs/lekiwi_sim/scenes/room.toml`; `tools/sim_front_find.py`): the room
-holds the marked shoe box (open-topped, black, 11.5 cm; ArUco ids 90 and 91 made as
-`make_markers.py` prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),
+Phase 3 ([`textures.py`](../embodiments/sim/src/gemma_bot/sim/textures.py); [`configs/lekiwi_sim/scenes/room.toml`](../configs/lekiwi_sim/scenes/room.toml); [`tools/sim_front_find.py`](../tools/sim_front_find.py)): the room
+holds the marked shoe box (open-topped, black, 11.5 cm; [ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html) ids 90 and 91 made as
+[`make_markers.py`](../packages/brain/src/gemma_bot/brain/calibration/targets/make_markers.py) prints them), the tennis ball (64.5 mm, optic yellow with its seam, a cube map),
 the red and dark green bricks, the paper bowl (6.3 cm tall, 9.5 cm), a white box and a dark bag.
 - **The marker:** the brain's own detection finds it from 0.48 to 0.93 m; its centre within
   1.7-9.2 mm of the truth, the face's heading within 6 deg, and the box's height from the face's
@@ -574,8 +575,8 @@ the red and dark green bricks, the paper bowl (6.3 cm tall, 9.5 cm), a white box
 - A first run had the marked box straight ahead hiding the objects; the measurement now clears
   the room but for the object asked for.
 
-Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `sim/robot.py`; `configs/lekiwi_sim/`):
-- **The chassis is LeKiwi's own CAD** (`lekiwi_chassis.py`: SIGRobotics-UIUC/LeKiwi's URDF,
+Phase 2 ([`lekiwi-sim-server`](../embodiments/sim/src/gemma_bot/sim/server.py), port 8004; `LeKiwiSim` in [`sim/robot.py`](../embodiments/sim/src/gemma_bot/sim/robot.py); [`configs/lekiwi_sim/`](../configs/lekiwi_sim)):
+- **The chassis is LeKiwi's own CAD** ([`lekiwi_chassis.py`](../embodiments/sim/src/gemma_bot/sim/lekiwi_chassis.py): [SIGRobotics-UIUC/LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi)'s URDF,
   Apache-2.0, pinned; 24 parts, its wheels left out), placed by the pan axis and the wheel shafts
   one wheel radius (54 mm) over the floor. Its camera then lands 0.3 mm from the calibrated front
   camera's height (4 and 10 mm across). The arm's mounting face as the reference had put
@@ -596,7 +597,7 @@ Phase 2 (`lekiwi-sim-server`, port 8004; `LeKiwiSim` in `sim/robot.py`; `configs
 - The free-air sag during the touches, 6-11 mm, is the desk's servo fit; LeKiwi's 12 V servos
   hold 4-5 mm. Phase 4 fits them.
 
-Phase 1 (`sim/model.py`, `tests/test_lekiwi_model.py`): `world_xml` builds either robot from
+Phase 1 ([`sim/model.py`](../embodiments/sim/src/gemma_bot/sim/model.py), [`tests/test_lekiwi_model.py`](../embodiments/sim/tests/test_lekiwi_model.py)): `world_xml` builds either robot from
 its own `calib.json`. One whose calibration has a base turn centre (LeKiwi's) gets the chassis on
 x, y and yaw joints about that centre, the arm's base at the calibrated height (10.8 cm over the
 floor), the front camera in the arm's base at `T_base_cam`, and a room. The jaw colour comes from
@@ -612,7 +613,7 @@ floor), the front camera in the arm's base at `T_base_cam`, and a room. The jaw 
 ## Why
 
 LeKiwi's open problems happen at the front camera, at a distance, and are hard to set up again
-on the robot (`embodiments/lekiwi/notes.md`, "Open"):
+on the robot ([`embodiments/lekiwi/notes.md`](../embodiments/lekiwi/notes.md), "Open"):
 - a track started from memory allows no distance error, and rejected the real bowl as "jumped"
   for 8 looks (run `20261117T194802-plan`);
 - far sightings (~1 m): the fast and main models' boxes disagree, so a full look-round;
@@ -625,15 +626,15 @@ A sim with seeded rooms can replay these, check a fix on tens of scenes, and jud
 
 ## Where it plugs in: the same seam
 
-`embodiments/lekiwi_sim` (or a second robot in the SO-101 sim, now `embodiments/sim`): LeKiwi's executor, unchanged, on
-`LeKiwiSim(LeKiwi)`. That's LeRobot's LeKiwi class with:
-- **`SimBus` with nine motors:** the arm's six as on the desk, plus the wheels, ids 7-9 in velocity
+`embodiments/lekiwi_sim` (or a second robot in the SO-101 sim, now [`embodiments/sim`](../embodiments/sim)): LeKiwi's executor, unchanged, on
+`LeKiwiSim(LeKiwi)`. That's [LeRobot's LeKiwi class](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/robots/lekiwi/lekiwi.py) with:
+- **[`SimBus`](../embodiments/sim/src/gemma_bot/sim/bus.py) with nine motors:** the arm's six as on the desk, plus the wheels, ids 7-9 in velocity
   mode. `Goal_Velocity` and `Present_Velocity` are in LeRobot's raw units (`_degps_to_raw`, sign
-  bit 15). The executor's odometry (`auto_control._integrate_odom`) then works from the wheel
+  bit 15). The executor's odometry ([`auto_control._integrate_odom`](../packages/executor/src/gemma_bot/executor/auto_control.py)) then works from the wheel
   speeds the bus reports, as on the Pi.
 - **Two `SimCamera`s:** the front camera on the body and the wrist camera on the arm.
-- **`lekiwi-sim-server`:** port 8004, beside the desk sim's 8001 and the trials' 8003.
-- **`configs/lekiwi_sim/`:** LeKiwi's values (`configs/lekiwi/robot.toml`), the executor's URL,
+- **[`lekiwi-sim-server`](../embodiments/sim/src/gemma_bot/sim/server.py):** port 8004, beside the desk sim's 8001 and the trials' 8003.
+- **[`configs/lekiwi_sim/`](../configs/lekiwi_sim):** LeKiwi's values ([`configs/lekiwi/robot.toml`](../configs/lekiwi/robot.toml)), the executor's URL,
   and both cameras without distortion.
 
 The brain runs unchanged with `GEMMA_BOT_ROBOT=lekiwi_sim`, including the approach, the marker,
@@ -646,7 +647,7 @@ https://www.thingiverse.com/thing:7079216 (CC BY-SA). Its README: effective size
 45 mm deep; core 100 mm, 40 mm deep; 18 rollers, 20 mm diameter, 16 mm long. The STL agrees:
 core 100.0 mm across, rollers 20.0 mm.
 
-LeRobot's wheel conversion (`LeKiwi._body_to_wheel_raw`, `_wheel_raw_to_body`) assumes
+LeRobot's wheel conversion ([`LeKiwi._body_to_wheel_raw`](../embodiments/lekiwi/src/gemma_bot/lekiwi/robot.py), `_wheel_raw_to_body`) assumes
 `wheel_radius=0.05`. The same radius turns a commanded speed into wheel spin and the measured spin
 back into odometry, so on a bigger wheel the base travels further than both say.
 - **Measured:** the box's marker against the odometry over four drives (Nov 15, 17), ratio
@@ -662,7 +663,7 @@ back into odometry, so on a bigger wheel the base travels further than both say.
 
 ## The base: moved as a body, not on simulated omni wheels
 
-MuJoCo models omni-wheel rollers poorly (many small contacts, slip that depends on the
+[MuJoCo](https://mujoco.org/) models omni-wheel rollers poorly (many small contacts, slip that depends on the
 timestep). So:
 - **The chassis is one body on three joints:** x, y (slides) and yaw (a hinge about the measured
   turn centre, `calib.json` `base_turn_centre`, (-0.064, 0.009) m in the arm's frame).
@@ -680,7 +681,7 @@ timestep). So:
 - **The arm:** the same SO-101 model, mounted where LeKiwi's calibration puts it. The floor is
   at z = -0.108 m in the arm's frame (`calib.json` `floor_z`; the TCP at contact is -0.101).
 - **The chassis:** primitives first (a 12.5 cm-radius plate, three wheels, the front camera's
-  mount). Neither camera sees much of it. LeKiwi's own meshes (the SIGRobotics LeKiwi repo) come
+  mount). Neither camera sees much of it. LeKiwi's own meshes (the [SIGRobotics LeKiwi repo](https://github.com/SIGRobotics-UIUC/LeKiwi)) come
   later if a frame needs them.
 - **The front camera:** `calib.json` `front` K and `T_base_cam` (it looks forward and down, about
   9 deg below horizontal, 8.5 cm ahead of the arm's base), rendered as a pinhole. Phase 1's
@@ -694,8 +695,8 @@ timestep). So:
   backdrop. The front camera sees the horizon, so a plain void would make far looks too easy.
 - **The objects,** each from LeKiwi's measurements:
   - the tennis ball (64.5 mm, yellow-green, a seam);
-  - the marked shoe box: black, 11.5 cm tall (the marker read 12.1), with ArUco `DICT_5X5_100`
-    ids 90 and 91 on its long sides at 6.0 cm (`markers.py`), rendered as textures made with
+  - the marked shoe box: black, 11.5 cm tall (the marker read 12.1), with [ArUco](https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html) `DICT_5X5_100`
+    ids 90 and 91 on its long sides at 6.0 cm ([`markers.py`](../packages/brain/src/gemma_bot/brain/markers.py)), rendered as textures made with
     OpenCV, so the brain's marker detection runs on them;
   - the paper bowl (6.3 cm tall, 9.3-9.7 cm across, measured by LeKiwi tonight);
   - the red and the dark green 2x4 bricks.
@@ -710,22 +711,22 @@ timestep). So:
    projection test passes (under 1 px), the arm's TCP agrees with `so101_kinematics` in the arm's
    frame, and renders from both cameras look like LeKiwi's frames.
 2. **The executor and the base:** `SimBus` with the wheels, the chassis joints,
-   `lekiwi-sim-server`. Done when `calibration/drive_test.py` (the brain's base check) drives it,
+   [`lekiwi-sim-server`](../embodiments/sim/src/gemma_bot/sim/server.py). Done when [`calibration/drive_test.py`](../packages/brain/src/gemma_bot/brain/calibration/drive_test.py) (the brain's base check) drives it,
    the executor's odometry matches the truth to under 1 mm per 30 cm and 0.2 deg per 90 deg (an
    ideal base), and the page and gamepad drive it.
 3. **The room and vision:** the scene, the textures, the marker. Done when the brain's marker
    detection finds ids 90 and 91 and measures the box's height (12.1 cm on LeKiwi) from 20-50 cm,
-   and the find rates from the front camera at 0.3-1.2 m (a `sim_find_rates.py` for the front
+   and the find rates from the front camera at 0.3-1.2 m (a [`sim_find_rates.py`](../tools/sim_find_rates.py) for the front
    camera) are compared with LeKiwi's logs. Far sightings are expected to be the weak point, as
    on the robot.
 4. **The skills:**
    - The arm's servos fitted to LeKiwi's own numbers (12 V servos; its picks' last centring look
      averaged 4.4 mm short in x and 4.9 in z), from its runs' `servo` events.
-   - The floor by `calibrate_floor.py`, and the gripper curve by `sim/calibrate.py`.
+   - The floor by [`calibrate_floor.py`](../packages/brain/src/gemma_bot/brain/calibration/calibrate_floor.py), and the gripper curve by [`sim/calibrate.py`](../embodiments/sim/src/gemma_bot/sim/calibrate.py).
    - Then `run-skills pick "tennis ball"`, `trials --n 5 --back 0.40` (5 of 5 tonight on the
      robot), and `plan-brain "grab the tennis ball and put it into the box"` and "pick the red
      brick and put it into the paper bowl".
-5. **Trials, and replaying tonight's failures:** `sim_trials.py` with LeKiwi's tasks on seeded
+5. **Trials, and replaying tonight's failures:** [`sim_trials.py`](../tools/sim_trials.py) with LeKiwi's tasks on seeded
    rooms, including far starts (the brick and the bowl ~1 m off, the bowl behind the robot after
    the pick). Done when the memory-started track's rejection and the far look-round both show
    up, so their fixes can be judged here first.
@@ -739,13 +740,15 @@ timestep). So:
 
 # The sim's findings on the robot (branch `brain-sim-findings`, Nov 18 evening)
 
+> The branch was merged into `main`, and has since been deleted.
+
 The question: how much do the sim's findings help the real robot? The rule (owner): a sim finding
 becomes a brain change only if LeKiwi's own logs show the same failure; its numbers come from the
 robot's data; the sim checks before and after on the same seeds; the robot judges.
 
 | Change | In the sim | In LeKiwi's logs (Nov 5-17) | On the robot | Status |
 |---|---|---|---|---|
-| **A: an approach at a remembered place that doesn't see the object forgets it** (`MEMORY_ARRIVED_LOOKS` 2, `Skills.forget`) | far trials (seed 1118): 1 of 6 done -> 4 of 6; the trap's failures 21 -> 1 | 10 of 11 approaches started from memory never saw the object again; run `20261115T124250-plan`: 24 looks on one view, the place failed | 3 of 3 tasks done; it fired 3 times, each followed by a look round that found the object 12-39 s later | committed |
+| **A: an approach at a remembered place that doesn't see the object forgets it** ([`MEMORY_ARRIVED_LOOKS`](../packages/brain/src/gemma_bot/brain/params.py) 2, [`Skills.forget`](../packages/brain/src/gemma_bot/brain/primitives.py)) | far trials (seed 1118): 1 of 6 done -> 4 of 6; the trap's failures 21 -> 1 | 10 of 11 approaches started from memory never saw the object again; run `20261115T124250-plan`: 24 looks on one view, the place failed | 3 of 3 tasks done; it fired 3 times, each followed by a look round that found the object 12-39 s later | committed |
 | **B: the release checks the object is still held** | drops forced in the carry: 3 of 3 caught at the release, 2 placed after a new pick; no false success (the old brain: 1 false success) | 1 place began "not holding" (caught by the chain's first step) | not tested: a safety net for a rare drop | committed |
 | C: the ball's outline height from its own colour | in front of the black box its widest band read 61 mm, a jaw on the ball | 35 profiles, the band's top 30-44 mm, as a sphere's (22.5-42 mm within 3 mm of its width): never | - | not made |
 | D: a brick's roll the other way past the wrist's limit | 1 trial | never | - | not made |
@@ -756,7 +759,7 @@ view at the start, moved ~50 cm to the robot's left once the brick was gripped):
   was gone at its place: fired after 2 looks; the look round found the bowl ahead-right (it hadn't
   been moved), placed. A wrong sighting, the other way into the trap.
 - `20261118T222848-plan` (166 s, done): a far "paper bowl" (1.6 m) unconfirmed by a second look
-  (`confirmed_look`, Nov 11), so nothing to remember wrongly: A not needed.
+  ([`confirmed_look`](../packages/brain/src/gemma_bot/brain/actions.py), Nov 11), so nothing to remember wrongly: A not needed.
 - `20261118T223244-plan` (209 s, done): fired for the brick (the pick's approach lost it and its retry
   started from memory; found again 24 s later) and for the bowl (moved: its remembered place
   empty; found on the left 12 s later); placed.

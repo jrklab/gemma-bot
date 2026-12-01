@@ -1,6 +1,6 @@
 # The SO-101 desk arm
 
-A fixed SO-101 arm on a table, with one camera on its wrist, connected to the computer by USB.
+A fixed [SO-101](https://github.com/TheRobotStudio/SO-ARM100) arm on a table, with one camera on its wrist, connected to the computer by USB.
 At the end of this page, it picks up a brick and puts it in a bowl from a typed or spoken task.
 
 **Before you start:** finish [computer.md](computer.md) first. The model servers must be
@@ -9,34 +9,34 @@ running, and the simulation check must pass. This page doesn't need LeKiwi's
 
 > **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
 > NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 10 of 12, with the
-> arm calibrated on the Mac, and spoken tasks with `voice-brain`. Calibration and placing
+> arm calibrated on the Mac, and spoken tasks with [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py). Calibration and placing
 > weren't run there. The steps that differ on Ubuntu are marked.
 
 ## 1. What you need
 
 | Part | Used here | Notes |
 |---|---|---|
-| SO-101 follower arm | TheRobotStudio's SO-101, six STS3215 servos, **7.4 V** version | motor IDs 1-6: shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. The jaws are **red** (`configs/so101_desk/robot.toml`, `jaw_colour`) |
+| SO-101 follower arm | [TheRobotStudio's SO-101](https://github.com/TheRobotStudio/SO-ARM100), six STS3215 servos, **7.4 V** version | motor IDs 1-6: shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. The jaws are **red** ([`configs/so101_desk/robot.toml`](../../configs/so101_desk/robot.toml), `jaw_colour`) |
 | Servo power supply | **7.4-9 V**, not below 7.4 V | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now |
-| USB servo board | a Cereb node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
+| USB servo board | a [Cereb](https://github.com/jrklab/Cereb) node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
 | Wrist camera | Innomaker U20CAM (USB id 0c45:6366), on the gripper | the same camera as LeKiwi's wrist |
 | Table | a flat, matte surface | the table is the arm's floor. **Avoid glossy surfaces under a lamp:** a reflection next to a white object confuses the vision |
-| Calibration board | the wrist ChArUco board, 10 × 7 squares of 25 mm | print `packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf` (or `_letter.pdf`) at **100 %** |
+| Calibration board | the wrist [ChArUco](https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html) board, 10 × 7 squares of 25 mm | print [`packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf) (or [`_letter.pdf`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_letter.pdf)) at **100 %** |
 | Objects | LEGO 2 × 4 bricks (dark green, red, pink, yellow), a paper bowl about 2.5 cm tall, a marker pen | name objects by their true colour |
 
-The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 guide recommends.
+The arm's base is fixed to the table with **two clamps**, as [LeRobot's SO-101 guide](https://huggingface.co/docs/lerobot/so101) recommends.
 
 ## 2. Assemble and wire
 
-1. Build the arm following TheRobotStudio's SO-101 guide, including giving each motor its ID
-   (1-6, in the order above). If a motor still has its factory ID, set it from this repository,
+1. Build the arm following [TheRobotStudio's SO-101 guide](https://github.com/TheRobotStudio/SO-ARM100), including giving each motor its ID
+   (1-6, in the order above). If a motor still has its factory ID, [set it from this repository](../../embodiments/lekiwi/scripts/calibrate_joint.py),
    with the servo board connected to that motor only:
    ```bash
    uv run python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
      --robot-id so101_desk --port /dev/cu.usbmodem<N> --setup-id-only
    ```
    Use it only to set the ID: when it suggests running it again to calibrate, don't. It would
-   write LeKiwi's calibration file, not the desk arm's. Calibrate in step 4.
+   write LeKiwi's calibration file, not the desk arm's. Calibrate in [step 4](#4-calibrate).
 2. Clamp the arm's base to the table with two clamps. Leave a clear, flat area in front of it, about 25 cm out
    and ±15 cm to the sides.
 3. Connect the servo board to the computer by USB, and the 7.4 V supply to the servo bus.
@@ -47,7 +47,7 @@ The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 gu
 
    The name can change after a power cycle or a different USB socket. If the executor says
    "could not open port", list the ports again.
-5. Find the wrist camera's index:
+5. Find the wrist camera's index ([`tools/find_cameras.py`](../../tools/find_cameras.py)):
    ```bash
    uv run python tools/find_cameras.py      # writes runs/cameras.jpg, one tile per camera
    ```
@@ -62,7 +62,7 @@ The arm's base is fixed to the table with **two clamps**, as LeRobot's SO-101 gu
 
 ## 3. Start the executor
 
-The executor is the program that drives the motors and refuses unsafe moves. On macOS, run it
+[The executor](../../embodiments/so101_desk/src/gemma_bot/so101_desk/server.py) is the program that drives the motors and refuses unsafe moves. On macOS, run it
 in the **Terminal app** and leave it running there; macOS lets only Terminal use the camera.
 
 ```bash
@@ -70,7 +70,7 @@ cd ~/Work/gemma-bot
 uv run so101-desk-server --allow-uncalibrated --port-name /dev/cu.usbmodem<N> --wrist-camera 0
 ```
 
-**Ubuntu:** any terminal, or over SSH, with the two paths from step 2:
+**Ubuntu:** any terminal, or over SSH, with the two paths from [step 2](#2-assemble-and-wire):
 ```bash
 uv run so101-desk-server --allow-uncalibrated \
   --port-name /dev/serial/by-id/<servo board> --wrist-camera /dev/v4l/by-id/<camera>-video-index0
@@ -98,7 +98,7 @@ All calibration runs with `GEMMA_BOT_ROBOT=so101_desk`. Nobody moves the arm by 
 finds its joints' ends itself, then uses the board to measure its camera and the table.
 
 **4.1 Prepare the board and the scene**
-- Glue the printed board flat onto stiff card, and **tape it flat** to the table. A curled
+- Glue the [printed board](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf) flat onto stiff card, and **tape it flat** to the table. A curled
   board was most of the fit error: taped flat, the error dropped from 4.3 to 1.2 px.
 - Centre it 20 cm in front of the arm's base, printed side up, its long side left to right.
 - Measure its thickness with a ruler (card plus paper; 1.25 mm here).
@@ -110,7 +110,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.calibrat
   --board-thickness 0.00125 --check-only
 ```
 
-**4.3 The full calibration** (several minutes; the arm moves on its own)
+**4.3 [The full calibration](../../packages/brain/src/gemma_bot/brain/calibration/calibrate_all.py)** (several minutes; the arm moves on its own)
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.calibrate_all \
   --board-thickness 0.00125
@@ -119,17 +119,17 @@ Without a base, it runs three steps: **coarse** (each joint's ends, probed gentl
 (the camera and the joint zeros, fitted from board views), and **floor** (the arm touches the
 table at a few points between 16 and 24 cm out). It writes:
 - the motor calibration: `~/.cache/huggingface/lerobot/calibration/robots/so101_desk/so101_desk.json`;
-- `configs/so101_desk/calib.json` (camera, table height) and `configs/so101_desk/floor_touches.json`;
+- [`configs/so101_desk/calib.json`](../../configs/so101_desk/calib.json) (camera, table height) and [`configs/so101_desk/floor_touches.json`](../../configs/so101_desk/floor_touches.json);
 - a summary and backups in `runs/<time>-calibrate_all/`.
 
 Afterwards, `arm_calibration` in `/v1/status` reads `calibrated`.
 
-**Moving a calibrated arm to another computer:** `configs/so101_desk/` comes with the repository,
+**Moving a calibrated arm to another computer:** [`configs/so101_desk/`](../../configs/so101_desk) comes with the repository,
 but the motor calibration file above doesn't. Copy it to the same path on the new computer
 (from a Mac to Ubuntu, Nov 28: `scp` it into `~/.cache/huggingface/lerobot/calibration/robots/so101_desk/`).
 Without it the executor starts `provisional`; with it, nothing needs recalibrating.
 
-**4.4 Teach the grasp point** (where a held brick sits in the wrist image)
+**4.4 [Teach the grasp point](../../packages/brain/src/gemma_bot/brain/calibration/teach_grasp.py)** (where a held brick sits in the wrist image)
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.teach_grasp "red brick" --write --close
 ```
@@ -139,7 +139,7 @@ closes and lifts, to check it holds.
 
 **4.5 The fixed jaw's place in the image (optional on the desk).** The fixed jaw is rigid with
 the wrist camera, so its tip and inner edge sit at the same place in every wrist frame.
-`calibrate_jaws.py` takes the median of that place over frames saved by earlier runs. It needs
+[`calibrate_jaws.py`](../../packages/brain/src/gemma_bot/brain/calibration/calibrate_jaws.py) takes the median of that place over frames saved by earlier runs. It needs
 no robot, and it writes `wrist_jaws` to `calib.json`. A pick then opens the jaws by the
 object's width plus the gap between the taught grasp point and the fixed jaw, so the object
 clears the fixed jaw. Without it, that gap counts as 0. The desk arm opens its jaws fully
@@ -200,9 +200,9 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
   relations ("on the plate") are refused before anything moves.
 - Tested: the bowl task above, 3 of 3 on the desk, 56-63 s each.
 - **`--small`:** if your computer runs only the E2B model server, add `--small` to these
-  commands (and to `run-skills` and `voice-brain`). It needs ~5 GB of memory instead of
+  commands (and to [`run-skills`](../../packages/brain/src/gemma_bot/brain/run_skills.py) and [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py)). It needs ~5 GB of memory instead of
   ~26 GB, but succeeds less often: 21 of 30 bowl tasks in the simulation against 28 of 30
-  ([computer.md](computer.md), section 6.1). On the arm, from Ubuntu with E2B on the CPU
+  ([computer.md](computer.md), [section 6.1](computer.md#61-the-small-option-e2b-only)). On the arm, from Ubuntu with E2B on the CPU
   (Nov 28): 10 of 12 picks, 37-58 s each. One miss landed the fixed jaw on the brick's top, one
   closed in front of the brick. The bowl task wasn't run on the arm with it. Its plans have
   known limits: "on" another object becomes "in" instead of being refused, so say "next to"
@@ -210,7 +210,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
 
 ## 7. Pick and place by voice
 
-Set up voice first ([computer.md](computer.md), step 7). Then, in **Terminal** (on Ubuntu, a
+Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop, where the microphone and speaker are):
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | auto (default)
@@ -228,7 +228,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
 
 - **STOP on the web page** (or Esc / Space there) stops everything at once. Use it first.
 - **Ctrl-C** in the brain's terminal stops the brain; the executor then stops the move.
-- A gamepad (any stick, or hold **RB**) also takes control, but only when the executor runs on Linux.
+- A [gamepad](../../embodiments/lekiwi/CONTROLS.md#gamepad-bluetooth-or-usb) (any stick, or hold **RB**) also takes control, but only when the executor runs on Linux.
 - Keep hands out of the arm's reach while a task runs. **Don't move the object during a pick:**
   the arm squares its jaws to the object once, and a moved object is missed.
 - Check with the arm's owner before trying any new kind of motion.

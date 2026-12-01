@@ -23,14 +23,14 @@ uv run pre-commit install                # ruff, typos, gitleaks and file checks
 uv run pytest -q -p no:cacheprovider     # all tests, no robot or model needed (~3 min)
 ```
 
-The same checks run on every pull request (`.github/workflows/checks.yml`).
+The same checks run on every pull request ([`.github/workflows/checks.yml`](.github/workflows/checks.yml)).
 
 ## What a change should carry
 
 The rules in the README's [Developing and reviewing](README.md#developing-and-reviewing) apply.
 In short:
 
-- **Numbers live in `params.py`,** each with its source and the data behind it.
+- **Numbers live in [`params.py`](packages/brain/src/gemma_bot/brain/params.py),** each with its source and the data behind it.
 - **Measured over hand-set:** a rule stays only if a pick-and-place run shows it's needed.
 - **Evidence in the message:** say what changed and why, with the measured numbers and run ids.
   Brain changes are tried in the sim first, with the same seeds before and after.
@@ -43,18 +43,18 @@ In short:
 ## Working on a real robot
 
 - **Start without motors:** every executor has `--mock`, and the sim executors
-  (`so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server`) run the same `/v1` protocol.
+  ([`so101-sim-server`](embodiments/sim/src/gemma_bot/sim/server.py), [`lekiwi-sim-server`](embodiments/sim/src/gemma_bot/sim/server.py), [`piper-sim-server`](embodiments/sim/src/gemma_bot/sim/piper_server.py)) run the same `/v1` protocol.
 - **First moves are small,** with the arm in reach of the stop: the web page's stop, or
   stopping the executor. Prop LeKiwi's wheels off the ground for its first run with motors.
-- **Calibration files** stay in LeRobot's location and format
+- **Calibration files** stay in [LeRobot](https://github.com/huggingface/lerobot)'s location and format
   (`~/.cache/huggingface/lerobot/calibration`); don't commit your robot's files.
 
 ## Adding a robot
 
-A robot is an executor package under `embodiments/`: its robot class and an `Embodiment`
-record passed to the shared executor (`gemma_bot.executor.server`, see
+A robot is an executor package under [`embodiments/`](embodiments): its robot class and an `Embodiment`
+record passed to the shared executor ([`gemma_bot.executor.server`](packages/executor/src/gemma_bot/executor/server.py), see
 [`packages/executor/README.md`](packages/executor/README.md)), plus its values in
-`configs/<robot>/`. `embodiments/so101_desk` is the smallest example.
+[`configs/<robot>/`](configs). [`embodiments/so101_desk`](embodiments/so101_desk) is the smallest example.
 
 ## Licence
 

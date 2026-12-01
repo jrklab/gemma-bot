@@ -6,12 +6,12 @@ Phase 3 (Nov 15-16, 2026). The newest entries are at the bottom.
 
 **What changed**
 
-- **Supply:** the desk arm's STS3215 servos are the 7.4 V version. They ran on a 6 V supply;
+- **Supply:** the desk arm's [STS3215](https://www.feetechrc.com/) servos are the 7.4 V version. They ran on a 6 V supply;
   the owner changed it to 7.4 V. LeKiwi uses the 12 V version on 12 V.
-- **Position gain:** `SO101Desk.configure()` (`src/gemma_bot/so101_desk/robot.py`) raises the
+- **Position gain:** `SO101Desk.configure()` ([`src/gemma_bot/so101_desk/robot.py`](src/gemma_bot/so101_desk/robot.py)) raises the
   servos' position gain on the two joints that carry the arm's weight:
   - shoulder lift and elbow flex: `P_Coefficient` 24;
-  - every other motor: LeRobot's 16;
+  - every other motor: [LeRobot](https://github.com/huggingface/lerobot)'s 16;
   - I stays 0 and D stays 32, as LeRobot sets them.
 
   It runs when the executor connects, with torque off for a moment, so the arm should lie at
@@ -78,10 +78,10 @@ per variant (pick, place at a random spot in the ring, fold, pick again).
 | settle descent (6 mm free before the contact watch) | 10 | 10 | removed |
 | play allowance (shift for the servo shortfall) | 9 | 9 | removed (the 10th run failed at the align) |
 
-Removed in `bb492c7`. The desk landing is now LeKiwi's again, plus the wide opening.
+Removed in `5eaadaf`. The desk landing is now LeKiwi's again, plus the wide opening.
 
 In the held grasps the jaws closed within about 0–5 mm of the brick's middle along its length.
-Before the room step was made to follow the wrist's roll (`8a3387c`) that was 5–12 mm. Without
+Before the room step was made to follow the wrist's roll (`9b9b401`) that was 5–12 mm. Without
 the room step it no longer applies.
 
 ## The search, Nov 16 (night)
@@ -90,16 +90,16 @@ Most failed runs in the ablation never reached the brick:
 
 1. **The search only panned left.** From far left, one straight line back to the right cuts
    past the arm's base, and the planner refused it before anything moved. The search now
-   moves round the arc a step at a time (`c718035`, after the owner spotted it).
+   moves round the arc a step at a time (`84c1418`, after the owner spotted it).
 2. **A false sighting off the table.** At +80° the wrist camera looks past the table's edge
    onto the floor mat, and the vision model took the mat's green letters for the light green
    block. The brick lay 33° to the right. The reach toward the false sighting asked past the
    wrist flex's limit and was refused, and every later run did the same.
 
-Both fixed in `fa9bfdb`:
+Both fixed in `dccb7ae`:
 
 - **Nearest first:** the search looks at 0°, then ±1 step, then ±2 steps, either side in turn.
-- **Reach-check each sighting** (`actions.sighting_in_reach`): it's located on the table from
+- **Reach-check each sighting** ([`actions.sighting_in_reach`](../../packages/brain/src/gemma_bot/brain/actions.py)): it's located on the table from
   the one look, and the hover above it is planned without sending anything. If the planner
   refuses, the sighting is logged as out of reach and the search goes on.
 
@@ -113,7 +113,7 @@ Two 20-run pick-and-place verifications with the trimmed landing and the new sea
 | `20261116T235512` | + room at the fixed jaw (5 mm along the jaws' closing direction) | **20 / 20** | none |
 
 The room step's ablation (4 of 4 held without it) had too few grasps. With 19 landings it
-showed it's needed, so it's back in `8b5772c` as its own small step.
+showed it's needed, so it's back in `7570fef` as its own small step.
 
 In the 20/20 run:
 
@@ -142,21 +142,21 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   `T234243`). Out of auto mode the executor's status kept the last auto tick's targets, or none
   on a fresh start, and the brain then planned from the measured joints (the folded arm lies a
   few degrees off its targets), while the executor checked the plan from its own targets. The
-  bridge now keeps the status targets in step in every mode (`AutoController.sync_targets`). Two
+  bridge now keeps the status targets in step in every mode ([`AutoController.sync_targets`](../../packages/executor/src/gemma_bot/executor/auto_control.py)). Two
   fresh sessions after it: no refusal and no retry.
 - **The wrist camera stalled twice** (Nov 16; a likely cause fixed Nov 17). The executor already
   reconnects a camera after 2 s of failed reads, and a reconnect from that worker thread works on
-  this Mac (tested). But with the read stuck inside the driver, `OpenCVCamera.disconnect()` gives
+  this Mac (tested). But with the read stuck inside the driver, [`OpenCVCamera.disconnect()`](../../packages/executor/src/gemma_bot/executor/camera.py) gives
   up joining it after 2 s and then releases the capture under the blocked read, which can hang
   for good, and the recovery with it: its in-progress flag never cleared, so it never tried again.
   The release now runs on its own thread, bounded by the 8 s cooldown, and a camera still stuck
   is replaced by a new one (test: a camera whose release never returns). Not yet seen on a real
   stall: the next one's executor log will say which path ran.
-- **`actions.put_down` released early** (fixed Nov 17: a free descent to `PUT_DOWN_FREE_M`
+- **[`actions.put_down`](../../packages/brain/src/gemma_bot/brain/actions.py) released early** (fixed Nov 17: a free descent to `PUT_DOWN_FREE_M`
   above the let-go first, then the contact-watched one; 40 of 40 set down).
 - **A brick on its side isn't picked:** a narrower top (11.4 mm) at a 2.8 aspect ratio, and
   the pick assumes an upright brick's height.
-- **LeKiwi:** its pick now has the desk work's heading-turned servo steps (`e582921`, under 5°
+- **LeKiwi:** its pick now has the desk work's heading-turned servo steps (`f3e642a`, under 5°
   on LeKiwi) and nothing else from the desk. Worth one 5-ball-pick run when it's next on.
 - **The camera puts the table ~4.5 mm higher than the touches do** (the touches agree with a
   ruler to ~2 mm). Pinning the camera's board height to the touches doubled its fit error, so
@@ -164,7 +164,7 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   table, which matches the landing.
 - **Place into the bowl:** done Nov 17 (the bowl sections below); its height comes from the owner.
 - **Next (owner's list, Nov 17 night), in this order:**
-  1. Finish the whole-task runs (`plan-brain`, 3 of 3 so far, ~10 planned): the bowl at
+  1. Finish the whole-task runs ([`plan-brain`](../../packages/brain/src/gemma_bot/brain/plan_brain.py), 3 of 3 so far, ~10 planned): the bowl at
      21-22 cm (near the place's reach limit), and the brick and bowl on opposite sides.
   2. The place search: it looks at the same left view twice before going further, and doesn't
      start on the side where the plan frame already saw the bowl (run `20261117T192607-plan`).
@@ -174,7 +174,7 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
 
 ## Put-down, side-lying bricks, the gripper curve, and the first bowl place, Nov 17
 
-- **Put-down at 7.4 V** (`4afbb11`). The repo's `put_down` still let go early: its contact
+- **Put-down at 7.4 V** (`edc706a`). The repo's [`put_down`](../../packages/brain/src/gemma_bot/brain/actions.py) still let go early: its contact
   watch fired 48–52 mm up, the brick fell, and it landed on its side. On the desk arm it now
   descends freely to 3 cm above the release before the contact watch starts. Since then, five
   put-downs out of five set the brick down.
@@ -184,13 +184,13 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
   - the slanted top view shows a side face too, so a brick on its side measures
     11.6–12.1 mm for its 11.4 mm thickness.
 
-  The desk curve now comes from its own closes (`9b23fbc`): 1.80° on nothing, 7.50° on a
+  The desk curve now comes from its own closes (`a609d3f`): 1.80° on nothing, 7.50° on a
   brick's 11.4 mm, 10.30° on its 15.8 mm (92 closes). Since then, 2 of 2 side picks held,
   closing at 11.0–11.2 mm.
 - **The align's angle fails in glare.** In a lamp's glare the fast vision model boxed only
   the brick's top quarter, so the angle couldn't be measured; this happened twice. The servo
   now asks the main model once before giving up.
-- **First place into a container** (`b7f914c`): the owner's paper bowl, rim ~6.2 cm (the
+- **First place into a container** (`0f883b3`): the owner's paper bowl, rim ~6.2 cm (the
   owner's estimate; the desk arm can't measure heights yet).
   - **How it goes:** the brick is held at the release height (its bottom 15 mm over the rim:
     8.1 cm), the bowl found from there with the pick's search, the gripper brought over its
@@ -222,15 +222,15 @@ What's left that the desk arm does differently from LeKiwi: the hover height and
 | `20261117T092848` | same spot, with the fixes | placed in the centre, 3 looks (one by the near edge) |
 
 **Reach.** Held at the release height pointing down, the arm reaches ~22 cm from the pan axis
-(releases at 21.7-22.0 cm; refusals at 21.9 cm). `over_container_by_arm` now plans the move to
+(releases at 21.7-22.0 cm; refusals at 21.9 cm). [`over_container_by_arm`](../../packages/brain/src/gemma_bot/brain/actions.py) now plans the move to
 the bowl's estimated centre before each step, nothing sent, and stops with "out of reach" if the
 planner refuses (run `091316`). The brick is still held then; the run folds with it.
 
 **Cut-off boxes.** With the tall bowl a few cm under the camera, it fills the frame, and its far
 rim is cut off by the image's top for the first 3-5 looks. The old centre (far edge plus half
-the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1.6 cm steps.
+the width, [`round_centre`](../../packages/brain/src/gemma_bot/brain/goals.py)) then stays put, 3-7 cm short, and the arm creeps in 1.6 cm steps.
 
-- **Near edge:** `geometry.opening_by_near_edge`. When the box's top is at the frame's (0), both
+- **Near edge:** [`geometry.opening_by_near_edge`](../../packages/brain/src/gemma_bot/brain/geometry.py). When the box's top is at the frame's (0), both
   sides show and the near rim ends above the held brick's bottom (`grasp_box`), the centre is the
   near rim's middle plus half the width, both located on the rim's plane by the camera model.
   Replayed on the logged looks of runs `082506`, `085907`, `090338`: 0.2-0.7 cm off where the
@@ -246,7 +246,7 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
 - **Landings past ~21 cm stopped high** (fixed Nov 17, afternoon). Both landings at 23.4 and 25.1 cm stopped 1.5-1.7 cm up
   ("held up ~2 mm"); the 20/20 verification's landings were all at 16.1-21.2 cm. The search
   takes sightings out to 24 cm, so its reach check lets through spots the landing can't do.
-  Why (Nov 17, afternoon; `tools/far_landings.py`, empty jaws straight ahead, 2 per radius):
+  Why (Nov 17, afternoon; [`tools/far_landings.py`](../../tools/far_landings.py), empty jaws straight ahead, 2 per radius):
   - **Reach alone isn't it:** straight down from the hover to the look height and on, 8 of 8
     landed clean at 21-24 cm (run `20261117T171919`), the arm hanging < 1 mm below its command.
   - **The pick's last steps are:** after its last centring step (`move_measured`, forward) and
@@ -270,7 +270,7 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
     falls slower than commanded: ~7 mm at the tips, the "held up". Over and back, the shoulder
     ends 0.6 deg off; the elbow ends 1.4 deg off but catches up in 0.3 s, before the watch
     learns its baseline.
-  - **Fixed (owner's choice, Nov 17):** `room_at_the_fixed_jaw` steps twice the room towards the
+  - **Fixed (owner's choice, Nov 17):** [`room_at_the_fixed_jaw`](../../packages/brain/src/gemma_bot/brain/actions.py) steps twice the room towards the
     fixed jaw, then back by the room with `move_measured`, so the last move before the descent
     goes outwards. No new number. Empty-jaw landings: 6/6 clean at 23-24 cm. Picks of the dark
     green brick, each put down 22-24 cm out (run `20261117T173436`): 8 of 8 held and placed; the
@@ -286,10 +286,12 @@ the width, `round_centre`) then stays put, 3-7 cm short, and the arm creeps in 1
 
 ## The integral gain (I), Nov 17 (afternoon; branch `desk-i-gain`)
 
+> The branch was merged into `main`, and has since been deleted.
+
 The question: does an I term on the servos make pick-and-place better? A P-only servo stops
-short under the arm's weight. `so101-desk-server --i-coefficient N` sets the STS3215's
+short under the arm's weight. [`so101-desk-server --i-coefficient N`](src/gemma_bot/so101_desk/server.py) sets the STS3215's
 `I_Coefficient` on the shoulder lift and elbow (P 24, D 32 as before; the others I 0); the
-executor now reports every motor's temperature. `tools/i_gain_trials.py` runs the probe (five
+executor now reports every motor's temperature. [`tools/i_gain_trials.py`](../../tools/i_gain_trials.py) runs the probe (five
 poses, the measured TCP against the command for 4 s, then 60 s at rest), three empty-jaw
 landings, and N picks of the dark green brick each put down at a seeded spot 16-21 cm out.
 
@@ -336,7 +338,7 @@ arm without a wrist camera to correct the shortfall.
 
 `GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the dark green block in the grey paper bowl"
 --height "grey paper bowl=0.025"`. The planner now works from the wrist frame alone when the robot
-has no base (`task_loop.required_cameras`, the prompt says which images it gets); the front-camera
+has no base ([`task_loop.required_cameras`](../../packages/brain/src/gemma_bot/brain/task_loop.py), the prompt says which images it gets); the front-camera
 locate step is skipped; `--height` gives an object's height (the name must match the planner's,
 which keeps the request's words). Plan ~6 s from the rest frame.
 
@@ -359,11 +361,11 @@ opposite sides, ~10 runs in all.
 ## Camera controls on the page, on the Mac, Nov 17 (night)
 
 The page's camera panel (exposure, brightness, gain, ...) was LeKiwi-only: it drives
-`v4l2-ctl`, which macOS doesn't have. `camera_controls_uvc.py` (gemma_bot.executor) sends the same
-UVC requests over USB (pyusb + libusb-package, macOS-only dependencies of this package), a
+`v4l2-ctl`, which macOS doesn't have. [`camera_controls_uvc.py`](../../packages/executor/src/gemma_bot/executor/camera_controls_uvc.py) (gemma_bot.executor) sends the same
+UVC requests over USB ([pyusb](https://pypi.org/project/pyusb/) + [libusb-package](https://pypi.org/project/libusb-package/), macOS-only dependencies of this package), a
 backend for the same `CameraControls`, so the page and routes are unchanged. Probed on the wrist
 camera (Innomaker U20CAM, 0c45:6366, LeKiwi's wrist model): every control reads and sets while
-OpenCV streams, frames unaffected; values match LeKiwi's v4l2 listing. The executor offers the
+[OpenCV](https://github.com/opencv/opencv-python) streams, frames unaffected; values match LeKiwi's v4l2 listing. The executor offers the
 controls when it has one camera and finds one UVC USB device; kept in
 `~/.config/so101_desk/camera_controls.json`, applied at start, after a reconnect, and when the
 camera comes back on its defaults.

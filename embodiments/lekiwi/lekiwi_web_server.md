@@ -1,23 +1,23 @@
 # Project: LeKiwi Educational Robotics Platform
 
 ## 1. Project Overview & Objectives
-The goal of this project is to adapt the open-source LeKiwi robot (a 3-wheel omnidirectional mobile base paired with a lightweight manipulator arm) into an affordable, rugged, and reliable educational toy for middle school students.
+The goal of this project is to adapt the open-source [LeKiwi](https://github.com/SIGRobotics-UIUC/LeKiwi) robot (a 3-wheel omnidirectional mobile base paired with a lightweight manipulator arm) into an affordable, rugged, and reliable educational toy for middle school students.
 
 The system must be "plug-and-play" with a headless setup. Students should be able to connect to the robot, drive it, record teleoperation data, and replay autonomous actions to learn the basics of robotics and imitation learning.
 
 
 ## 3. Software & Control Architecture
-The backend should be a lightweight web server (FastAPI/Flask) that auto-starts on boot.
+The backend should be a lightweight web server ([FastAPI](https://fastapi.tiangolo.com/)/Flask) that auto-starts on boot.
 
 ### 3.1 Input Multiplexer (3 Teleop Modes)
 The system must safely arbitrate between three control modes:
-1. **Bluetooth Gamepad (Default):** 8BitDo or Xbox controller connected directly to the Pi's Bluetooth. Read via `evdev` or `pygame`. Left stick maps to base translation ($V_x, V_y$), right stick to base rotation ($\omega_z$) and arm pitch.
+1. **Bluetooth Gamepad (Default):** 8BitDo or Xbox controller connected directly to the Pi's Bluetooth. Read via [`evdev`](https://python-evdev.readthedocs.io/) or `pygame`. Left stick maps to base translation ($V_x, V_y$), right stick to base rotation ($\omega_z$) and arm pitch.
 2. **Web UI Joystick:** Virtual joysticks sent via WebSockets from a browser (tablet, phone, or Chromebook). Overrides or blends with gamepad input.
 3. **Leader Arm Teleoperation:** Physical leader arm (using potentiometers/encoders via serial) controls the follower arm joints directly. Base movement remains controlled by Web UI or Gamepad simultaneously.
 
 ### 3.2 Dataset Recording & Replay
 * Must record state-action pairs at ~30Hz (timestamps, wheel velocities, joint positions) synchronized with camera frames (MJPEG/WebRTC stream).
-* Output format should be compatible with **Hugging Face LeRobot** (`LeRobotDataset` format: Parquet + MP4).
+* Output format should be compatible with **Hugging Face [LeRobot](https://github.com/huggingface/lerobot)** ([`LeRobotDataset`](https://huggingface.co/docs/lerobot/lerobot-dataset-v3) format: Parquet + MP4).
 * UI/Gamepad must have a physical/virtual toggle to Start/Stop recording and a "Replay Episode" function to immediately play back recorded actions autonomously.
 
 ### 3.3 Extensible Web Interface
@@ -27,7 +27,7 @@ The web UI should be modular (tabbed layout):
 * **Tab 3: Calibration & Diagnostics:** Joint offsets, servo temp monitoring, battery voltage.
 
 ## 4. Networking & Development Setup
-To ensure a frictionless experience for students while maintaining internet access for AI agent development (Claude Code, GitHub), the Pi utilizes the following networking strategies via `NetworkManager`.
+To ensure a frictionless experience for students while maintaining internet access for AI agent development (Claude Code, GitHub), the Pi utilizes the following networking strategies via [`NetworkManager`](https://networkmanager.dev/).
 
 ### 4.1 Production Field Mode (Student Access)
 * The Pi's internal Wi-Fi (`wlan0`) hosts an isolated hotspot named `LeKiwi-RoboNet` with DHCP enabled.
@@ -37,7 +37,7 @@ To ensure a frictionless experience for students while maintaining internet acce
 For running Claude Code and pulling dependencies, the Pi requires external internet without disabling the hotspot. Three supported topologies:
 1. **Dual Network (Recommended):** Pi connects to a router via Ethernet (`eth0`) OR a secondary USB Wi-Fi dongle (`wlan1`) for internet access. The internal Wi-Fi (`wlan0`) continues to broadcast the `LeKiwi-RoboNet` hotspot.
 2. **Internet Connection Sharing:** Pi connects to the host PC via Ethernet. Host PC shares its Wi-Fi internet connection over the Ethernet interface.
-3. **Software Toggle (`nmcli`):** If strictly limited to `wlan0`, use bash aliases to toggle the interface between Station mode (Home Wi-Fi) and AP mode (Hotspot) for testing.
+3. **Software Toggle ([`nmcli`](https://networkmanager.dev/docs/api/latest/nmcli.html)):** If strictly limited to `wlan0`, use bash aliases to toggle the interface between Station mode (Home Wi-Fi) and AP mode (Hotspot) for testing.
 
 ## 5. Agent Directives (Claude Code Instructions)
 * **Safety First:** Assume the robot is on a desk. Warn the user to prop the wheels off the ground before executing physical motor test scripts.
@@ -47,11 +47,11 @@ For running Claude Code and pulling dependencies, the Pi requires external inter
 ## 6. Use this repo
 Do the development on host pc, and run testing on raspberry pi.
 
-The web server is the package `gemma-bot-lekiwi` (`gemma_bot.lekiwi`, this folder's `src/`), with
-what it shares with the brain in `packages/protocol` and `packages/models`, and the servo bus in
-`packages/feetech`. On the Pi, the
-service runs `lekiwi-server` from the repo's environment (Python 3.12, `uv`); the Pi has no
-internet over the Hub, so the repo arrives as a git bundle and the packages install offline:
+The web server is the package `gemma-bot-lekiwi` (`gemma_bot.lekiwi`, this folder's [`src/`](src)), with
+what it shares with the brain in [`packages/protocol`](../../packages/protocol) and [`packages/models`](../../packages/models), and the servo bus in
+[`packages/feetech`](../../packages/feetech). On the Pi, the
+service runs [`lekiwi-server`](src/gemma_bot/lekiwi/server.py) from the repo's environment (Python 3.12, [`uv`](https://docs.astral.sh/uv/)); the Pi has no
+internet over the [Hub](https://github.com/jrklab/Cereb), so the repo arrives as a git bundle and the packages install offline:
 
 ```bash
 cd ~/Work/gemma-bot

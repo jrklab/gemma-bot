@@ -13,7 +13,7 @@ Torque feedback lets the operator **feel** resistance on the leader arm that mir
 | `Present_Load` | `0x3C` (60) | 2 bytes | Read-only | Current motor load. Uses **sign-magnitude encoding**: bit 10 is the sign (direction), bits 0-9 are the magnitude (0–1000, where 1000 = 100% load). |
 | `Present_Velocity` | `0x3A` (58) | 2 bytes | Read-only | Current motor speed in raw units. Uses the same sign-magnitude encoding as `Present_Load`. The magnitude indicates motion speed; a value near zero means the motor is near-stationary (stalled). |
 
-Both raw values are decoded with sign-magnitude logic inside `FeetechMotorsBus`. The teleoperation code takes `abs()` of each so the quantities are always non-negative.
+Both raw values are decoded with sign-magnitude logic inside [`FeetechMotorsBus`](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/motors/feetech/feetech.py). The teleoperation code takes `abs()` of each so the quantities are always non-negative.
 
 ```python
 # src/lerobot/robots/so_follower/so_follower.py
@@ -115,15 +115,15 @@ $$
 
 ### Where the rest lives
 
-This feature was first written as changes to a LeRobot fork. In gemma-bot, which no longer uses
+This feature was first written as changes to a [LeRobot fork](https://github.com/jrklab/lerobot/tree/548f2ec). In gemma-bot, which no longer uses
 LeRobot, those changes live in:
 
-- **`src/gemma_bot/lekiwi/robot.py`** (`LeKiwi.get_observation()`): the arm motors' `Present_Load`
+- **[`src/gemma_bot/lekiwi/robot.py`](src/gemma_bot/lekiwi/robot.py)** (`LeKiwi.get_observation()`): the arm motors' `Present_Load`
   and `Present_Velocity`, as `arm_{motor}.load` and `arm_{motor}.speed`.
-- **`src/gemma_bot/lekiwi/leader.py`** (the SO-101 leader arm): `send_feedback()` writes
+- **[`src/gemma_bot/lekiwi/leader.py`](src/gemma_bot/lekiwi/leader.py)** (the [SO-101](https://huggingface.co/docs/lerobot/so101) leader arm): `send_feedback()` writes
   `Torque_Enable` and `Torque_Limit` from `{motor}.torque` values.
-- **`src/gemma_bot/lekiwi/leader_keyboard_client.py`**: reads the follower's loads and speeds
-  from `lekiwi-server`, maps them with `map_load_to_torque_limit()`, and sends them to the leader.
+- **[`src/gemma_bot/lekiwi/leader_keyboard_client.py`](src/gemma_bot/lekiwi/leader_keyboard_client.py)**: reads the follower's loads and speeds
+  from [`lekiwi-server`](src/gemma_bot/lekiwi/server.py), maps them with `map_load_to_torque_limit()`, and sends them to the leader.
   Its `TorqueFeedbackConfig` has per-motor scales and thresholds and `speed_threshold=50`; the
   feedback starts off and `'b'` toggles it. Turned off, it sends all zeros so the leader is
   compliant again at once.

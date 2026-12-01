@@ -17,7 +17,7 @@ motors, ids 1-6, named as on LeKiwi (arm_shoulder_pan ... arm_gripper), so LeKiw
 (gemma_bot.executor.robot_bridge, auto_control) runs on it unchanged; no wheels: the base reads
 still and every base action is dropped. Its calibration is its own file (robots/so101_desk/<id>.json
 under LeRobot's calibration folder, gemma_bot.feetech.calibration_store). It behaves as it did on
-LeRobot's LeKiwi, packet for packet (test_parity_so101_desk_with_lerobot.py at 5ba6e8b, deleted with LeRobot)."""
+LeRobot's LeKiwi, packet for packet (test_parity_so101_desk_with_lerobot.py at fbb75e2, deleted with LeRobot)."""
 
 from __future__ import annotations
 
