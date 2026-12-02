@@ -18,7 +18,7 @@ key lines, and both cameras on the right:
 - **[The tennis ball](https://youtu.be/KieGWsDwWtI)**, `plan-brain "put the tennis ball into the box"` (run
   `20261201T223036-plan`, 84 s, no retries). The box is found by the marker on its side.
 
-The commands are in [step 8](#8-pick-and-place-from-a-typed-task).
+The commands are in [step 7](#7-pick-and-place-from-a-typed-task).
 
 **Before you start:** finish [computer.md](computer.md) first, including its check in
 simulation. This page doesn't need the desk arm's ([so101_desk.md](so101_desk.md)); the two robots
@@ -28,7 +28,9 @@ are set up independently.
 - **[Part A, one-time setup](#part-a-one-time-setup):** the parts, the Pi and its service, the
   link, the gamepad and calibration (steps 1-5).
 - **[Part B, every session](#part-b-every-session):** what you do each time you use the robot.
-  Power it on, start the model servers, bring up the link, run tasks, then shut down (steps 6-10).
+  Power it on, start the model servers, bring up the link, run tasks, then shut down (steps 6-9).
+- **[Reference](#reference):** single moves for checking and debugging, safety, limits and
+  troubleshooting (steps 10-13).
 
 > **Tested:** the brain on macOS, and the Pi as described below, which is how this robot runs
 > (checked on its Pi, Nov 27).
@@ -238,7 +240,7 @@ moves. If one isn't up, they stop with `Model server not ready` and the command 
    cd ~/Work/gemma-bot
    tools/start_models.sh            # both models (~26 GB); wait for "models ready"
    ```
-   Use both models with LeKiwi, not `--small` (step 8 says why).
+   Use both models with LeKiwi, not `--small` (step 7 says why).
 3. **Bring up the link** you set up in [step 3](#3-connect-your-computer-to-the-robot): plug
    in the cable, or join the `LeKiwi-RoboNet` hotspot, or start the Cereb Hub's route in
    Terminal and leave it running:
@@ -257,22 +259,11 @@ moves. If one isn't up, they stop with `Model server not ready` and the command 
 6. **Close the robot's web page** if it's open. Its video stream slows the link during brain
    runs.
 
-Then run single moves (step 7), a typed task (step 8) or a spoken one (step 9). LeKiwi is the
-default robot, so the brain's commands need no `GEMMA_BOT_ROBOT`.
+Then give it a task, typed (step 7) or spoken (step 8). First time on this robot, or after
+changing something? Try single moves first (step 10). LeKiwi is the default robot, so the
+brain's commands need no `GEMMA_BOT_ROBOT`.
 
-### 7. First moves
-
-With the session started (step 6): the robot on the floor with room to turn and drive, a
-brick about 0.5-1 m in front of it, the gamepad in hand:
-```bash
-uv run run-skills land                        # hover at the reach point, touch down, back up, fold
-uv run run-skills pick "red block"            # drive to the brick, pick it up
-uv run run-skills place-in "red block" --to "paper cup"         # holding it
-uv run run-skills next-to "red block" --to "green block"         # holding it
-```
-Each run prints `[result] ok=True` or the step that failed, and `log runs/<time>-skills-<what>`.
-
-### 8. Pick and place from a typed task
+### 7. Pick and place from a typed task
 
 ```bash
 uv run plan-brain "put the red block in the paper cup"
@@ -289,7 +280,7 @@ uv run plan-brain --plan-only "put the red block in the paper cup"           # p
   tasks against 7 of 10 with both models, and it reported success for 5 that had failed
   ([computer.md](computer.md), [section 6.1](computer.md#61-the-small-option-e2b-only)). Use both models.
 
-### 9. Pick and place by voice
+### 8. Pick and place by voice
 
 Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop; tested with LeKiwi from macOS only):
@@ -301,7 +292,7 @@ uv run voice-brain                    # --lang en | zh | auto
 3. Say **"stop"** to stop. It takes 1-2 s, so the gamepad's RB and the web STOP stay the
    emergency stops.
 
-### 10. End a session
+### 9. End a session
 
 1. **Stop the brain:** `plan-brain` and `run-skills` end by themselves when the task does
    (Ctrl-C stops one early); quit `voice-brain` by typing `q` then Enter.
@@ -312,6 +303,24 @@ uv run voice-brain                    # --lang en | zh | auto
    down first (`sudo poweroff` on the Pi), then cut the power.
 
 ## Reference
+
+### 10. Single moves, for checking and debugging
+
+Not needed to run a task. Use them:
+- the first time after calibrating, to see each skill work on its own;
+- after changing something on the robot;
+- to narrow down a failed task: run the step that failed by itself, and look at its frames in
+  `runs/<time>-skills-<what>/`.
+
+With the session started (step 6): the robot on the floor with room to turn and drive, a
+brick about 0.5-1 m in front of it, the gamepad in hand:
+```bash
+uv run run-skills land                        # hover at the reach point, touch down, back up, fold
+uv run run-skills pick "red block"            # drive to the brick, pick it up
+uv run run-skills place-in "red block" --to "paper cup"         # holding it
+uv run run-skills next-to "red block" --to "green block"         # holding it
+```
+Each run prints `[result] ok=True` or the step that failed, and `log runs/<time>-skills-<what>`.
 
 ### 11. Stopping and safety
 

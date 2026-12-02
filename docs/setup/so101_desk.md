@@ -9,7 +9,7 @@ At the end of this page, it picks up a brick and puts it in a bowl from a typed 
 `20261201T213720-plan`, 61 s): the brain's output on the left, trimmed to its key lines, and the
 wrist camera on the right. The command was
 `plan-brain "put the light green brick in the grey paper bowl" --height "grey paper bowl=0.025"`,
-as in [step 7](#7-pick-and-place-from-a-typed-task).
+as in [step 6](#6-pick-and-place-from-a-typed-task).
 
 **Before you start:** finish [computer.md](computer.md) first, including its check in
 simulation. This page doesn't need LeKiwi's ([lekiwi.md](lekiwi.md)); the two robots are set up
@@ -18,7 +18,9 @@ independently.
 **The page has two parts:**
 - **[Part A, one-time setup](#part-a-one-time-setup):** the parts, wiring and calibration (steps 1-4).
 - **[Part B, every session](#part-b-every-session):** what you do each time you use the arm. Start
-  the model servers and the executor, run tasks, then shut them down (steps 5-9).
+  the model servers and the executor, run tasks, then shut them down (steps 5-8).
+- **[Reference](#reference):** single moves for checking and debugging, safety, limits and
+  troubleshooting (steps 9-12).
 
 > **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
 > NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 10 of 12, with the
@@ -201,40 +203,12 @@ with `Model server not ready` and the command to start it.
    With `--small`, only `:8082` answers. Open **http://127.0.0.1:8000** and keep its **STOP**
    button in reach.
 
-Then run single moves (step 6), a typed task (step 7) or a spoken one (step 8). Every brain
-command starts with `GEMMA_BOT_ROBOT=so101_desk`. You can instead run
-`export GEMMA_BOT_ROBOT=so101_desk` once in that terminal.
+Then give it a task, typed (step 6) or spoken (step 7). First time on this arm, or after
+changing something? Try single moves first (step 9). Every brain command starts with
+`GEMMA_BOT_ROBOT=so101_desk`. You can instead run `export GEMMA_BOT_ROBOT=so101_desk` once in
+that terminal.
 
-### 6. First moves
-
-With the session started (step 5), put a brick on the table 15-22 cm in front of the arm, in view of the wrist camera when the arm
-is folded. Keep the STOP button in reach.
-
-```bash
-GEMMA_BOT_ROBOT=so101_desk uv run run-skills reach "red brick"              # hover over it, no grasp
-GEMMA_BOT_ROBOT=so101_desk uv run run-skills pick "red brick" --no-drive    # pick it up
-```
-
-Each run ends with the arm folded, holding or not, and prints `[result] ok=True` or the step
-that failed. It also prints `log runs/<time>-skills-<what>`, where each look's frame and the
-event log (`log.jsonl`) are kept.
-
-Several picks in a row, the brick put back down at a different angle after each (the wrist
-turned to the next of `--put-rolls`, in degrees), so each pick finds it differently:
-```bash
-GEMMA_BOT_ROBOT=so101_desk uv run run-skills trials "green brick" --n 5 --put-rolls 30,-30,60,-60,0
-```
-The object's name goes straight after `trials`, before the options. A list that starts with a
-negative roll needs `=`: `--put-rolls=-30,60`. It prints one line per
-trial and `trials: 4 of 5 picks`.
-
-Holding the brick, place it:
-```bash
-GEMMA_BOT_ROBOT=so101_desk uv run run-skills place-in "red brick" --to "grey paper bowl"
-GEMMA_BOT_ROBOT=so101_desk uv run run-skills next-to "red brick" --to "dark green brick"
-```
-
-### 7. Pick and place from a typed task
+### 6. Pick and place from a typed task
 
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the dark green brick in the grey paper bowl" \
@@ -263,7 +237,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
   known limits: "on" another object becomes "in" instead of being refused, so say "next to"
   ([computer.md](computer.md), section 6.1).
 
-### 8. Pick and place by voice
+### 7. Pick and place by voice
 
 Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop, where the microphone and speaker are):
@@ -279,7 +253,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
 4. Say **"stop"** to stop a running task. It takes 1-2 s, so use the web page's STOP for an emergency.
 5. Type `q` then Enter to quit.
 
-### 9. End a session
+### 8. End a session
 
 1. **Stop the brain:** `plan-brain` and `run-skills` end by themselves when the task does
    (Ctrl-C stops one early); quit `voice-brain` by typing `q` then Enter.
@@ -290,6 +264,41 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
    ~5 GB with `--small`).
 
 ## Reference
+
+### 9. Single moves, for checking and debugging
+
+Not needed to run a task. Use them:
+- the first time after calibrating, to see each skill work on its own;
+- after changing something on the arm or its camera;
+- to narrow down a failed task: run the step that failed by itself, and look at its frames in
+  `runs/<time>-skills-<what>/`.
+
+With the session started (step 5), put a brick on the table 15-22 cm in front of the arm, in
+view of the wrist camera when the arm is folded. Keep the STOP button in reach.
+
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills reach "red brick"              # hover over it, no grasp
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills pick "red brick" --no-drive    # pick it up
+```
+
+Each run ends with the arm folded, holding or not, and prints `[result] ok=True` or the step
+that failed. It also prints `log runs/<time>-skills-<what>`, where each look's frame and the
+event log (`log.jsonl`) are kept.
+
+Several picks in a row, the brick put back down at a different angle after each (the wrist
+turned to the next of `--put-rolls`, in degrees), so each pick finds it differently:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills trials "green brick" --n 5 --put-rolls 30,-30,60,-60,0
+```
+The object's name goes straight after `trials`, before the options. A list that starts with a
+negative roll needs `=`: `--put-rolls=-30,60`. It prints one line per
+trial and `trials: 4 of 5 picks`.
+
+Holding the brick, place it:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills place-in "red brick" --to "grey paper bowl"
+GEMMA_BOT_ROBOT=so101_desk uv run run-skills next-to "red brick" --to "dark green brick"
+```
 
 ### 10. Stopping and safety
 
