@@ -6,6 +6,20 @@ talks to it over a cable or the robot's Wi-Fi. At the end of this page, LeKiwi d
 brick on the floor, picks it up and puts it in a cup or next to another brick, from a typed or
 spoken task.
 
+| Red brick into the paper bowl | Tennis ball into the box |
+|---|---|
+| [![LeKiwi picking up a red brick and putting it in a paper bowl, from a typed task](lekiwi_demo_brick.jpg)](https://youtu.be/6YS1kqHdCO8) | [![LeKiwi picking up a tennis ball and putting it in a box, from a typed task](lekiwi_demo_ball.jpg)](https://youtu.be/KieGWsDwWtI) |
+
+Two typed tasks in real time (Dec 1), each with the brain's output on the left, trimmed to its
+key lines, and both cameras on the right:
+- **[The red brick](https://youtu.be/6YS1kqHdCO8)**, `plan-brain "put the red brick in the paper bowl"` (run
+  `20261201T222104-plan`, 131 s). The first place attempt drove to where the bowl was first seen
+  and didn't find it there; the retry found it and placed the brick.
+- **[The tennis ball](https://youtu.be/KieGWsDwWtI)**, `plan-brain "put the tennis ball into the box"` (run
+  `20261201T223036-plan`, 84 s, no retries). The box is found by the marker on its side.
+
+The commands are in [step 8](#8-pick-and-place-from-a-typed-task).
+
 **Before you start:** finish [computer.md](computer.md) first, including its check in
 simulation. This page doesn't need the desk arm's ([so101_desk.md](so101_desk.md)); the two robots
 are set up independently.

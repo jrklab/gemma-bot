@@ -50,7 +50,8 @@ independent.
     calibration, first moves, then typed and spoken tasks
     ([video](https://youtu.be/wsCvKKtQy0Y): a typed task, in real time).
   - **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
-    gamepad, calibration, first moves, then typed and spoken tasks.
+    gamepad, calibration, first moves, then typed and spoken tasks (videos:
+    [a red brick into a bowl](https://youtu.be/6YS1kqHdCO8), [a tennis ball into a box](https://youtu.be/KieGWsDwWtI)).
 
 Each guide has a one-time setup (Part A) and what to do every session (Part B). Once set
 up, a session is three steps:
