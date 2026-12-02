@@ -119,7 +119,20 @@ add `-H "Authorization: Bearer <your HF token>"` to the `curl` line.
 
 ## 6. Start the two model servers
 
-Run each in its own terminal and leave both running:
+The brain needs these running **every session**, before any brain command; the robot guides'
+"Start a session" step begins with them. One command starts both, waits until they're ready,
+and keeps them running until Ctrl-C, which stops them and frees their memory:
+```bash
+cd ~/Work/gemma-bot
+tools/start_models.sh            # 26B-A4B on :8081 and E2B on :8082; wait for "models ready"
+tools/start_models.sh --small    # E2B alone (section 6.1)
+```
+Each server's output goes to `runs/models/<alias>.log`. If a server isn't running, or is still
+loading its model, the brain's commands (`plan-brain`, `voice-brain`, `run-skills`,
+`teach_grasp`) stop with `Model server not ready` before they touch the robot.
+
+**By hand,** the same two servers [`tools/start_models.sh`](../../tools/start_models.sh) starts. Run each in its own terminal and
+leave both running:
 
 ```bash
 llama-server -m ~/models/gguf/gemma-4-26B_gemma-4-26B-A4B-it-UD-Q4_K_M.gguf \
@@ -135,10 +148,11 @@ Check both are up. Each should print `{"status":"ok"}`:
 ```bash
 curl -s http://127.0.0.1:8081/health; echo; curl -s http://127.0.0.1:8082/health; echo
 ```
+Stop each with Ctrl-C in its terminal when you're done; that frees its memory.
 
 ### 6.1 The small option: E2B only
 
-Start only the second server (E2B, port 8082), and add `--small` to [`plan-brain`](../../packages/brain/src/gemma_bot/brain/plan_brain.py),
+Start only the second server (E2B, port 8082; `tools/start_models.sh --small`), and add `--small` to [`plan-brain`](../../packages/brain/src/gemma_bot/brain/plan_brain.py),
 [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py) and [`run-skills`](../../packages/brain/src/gemma_bot/brain/run_skills.py). Every model role (the plan, the first sighting of each object,
 the choice among similar objects, and the repeat looks) then goes to E2B:
 ```bash
@@ -237,7 +251,8 @@ ls /dev/serial/by-id/                 # a name for it that stays the same across
 
 ## 9. Check the whole chain in simulation
 
-Before touching a robot, run a simulated desk arm with a brick and a bowl:
+Before touching a robot, with the model servers running (section 6), run a simulated desk arm
+with a brick and a bowl:
 ```bash
 uv run so101-sim-server                                                   # terminal 1: http://127.0.0.1:8001
 GEMMA_BOT_ROBOT=so101_sim uv run run-skills pick "dark green brick" --no-drive   # terminal 2

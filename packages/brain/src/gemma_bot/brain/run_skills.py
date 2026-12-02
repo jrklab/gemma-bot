@@ -43,7 +43,7 @@ import time
 from gemma_bot.brain import actions, body, chains, params as prm, paths
 from gemma_bot.brain.arm import Arm
 from gemma_bot.brain.client import Robot
-from gemma_bot.brain.gemma import LlamaCpp
+from gemma_bot.brain.gemma import LlamaCpp, require_servers
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.plan_brain import SMALL_HELP
 from gemma_bot.brain.primitives import Skills
@@ -67,6 +67,7 @@ def main() -> None:
     args = ap.parse_args()
     if args.small:
         args.main_url = args.fast_url
+    require_servers(args.main_url, *([args.fast_url] if args.fast_url else []))
     if sys.platform == "darwin":
         # Keep the Mac from idle-sleeping while this process runs: on Oct 27 it slept 282 s
         # mid-pick (on battery), the heartbeats stopped and the Pi aborted the move.

@@ -51,15 +51,23 @@ independent.
   - **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
     gamepad, calibration, first moves, then typed and spoken tasks.
 
-Once set up, a task is one command:
-```bash
-GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick in the grey paper bowl" --height "grey paper bowl=0.025"
-uv run plan-brain "put the red block next to the green block"       # LeKiwi (the default robot)
-uv run voice-brain                                                  # say it instead (macOS, Ubuntu)
-```
+Each guide has a one-time setup (Part A) and what to do every session (Part B). Once set
+up, a session is three steps:
+1. **Start the model servers,** and leave them running: [`tools/start_models.sh`](tools/start_models.sh) (wait for
+   `models ready`; Ctrl-C stops them and frees their memory).
+2. **Start or connect the robot:** start the desk arm's executor, or power on LeKiwi and bring
+   up its link.
+3. **Give it a task:**
+   ```bash
+   GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick in the grey paper bowl" --height "grey paper bowl=0.025"
+   uv run plan-brain "put the red block next to the green block"       # LeKiwi (the default robot)
+   uv run voice-brain                                                  # say it instead (macOS, Ubuntu)
+   ```
+
 The two models need ~26 GB of memory together (a 32 GB Mac). On a smaller computer, run only
-E2B and add `--small` (~5 GB). It's for the desk arm only, and succeeds less often: 21 of 30
-against 28 of 30 bowl tasks in the simulation. With LeKiwi it fails most tasks and can't be
+E2B (`tools/start_models.sh --small`) and add `--small` to the brain's commands (~5 GB). It's
+for the desk arm only, and succeeds less often: 21 of 30 against 28 of 30 bowl tasks in the
+simulation. With LeKiwi it fails most tasks and can't be
 trusted to say so ([computer.md](docs/setup/computer.md), section 6.1).
 
 Every run writes its log and camera frames to `runs/<time>-<what>/` (not in git). `log.jsonl`
@@ -79,7 +87,7 @@ has one event per line: each look, box, move and grip.
 | [`embodiments/piper`](embodiments/piper) | the PiPER: its own bridge (CAN arm, D405 camera) on the shared executor |
 | [`embodiments/sim`](embodiments/sim) | the simulated robots (MuJoCo): the desk arm, LeKiwi and the PiPER, behind the same executor code |
 | [`configs/<robot>/`](configs) | per-robot values: hand-set in `robot.toml` (each with its reason), measured in `calib.json`; sim scenes in `scenes/` |
-| [`tools/`](tools) | sim trial runners ([`sim_trials.py`](tools/sim_trials.py), [`sim_pick_shapes.py`](tools/sim_pick_shapes.py), …) and robot checks |
+| [`tools/`](tools) | [`start_models.sh`](tools/start_models.sh) (the model servers), sim trial runners ([`sim_trials.py`](tools/sim_trials.py), [`sim_pick_shapes.py`](tools/sim_pick_shapes.py), …) and robot checks |
 | [`docs/setup/`](docs/setup) | the setup guides: the computer, the desk arm, LeKiwi |
 | [`docs/simulation.md`](docs/simulation.md) | the simulation's design, phases and findings |
 
@@ -116,8 +124,9 @@ What a change is expected to carry, and what to check when reviewing one:
 - **Measured over hand-set.** A rule stays only if a pick-and-place run shows it's needed.
 - **Evidence in the message.** Comments and commit messages say what changed and why, with the
   measured numbers and the run ids (`runs/<id>`) behind them.
-- **One change per robot test.** Brain changes are tried in the sim first: `tools/sim_trials.py
-  --n 30` (brick into bowl) and `tools/sim_pick_shapes.py --n 5` (pens, a pencil, an eraser,
+- **One change per robot test.** Brain changes are tried in the sim first:
+  [`tools/sim_trials.py`](tools/sim_trials.py) `--n 30` (brick into bowl) and
+  [`tools/sim_pick_shapes.py`](tools/sim_pick_shapes.py) `--n 5` (pens, a pencil, an eraser,
   bricks), with the same seeds before and after. Each needs its own sim executor running; the
   script's docstring has the commands.
 - **Robot differences go through the description** ([`gemma_bot.brain.body`](packages/brain/src/gemma_bot/brain/body.py): `has_base`,

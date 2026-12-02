@@ -30,6 +30,7 @@ import base64
 import json
 import re
 import time
+import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 
@@ -184,6 +185,33 @@ class LlamaCpp:
         a = self.generate(question + " Answer with one word: yes or no.", [jpeg], grammar=YES_NO_GBNF, max_tokens=2)
         a.value = a.text == "yes"
         return a
+
+
+START_HINT = (
+    "Start them with tools/start_models.sh (or tools/start_models.sh --small for E2B only) and wait "
+    "for 'models ready'; see docs/setup/computer.md, section 6."
+)
+
+
+def server_problem(url: str, timeout: float = 2.0) -> str | None:
+    """None if the llama.cpp server at `url` answers /health with {"status": "ok"}, else what's
+    wrong: not running, still loading its model (HTTP 503), or another answer."""
+    try:
+        with urllib.request.urlopen(url.rstrip("/") + "/health", timeout=timeout) as r:
+            status = json.load(r).get("status")
+    except urllib.error.HTTPError as e:
+        return "still loading its model" if e.code == 503 else f"answered HTTP {e.code}"
+    except (OSError, ValueError) as e:
+        return f"not running ({getattr(e, 'reason', e)})"
+    return None if status == "ok" else f"answered status {status!r}"
+
+
+def require_servers(*urls: str) -> None:
+    """Exit with a message naming each model server in `urls` that isn't ready, before the brain
+    touches the robot: without this, a stopped server failed the task at its first look."""
+    problems = [f"  {u}: {p}" for u in dict.fromkeys(urls) if (p := server_problem(u))]
+    if problems:
+        raise SystemExit("Model server not ready:\n" + "\n".join(problems) + "\n" + START_HINT)
 
 
 def parse_box(text: str):

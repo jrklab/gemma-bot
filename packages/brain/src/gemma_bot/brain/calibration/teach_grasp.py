@@ -39,7 +39,7 @@ from pathlib import Path
 from gemma_bot.brain import actions, params as prm, paths
 from gemma_bot.brain.arm import Arm
 from gemma_bot.brain.client import Robot
-from gemma_bot.brain.gemma import LlamaCpp
+from gemma_bot.brain.gemma import LlamaCpp, require_servers
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.runlog import Log, run_dir
@@ -56,6 +56,7 @@ def main() -> None:
     ap.add_argument("--go-file", type=Path, default=None,
                     help="wait for this file to appear instead of Enter (when run without a terminal)")
     args = ap.parse_args()
+    require_servers(args.vision_url)
     out = run_dir(paths.RUNS, "teach-grasp")
     log = Log(out)
     robot = Robot()

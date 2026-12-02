@@ -6,14 +6,22 @@ talks to it over a cable or the robot's Wi-Fi. At the end of this page, LeKiwi d
 brick on the floor, picks it up and puts it in a cup or next to another brick, from a typed or
 spoken task.
 
-**Before you start:** finish [computer.md](computer.md) first. The model servers must be running.
-This page doesn't need the desk arm's ([so101_desk.md](so101_desk.md)); the two robots are set up
-independently.
+**Before you start:** finish [computer.md](computer.md) first, including its check in
+simulation. This page doesn't need the desk arm's ([so101_desk.md](so101_desk.md)); the two robots
+are set up independently.
+
+**The page has two parts:**
+- **[Part A, one-time setup](#part-a-one-time-setup):** the parts, the Pi and its service, the
+  link, the gamepad and calibration (steps 1-5).
+- **[Part B, every session](#part-b-every-session):** what you do each time you use the robot.
+  Power it on, start the model servers, bring up the link, run tasks, then shut down (steps 6-10).
 
 > **Tested:** the brain on macOS, and the Pi as described below, which is how this robot runs
 > (checked on its Pi, Nov 27).
 
-## 1. What you need
+## Part A: one-time setup
+
+### 1. What you need
 
 | Part | Notes |
 |---|---|
@@ -26,7 +34,7 @@ independently.
 | Calibration boards | three [ChArUco](https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html) boards printed at **100 %** from [`packages/brain/src/gemma_bot/brain/calibration/targets/`](../../packages/brain/src/gemma_bot/brain/calibration/targets): [`wrist_charuco_10x7_25mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf), [`front_charuco_7x5_35mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/front_charuco_7x5_35mm_a4.pdf), [`side_charuco_7x5_35mm`](../../packages/brain/src/gemma_bot/brain/calibration/targets/side_charuco_7x5_35mm_a4.pdf) (A4 or letter) |
 | Space and objects | a clear floor, about 1 × 1.5 m; LEGO 2 × 4 bricks; a paper cup |
 
-## 2. The Raspberry Pi
+### 2. The Raspberry Pi
 
 **2.1 Operating system.** Raspberry Pi OS (64-bit), the 2025-10-01 release (Debian 13
 "trixie", the full desktop image), on a Raspberry Pi 4 Model B. That's what this robot runs.
@@ -98,7 +106,7 @@ sudo journalctl -u lekiwi-web --since '10 min ago'     # its log
 After power-on, allow about 2 minutes: the service starts at boot, and the cameras can take up
 to ~90 s more to deliver frames.
 
-## 3. Connect your computer to the robot
+### 3. Connect your computer to the robot
 
 Pick one:
 - **Ethernet cable (recommended, ~17 ms).** Both ends have fixed addresses, with no DHCP: on
@@ -112,7 +120,7 @@ Pick one:
   `ssh lekiwi 'sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet'`.
 - **Through a [Cereb Hub](https://github.com/jrklab/Cereb) (how this robot is connected now).** A Cereb Hub on the computer's USB
   joins the robot's `LeKiwi-RoboNet` hotspot, and the computer keeps its own Wi-Fi and internet.
-  Start the route in Terminal; it needs `sudo`:
+  Start the route in Terminal each session, and leave it running; it needs `sudo`:
   ```bash
   cd ~/Work/Cereb && sudo PYTHONPATH=host "$(which python3)" -m cereb.tools.usb_wifi /dev/cu.usbmodem<N>
   ```
@@ -131,7 +139,7 @@ curl -s -m 3 http://10.55.0.102:8000/v1/status | head -c 120; echo      # {"mode
 ```
 An SSH key and a host alias (`lekiwi`) in `~/.ssh/config` make the Pi commands below shorter.
 
-## 4. The gamepad and the web page
+### 4. The gamepad and the web page
 
 **Pair the gamepad** on the Pi with `bluetoothctl`: `power on`, `scan on`, then `pair`,
 `trust` and `connect` with its address ([`embodiments/lekiwi/CONTROLS.md`](../../embodiments/lekiwi/CONTROLS.md#one-time-bluetooth-pairing-on-the-pi) has the details).
@@ -150,7 +158,7 @@ The web page is at **http://10.55.0.102:8000** (or `http://10.42.0.1:8000`). It 
 and Record tabs and a **STOP** button (also Esc or Space). **Close the page during brain runs:**
 its video stream (~11 Mbit/s) slows the link.
 
-## 5. Calibrate
+### 5. Calibrate
 
 Nobody moves the robot by hand: it probes its joints' ends, fits its cameras and zeros from the
 boards, and touches the floor. It also works on a brand-new arm; a full run took 8.4 min.
@@ -188,7 +196,9 @@ refuses to run on a `provisional` arm.
 ```bash
 uv run python -m gemma_bot.brain.calibration.teach_grasp "red block" --write --close
 ```
-Put the brick between the open jaws by hand, then press Enter.
+It asks the main model where the brick is, so start the model servers first
+(`tools/start_models.sh`, [step 6](#6-start-a-session)). Put the brick between the open jaws by
+hand, then press Enter.
 
 **After a motor swap:** [recalibrate just that joint](../../embodiments/lekiwi/scripts/calibrate_joint.py) on the Pi, with the service stopped:
 ```bash
@@ -198,10 +208,48 @@ sudo systemctl stop lekiwi-web
 sudo systemctl start lekiwi-web
 ```
 
-## 6. First moves
+## Part B: every session
 
-The robot on the floor with room to turn and drive, a brick about 0.5-1 m in front of it, the
-gamepad in hand:
+### 6. Start a session
+
+Do these in order, each time. The brain's commands check the model servers before anything
+moves. If one isn't up, they stop with `Model server not ready` and the command to start it.
+
+1. **Power on the robot** on the floor, with the arm folded at rest. The executor's service
+   starts by itself. Allow about 2 minutes: the cameras can take up to ~90 s more to deliver
+   frames.
+2. **Start the model servers** in a terminal of their own, and leave it running
+   ([computer.md, section 6](computer.md#6-start-the-two-model-servers)):
+   ```bash
+   cd ~/Work/gemma-bot
+   tools/start_models.sh            # both models (~26 GB); wait for "models ready"
+   ```
+   Use both models with LeKiwi, not `--small` (step 8 says why).
+3. **Bring up the link** you set up in [step 3](#3-connect-your-computer-to-the-robot): plug
+   in the cable, or join the `LeKiwi-RoboNet` hotspot, or start the Cereb Hub's route in
+   Terminal and leave it running:
+   ```bash
+   cd ~/Work/Cereb && sudo PYTHONPATH=host "$(which python3)" -m cereb.tools.usb_wifi /dev/cu.usbmodem<N>
+   ```
+4. **Check,** in the terminal you'll run the brain from (use `10.42.0.1` on the hotspot or the
+   Hub):
+   ```bash
+   cd ~/Work/gemma-bot
+   curl -s -m 3 http://10.55.0.102:8000/v1/status | python3 -m json.tool | grep arm_calibration   # "calibrated"
+   curl -s http://127.0.0.1:8081/health; curl -s http://127.0.0.1:8082/health; echo               # {"status":"ok"} twice
+   ```
+5. **Turn the gamepad on** and keep it in hand. Once paired (step 4), it reconnects to the Pi by
+   itself. Its **RB** is the emergency stop.
+6. **Close the robot's web page** if it's open. Its video stream slows the link during brain
+   runs.
+
+Then run single moves (step 7), a typed task (step 8) or a spoken one (step 9). LeKiwi is the
+default robot, so the brain's commands need no `GEMMA_BOT_ROBOT`.
+
+### 7. First moves
+
+With the session started (step 6): the robot on the floor with room to turn and drive, a
+brick about 0.5-1 m in front of it, the gamepad in hand:
 ```bash
 uv run run-skills land                        # hover at the reach point, touch down, back up, fold
 uv run run-skills pick "red block"            # drive to the brick, pick it up
@@ -210,7 +258,7 @@ uv run run-skills next-to "red block" --to "green block"         # holding it
 ```
 Each run prints `[result] ok=True` or the step that failed, and `log runs/<time>-skills-<what>`.
 
-## 7. Pick and place from a typed task
+### 8. Pick and place from a typed task
 
 ```bash
 uv run plan-brain "put the red block in the paper cup"
@@ -227,7 +275,7 @@ uv run plan-brain --plan-only "put the red block in the paper cup"           # p
   tasks against 7 of 10 with both models, and it reported success for 5 that had failed
   ([computer.md](computer.md), [section 6.1](computer.md#61-the-small-option-e2b-only)). Use both models.
 
-## 8. Pick and place by voice
+### 9. Pick and place by voice
 
 Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop; tested with LeKiwi from macOS only):
@@ -239,7 +287,19 @@ uv run voice-brain                    # --lang en | zh | auto
 3. Say **"stop"** to stop. It takes 1-2 s, so the gamepad's RB and the web STOP stay the
    emergency stops.
 
-## 9. Stopping and safety
+### 10. End a session
+
+1. **Stop the brain:** `plan-brain` and `run-skills` end by themselves when the task does
+   (Ctrl-C stops one early); quit `voice-brain` by typing `q` then Enter.
+2. **Fold the arm** with the gamepad's **B** if a run didn't end folded.
+3. **Stop the model servers:** Ctrl-C in their terminal. That frees their memory (~26 GB).
+4. **Stop the Cereb Hub's route** (Ctrl-C in its Terminal), if you used it.
+5. **To switch the robot off,** fold the arm first: its motors go limp without power. Shut the Pi
+   down first (`sudo poweroff` on the Pi), then cut the power.
+
+## Reference
+
+### 11. Stopping and safety
 
 - **The gamepad's RB, or the web page's STOP,** stops everything. Any stick input also takes
   control away from the brain. **B** folds the arm afterwards.
@@ -248,7 +308,7 @@ uv run voice-brain                    # --lang en | zh | auto
 - Prop the wheels off the ground for any motor test on a table. Restart the service only with
   the arm folded at rest.
 
-## 10. Known limits
+### 12. Known limits
 
 - Only "in" and "next to" placements, and putting the held object down.
 - Keep objects apart. Two bricks of similar shades can't be told apart.
@@ -256,10 +316,11 @@ uv run voice-brain                    # --lang en | zh | auto
 - Sightings about 1 m away are less reliable than near ones.
 - The base drives ~6 % further than asked (the 108 mm wheels).
 
-## 11. Troubleshooting
+### 13. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
+| `Model server not ready` | A model server isn't running or is still loading. Start them with `tools/start_models.sh` and wait for `models ready` (step 6). |
 | The link check prints nothing | Run `ssh lekiwi 'systemctl status lekiwi-web'`. Check the cable or hotspot, and wait 2 minutes after power-on. |
 | "Port is in use" in the service's log | The USB adapter re-enumerated. Check `ls /dev/serial/by-id/`, then `sudo systemctl restart lekiwi-web` (arm folded). |
 | A camera's frames stop | It recovers by itself within a few seconds. If not, restart the service. |

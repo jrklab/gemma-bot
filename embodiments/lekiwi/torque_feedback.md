@@ -11,17 +11,20 @@ Torque feedback lets the operator **feel** resistance on the leader arm that mir
 | Register | Address (STS/SMS) | Size | Direction | Description |
 |---|---|---|---|---|
 | `Present_Load` | `0x3C` (60) | 2 bytes | Read-only | Current motor load. Uses **sign-magnitude encoding**: bit 10 is the sign (direction), bits 0-9 are the magnitude (0–1000, where 1000 = 100% load). |
-| `Present_Velocity` | `0x3A` (58) | 2 bytes | Read-only | Current motor speed in raw units. Uses the same sign-magnitude encoding as `Present_Load`. The magnitude indicates motion speed; a value near zero means the motor is near-stationary (stalled). |
 
-Both raw values are decoded with sign-magnitude logic inside [`FeetechMotorsBus`](https://github.com/jrklab/lerobot/blob/548f2ec/src/lerobot/motors/feetech/feetech.py). The teleoperation code takes `abs()` of each so the quantities are always non-negative.
+The bus ([`gemma_bot.feetech`](../../packages/feetech)) decodes the sign-magnitude value, and LeKiwi's
+`get_observation()` takes its `abs()`, so the load is always non-negative.
+
+The speed for the speed gate (below) isn't read from `Present_Velocity`. `LeKiwi._arm_speeds()`
+works it out from the change in each arm motor's position since the previous read, through its
+calibration range, in the same unit as `Present_Velocity` (raw steps/s):
 
 ```python
-# src/lerobot/robots/so_follower/so_follower.py
-load_dict = self.bus.sync_read("Present_Load")
-obs_dict.update({f"{motor}.load": abs(val) for motor, val in load_dict.items()})
-
-speed_dict = self.bus.sync_read("Present_Velocity")
-obs_dict.update({f"{motor}.speed": abs(val) for motor, val in speed_dict.items()})
+# src/gemma_bot/lekiwi/robot.py  LeKiwi.get_observation()
+arm_load = self.bus.sync_read("Present_Load", self.arm_motors)
+arm_load_state = {f"{k}.load": abs(v) for k, v in arm_load.items()}
+...
+arm_speed_state = {f"{k}.speed": v for k, v in self._arm_speeds(arm_pos, start).items()}
 ```
 
 ### Writing torque limit to the leader arm
@@ -34,7 +37,7 @@ obs_dict.update({f"{motor}.speed": abs(val) for motor, val in speed_dict.items()
 Both registers live in **SRAM** (volatile; reset on power cycle).
 
 ```python
-# src/lerobot/teleoperators/so_leader/so_leader.py  send_feedback()
+# src/gemma_bot/lekiwi/leader.py  SO101Leader.send_feedback()
 self.bus.sync_write("Torque_Enable", torque_enable_dict)   # 1 if feedback > 0, else 0
 self.bus.sync_write("Torque_Limit",  torque_limit_dict)    # only for motors with feedback > 0
 ```
@@ -55,7 +58,7 @@ $$
 T_\text{limit} = 0 \quad \text{if } |v_\text{motor}| > v_\text{threshold}
 $$
 
-Where $v_\text{motor}$ is the absolute `Present_Velocity` raw value and $v_\text{threshold}$ is `speed_threshold` in `TorqueFeedbackConfig`. Only when the motor is near-stationary (speed below the threshold) does the load-based feedback proceed. Set `speed_threshold = 0` (default) to disable this gate entirely.
+Where $v_\text{motor}$ is the motor's speed in raw steps/s, from its change in position (above), and $v_\text{threshold}$ is `speed_threshold` in `TorqueFeedbackConfig`. Only when the motor is near-stationary (speed below the threshold) does the load-based feedback proceed. Set `speed_threshold = 0` (default) to disable this gate entirely.
 
 ### Layer 1 — Threshold gate
 
@@ -105,21 +108,16 @@ $$
 
 ---
 
-## 3. Files Changed and Change Details
-
-### New file
-
-| File | Description |
-|---|---|
-| [`src/gemma_bot/lekiwi/torque_feedback.py`](src/gemma_bot/lekiwi/torque_feedback.py) | Core module. Defines `TorqueFeedbackConfig` dataclass and `map_load_to_torque_limit()` function. Contains all threshold/scaling logic and input validation. |
-
-### Where the rest lives
+## 3. Where it lives
 
 This feature was first written as changes to a [LeRobot fork](https://github.com/jrklab/lerobot/tree/548f2ec). In gemma-bot, which no longer uses
-LeRobot, those changes live in:
+LeRobot, it lives in:
 
-- **[`src/gemma_bot/lekiwi/robot.py`](src/gemma_bot/lekiwi/robot.py)** (`LeKiwi.get_observation()`): the arm motors' `Present_Load`
-  and `Present_Velocity`, as `arm_{motor}.load` and `arm_{motor}.speed`.
+- **[`src/gemma_bot/lekiwi/torque_feedback.py`](src/gemma_bot/lekiwi/torque_feedback.py)**: `TorqueFeedbackConfig` and
+  `map_load_to_torque_limit()`, the thresholds, scaling and input checks.
+
+- **[`src/gemma_bot/lekiwi/robot.py`](src/gemma_bot/lekiwi/robot.py)** (`LeKiwi.get_observation()`): the arm motors' `Present_Load`,
+  and their speeds from the change in position, as `arm_{motor}.load` and `arm_{motor}.speed`.
 - **[`src/gemma_bot/lekiwi/leader.py`](src/gemma_bot/lekiwi/leader.py)** (the [SO-101](https://huggingface.co/docs/lerobot/so101) leader arm): `send_feedback()` writes
   `Torque_Enable` and `Torque_Limit` from `{motor}.torque` values.
 - **[`src/gemma_bot/lekiwi/leader_keyboard_client.py`](src/gemma_bot/lekiwi/leader_keyboard_client.py)**: reads the follower's loads and speeds
@@ -138,9 +136,9 @@ LeRobot, those changes live in:
 | `global_scale_factor` (`g`) | `float` [0, 1] | `1.0` | Global multiplier applied before per-motor scales. Reduce to soften feedback across **all** motors simultaneously. Good first knob for overall intensity. |
 | `per_motor_scales` (`s`) | `dict[str, float]` each in [0, 1] | `0.0` (no feedback) | Individual gain per joint. Joints not listed default to **0** (no feedback). Tune to balance the felt resistance between large joints (shoulder) and delicate ones (wrist, gripper). |
 | `per_motor_thresholds` (`θ`) | `dict[str, float]` each in [0, 1] | `1.0` (disabled) | Dead-zone threshold as a fraction of full load. Motors not listed default to `1.0`, meaning feedback is **off** unless explicitly configured. Higher threshold = less sensitivity, more noise rejection. |
-| `speed_threshold` ($v_t$) | `float` ≥ 0 | `0.0` (disabled) | Raw `Present_Velocity` magnitude above which a motor is considered moving rather than stalled. Feedback is suppressed for fast-moving motors. `0` disables the gate. Start around **50** (≈ 4 deg/s) and increase if false positives occur when the arm moves quickly. |
+| `speed_threshold` ($v_t$) | `float` ≥ 0 | `0.0` (disabled) | Speed in raw steps/s above which a motor is considered moving rather than stalled. Feedback is suppressed for fast-moving motors. `0` disables the gate. Start around **50** (≈ 4 deg/s) and increase if false positives occur when the arm moves quickly. |
 
-### Recommended starting point (SO101, from the teleop script)
+### Recommended starting point (SO-101; what `leader_keyboard_client.py` uses)
 
 ```python
 TorqueFeedbackConfig(
@@ -171,7 +169,9 @@ TorqueFeedbackConfig(
 - **Feedback feels too strong / arm locks up**: decrease `global_scale_factor` or lower individual `per_motor_scales`.
 - **Feedback feels too weak / unnoticeable**: increase `per_motor_scales` or lower `per_motor_thresholds` to activate at lower loads.
 - **Arm buzzes or feels noisy at rest**: raise the threshold (`per_motor_thresholds`) for the offending joint so small static loads are filtered out.
-- **Gripper stalls or burns out**: keep `per_motor_scales["gripper"]` ≤ 0.3 and confirm `Max_Torque_Limit` is set to 500 (50%) in `configure()`.
+- **Gripper stalls or burns out**: keep `per_motor_scales["gripper"]` ≤ 0.3. The servo's `Max_Torque_Limit` (EEPROM) also caps
+  `Torque_Limit`; LeRobot's SO-101 setup writes 500 (50%) to the gripper's, and so does
+  [`calibrate_joint.py`](scripts/calibrate_joint.py)'s `so101_follower` type, but the leader's `configure()` leaves it as it is.
 - **Latency feels high**: the feedback path runs synchronously in the main loop at `FPS = 30`. Reducing the number of sync writes (e.g. skipping motors with near-zero load) can help on slower USB connections.
 - **Feedback triggers while arm is moving freely**: increase `speed_threshold` so that joints moving above that speed are gated out. If feedback should only fire when the arm is essentially stopped, try values in the 100–200 range.
 - **Feedback doesn't trigger even when clearly stalled**: `speed_threshold` may be too high. Lower it, or set it to `0` to rely on load thresholds alone.

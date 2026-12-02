@@ -83,18 +83,18 @@ TELEOP_KEYS = {
     "speed_down": "f",
 }
 
-# Testing max resistance: per_motor_scales raised to 1.0 (ceiling) across the board, up from the
-# recommended starting point in embodiments/lekiwi/torque_feedback.md (0.5 / 0.3 for gripper).
+# The recommended starting point in embodiments/lekiwi/torque_feedback.md: scales 0.5, the gripper
+# 0.3 (its motor is weaker). A max-resistance test had set them all to 1.0 (the ceiling).
 TORQUE_FEEDBACK_CONFIG = TorqueFeedbackConfig(
     enabled=False,  # starts disabled; toggle with 'b'
     global_scale_factor=1.0,
     per_motor_scales={
-        "shoulder_pan": 1.0,
-        "shoulder_lift": 1.0,
-        "elbow_flex": 1.0,
-        "wrist_flex": 1.0,
-        "wrist_roll": 1.0,
-        "gripper": 1.0,
+        "shoulder_pan": 0.5,
+        "shoulder_lift": 0.5,
+        "elbow_flex": 0.5,
+        "wrist_flex": 0.5,
+        "wrist_roll": 0.5,
+        "gripper": 0.3,
     },
     per_motor_thresholds={
         "shoulder_pan": 0.3,

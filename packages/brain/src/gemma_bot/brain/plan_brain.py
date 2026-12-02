@@ -37,7 +37,7 @@ from pathlib import Path
 from gemma_bot.brain import paths
 from gemma_bot.brain.arm import Arm
 from gemma_bot.brain.client import CANDIDATE_URLS, OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.gemma import LlamaCpp
+from gemma_bot.brain.gemma import LlamaCpp, require_servers
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.planner import Planner
 from gemma_bot.brain.primitives import Skills
@@ -87,6 +87,10 @@ def main() -> int:
     logging.basicConfig(level=logging.WARNING)
     if args.small:
         args.planner_url = args.vision_url = args.fast_url
+    if args.plan_only:
+        require_servers(args.planner_url)
+    else:
+        require_servers(args.planner_url, args.vision_url, *([] if args.no_fast else [args.fast_url]))
 
     out = run_dir(paths.RUNS, "plan")
     log = Log(out)

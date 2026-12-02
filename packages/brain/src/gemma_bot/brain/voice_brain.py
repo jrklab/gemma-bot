@@ -55,7 +55,7 @@ import numpy as np
 from gemma_bot.brain import body, paths
 from gemma_bot.brain.arm import Arm
 from gemma_bot.brain.client import OperatorTookOverError, Robot, RobotError
-from gemma_bot.brain.gemma import LlamaCpp
+from gemma_bot.brain.gemma import LlamaCpp, require_servers
 from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.plan_brain import FAST_URL, HEIGHT_HELP, PLANNER_URL, SMALL_HELP, given_heights
 from gemma_bot.brain.planner import Step
@@ -522,6 +522,7 @@ def main() -> int:
 
     if args.small:
         args.planner_url = args.vision_url = args.fast_url
+    require_servers(args.planner_url, args.vision_url, args.fast_url)
     args.planner = Planner(LlamaCpp(args.planner_url, "gemma4-e2b" if args.small else "gemma4-26b"))
     device = next(
         (

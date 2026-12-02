@@ -3,16 +3,23 @@
 A fixed [SO-101](https://github.com/TheRobotStudio/SO-ARM100) arm on a table, with one camera on its wrist, connected to the computer by USB.
 At the end of this page, it picks up a brick and puts it in a bowl from a typed or spoken task.
 
-**Before you start:** finish [computer.md](computer.md) first. The model servers must be
-running, and the simulation check must pass. This page doesn't need LeKiwi's
-([lekiwi.md](lekiwi.md)); the two robots are set up independently.
+**Before you start:** finish [computer.md](computer.md) first, including its check in
+simulation. This page doesn't need LeKiwi's ([lekiwi.md](lekiwi.md)); the two robots are set up
+independently.
+
+**The page has two parts:**
+- **[Part A, one-time setup](#part-a-one-time-setup):** the parts, wiring and calibration (steps 1-4).
+- **[Part B, every session](#part-b-every-session):** what you do each time you use the arm. Start
+  the model servers and the executor, run tasks, then shut them down (steps 5-9).
 
 > **Tested:** macOS, everything. Ubuntu 24.04 (Nov 28, an HP laptop: Ryzen 7 4700U, 16 GB, no
 > NVIDIA GPU, E2B alone on the CPU with `--small`): the executor and picks, 10 of 12, with the
 > arm calibrated on the Mac, and spoken tasks with [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py). Calibration and placing
 > weren't run there. The steps that differ on Ubuntu are marked.
 
-## 1. What you need
+## Part A: one-time setup
+
+### 1. What you need
 
 | Part | Used here | Notes |
 |---|---|---|
@@ -26,17 +33,18 @@ running, and the simulation check must pass. This page doesn't need LeKiwi's
 
 The arm's base is fixed to the table with **two clamps**, as [LeRobot's SO-101 guide](https://huggingface.co/docs/lerobot/so101) recommends.
 
-## 2. Assemble and wire
+### 2. Assemble and wire
 
 1. Build the arm following [TheRobotStudio's SO-101 guide](https://github.com/TheRobotStudio/SO-ARM100), including giving each motor its ID
    (1-6, in the order above). If a motor still has its factory ID, [set it from this repository](../../embodiments/lekiwi/scripts/calibrate_joint.py),
    with the servo board connected to that motor only:
    ```bash
-   uv run python embodiments/lekiwi/scripts/calibrate_joint.py --joint arm_wrist_flex \
-     --robot-id so101_desk --port /dev/cu.usbmodem<N> --setup-id-only
+   uv run python embodiments/lekiwi/scripts/calibrate_joint.py --robot-type so101_follower \
+     --joint wrist_flex --robot-id so101_desk --port /dev/cu.usbmodem<N> --setup-id-only
    ```
-   Use it only to set the ID: when it suggests running it again to calibrate, don't. It would
-   write LeKiwi's calibration file, not the desk arm's. Calibrate in [step 4](#4-calibrate).
+   `--joint` is the motor's name: `shoulder_pan`, `shoulder_lift`, `elbow_flex`, `wrist_flex`,
+   `wrist_roll` or `gripper` (IDs 1-6). Setting an ID writes no calibration. When the script
+   suggests running it again to calibrate, don't: calibrate in [step 4](#4-calibrate).
 2. Clamp the arm's base to the table with two clamps. Leave a clear, flat area in front of it, about 25 cm out
    and ±15 cm to the sides.
 3. Connect the servo board to the computer by USB, and the 7.4 V supply to the servo bus.
@@ -60,7 +68,7 @@ The arm's base is fixed to the table with **two clamps**, as [LeRobot's SO-101 g
      machine nobody is logged in to, add yourself to `video` (`sudo usermod -aG video $USER`,
      then log in again). Check with `ls -l /dev/ttyACM* /dev/video*` and `id`.
 
-## 3. Start the executor
+### 3. Start the executor
 
 [The executor](../../embodiments/so101_desk/src/gemma_bot/so101_desk/server.py) is the program that drives the motors and refuses unsafe moves. On macOS, run it
 in the **Terminal app** and leave it running there; macOS lets only Terminal use the camera.
@@ -84,6 +92,8 @@ uv run so101-desk-server --allow-uncalibrated \
   executor is still running: stop it with Ctrl-C in its window, or `kill -INT <PID>` (find the
   PID with `lsof -nP -iTCP:8000 -sTCP:LISTEN`).
 
+Every later session starts it the same way ([step 5](#5-start-a-session)).
+
 Open **http://127.0.0.1:8000** in a browser: you should see the wrist camera, the arm, and a
 **STOP** button (Esc or Space also stop everything). Check the motors are being read:
 ```bash
@@ -92,7 +102,7 @@ curl -s http://127.0.0.1:8000/v1/status | python3 -m json.tool | head -30
 The `joints` and `loads` should change a little between reads, and `arm_calibration` reads
 `provisional` until step 4 is done.
 
-## 4. Calibrate
+### 4. Calibrate
 
 All calibration runs with `GEMMA_BOT_ROBOT=so101_desk`. Nobody moves the arm by hand: it
 finds its joints' ends itself, then uses the board to measure its camera and the table.
@@ -133,9 +143,10 @@ Without it the executor starts `provisional`; with it, nothing needs recalibrati
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.teach_grasp "red brick" --write --close
 ```
-The open gripper lands over the table. Put the brick between the jaws by hand, its middle on
-the jaws and its side close to the fixed jaw with a little room, then press Enter. `--close`
-closes and lifts, to check it holds.
+It asks the main model where the brick is, so start the model servers first
+(`tools/start_models.sh`, [step 5](#5-start-a-session)). The open gripper lands over the table.
+Put the brick between the jaws by hand, its middle on the jaws and its side close to the fixed
+jaw with a little room, then press Enter. `--close` closes and lifts, to check it holds.
 
 **4.5 The fixed jaw's place in the image (optional on the desk).** The fixed jaw is rigid with
 the wrist camera, so its tip and inner edge sit at the same place in every wrist frame.
@@ -150,9 +161,45 @@ GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.calibrat
   --runs 'runs/<desk run id>-skills-pick'          # check the median and its spread, then add --write
 ```
 
-## 5. First moves
+## Part B: every session
 
-Put a brick on the table 15-22 cm in front of the arm, in view of the wrist camera when the arm
+### 5. Start a session
+
+Do these in order, each time. Leave each of the first two running in its own terminal. The
+brain's commands check the model servers before anything moves. If one isn't up, they stop
+with `Model server not ready` and the command to start it.
+
+1. **Start the model servers** ([computer.md, section 6](computer.md#6-start-the-two-model-servers)):
+   ```bash
+   cd ~/Work/gemma-bot
+   tools/start_models.sh            # both models (~26 GB); wait for "models ready"
+   ```
+   On a smaller computer, `tools/start_models.sh --small` starts E2B alone (~5 GB). Then add
+   `--small` to every brain command below.
+2. **Fold the arm at rest on the table, then start the executor.** On macOS, run it in the
+   **Terminal app**, which is the only app allowed to use the camera. Wait for
+   `Application startup complete`. [Step 3](#3-start-the-executor) has the Ubuntu form and
+   what to do if it fails.
+   ```bash
+   cd ~/Work/gemma-bot
+   uv run so101-desk-server --allow-uncalibrated --port-name /dev/cu.usbmodem<N> --wrist-camera 0
+   ```
+3. **Check both, in a third terminal,** the one you'll run the brain from:
+   ```bash
+   cd ~/Work/gemma-bot
+   curl -s http://127.0.0.1:8000/v1/status | python3 -m json.tool | grep arm_calibration   # "calibrated"
+   curl -s http://127.0.0.1:8081/health; curl -s http://127.0.0.1:8082/health; echo        # {"status":"ok"} twice
+   ```
+   With `--small`, only `:8082` answers. Open **http://127.0.0.1:8000** and keep its **STOP**
+   button in reach.
+
+Then run single moves (step 6), a typed task (step 7) or a spoken one (step 8). Every brain
+command starts with `GEMMA_BOT_ROBOT=so101_desk`. You can instead run
+`export GEMMA_BOT_ROBOT=so101_desk` once in that terminal.
+
+### 6. First moves
+
+With the session started (step 5), put a brick on the table 15-22 cm in front of the arm, in view of the wrist camera when the arm
 is folded. Keep the STOP button in reach.
 
 ```bash
@@ -179,7 +226,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run run-skills place-in "red brick" --to "grey pap
 GEMMA_BOT_ROBOT=so101_desk uv run run-skills next-to "red brick" --to "dark green brick"
 ```
 
-## 6. Pick and place from a typed task
+### 7. Pick and place from a typed task
 
 ```bash
 GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the dark green brick in the grey paper bowl" \
@@ -208,7 +255,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run plan-brain --plan-only "put the red brick in t
   known limits: "on" another object becomes "in" instead of being refused, so say "next to"
   ([computer.md](computer.md), section 6.1).
 
-## 7. Pick and place by voice
+### 8. Pick and place by voice
 
 Set up voice first ([computer.md](computer.md), [step 7](computer.md#7-voice-optional)). Then, in **Terminal** (on Ubuntu, a
 terminal on the desktop, where the microphone and speaker are):
@@ -224,7 +271,19 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
 4. Say **"stop"** to stop a running task. It takes 1-2 s, so use the web page's STOP for an emergency.
 5. Type `q` then Enter to quit.
 
-## 8. Stopping and safety
+### 9. End a session
+
+1. **Stop the brain:** `plan-brain` and `run-skills` end by themselves when the task does
+   (Ctrl-C stops one early); quit `voice-brain` by typing `q` then Enter.
+2. **Fold the arm at rest, then stop the executor.** Each run ends with the arm folded; if it
+   didn't, use **Hold to reset arm to rest** on the web page's Arm tab. Then press Ctrl-C in the
+   executor's Terminal. Its motors go limp when it stops, so an arm left raised would drop.
+3. **Stop the model servers:** Ctrl-C in their terminal. That frees their memory (~26 GB, or
+   ~5 GB with `--small`).
+
+## Reference
+
+### 10. Stopping and safety
 
 - **STOP on the web page** (or Esc / Space there) stops everything at once. Use it first.
 - **Ctrl-C** in the brain's terminal stops the brain; the executor then stops the move.
@@ -233,7 +292,7 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
   the arm squares its jaws to the object once, and a moved object is missed.
 - Check with the arm's owner before trying any new kind of motion.
 
-## 9. What works, and known limits
+### 11. What works, and known limits
 
 - **Reach:** objects 15-22 cm in front of the arm, up to about ±10 cm to the sides. Nearer than
   about 14 cm, the wrist joint can't point the gripper straight down, and the move is refused.
@@ -248,10 +307,11 @@ GEMMA_BOT_ROBOT=so101_desk uv run voice-brain              # --lang en | zh | au
 - **Containers:** a bowl directly under the jaws is hidden from the camera.
 - **The gripper motor warms up** over many grips; keep an eye on its temperature (`temps` in `/v1/status`).
 
-## 10. Troubleshooting
+### 12. Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
+| `Model server not ready` | A model server isn't running or is still loading. Start them with `tools/start_models.sh` and wait for `models ready` (step 5). With `--small` on the brain's command, only E2B is needed. |
 | `could not open port /dev/cu.usbmodem...` | The port's name changed (a power cycle or another USB socket). Run `ls /dev/cu.usb*` and pass the new name. On Ubuntu, use the `/dev/serial/by-id/` path, which doesn't change. |
 | Ubuntu: `Permission denied` on `/dev/ttyACM0` or `/dev/video*` | Add yourself to `dialout` (the servo board) or `video` (the camera) with `sudo usermod -aG <group> $USER`, then log in again (step 2). |
 | `arm_calibration` reads `provisional` on a second computer | The motor calibration file wasn't copied there (step 4, "Moving a calibrated arm"). |

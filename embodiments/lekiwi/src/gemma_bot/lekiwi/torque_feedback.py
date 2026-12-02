@@ -43,8 +43,8 @@ class TorqueFeedbackConfig:
     per_motor_scales: motor -> 0-1 scale; a motor not listed gets 0 (no feedback).
     per_motor_thresholds: motor -> 0-1 load ratio below which there's no feedback; a motor not
         listed gets 1 (feedback off).
-    speed_threshold: raw Present_Velocity above which a motor counts as moving (not stalled) and
-        gets no feedback, however high its load; 0 turns the speed gate off.
+    speed_threshold: speed in raw steps/s (Present_Velocity's unit) above which a motor counts as
+        moving (not stalled) and gets no feedback, however high its load; 0 turns the speed gate off.
     """
 
     enabled: bool = True
@@ -74,7 +74,7 @@ def map_load_to_torque_limit(
 ) -> dict[str, float]:
     """The follower's loads (motor -> Present_Load, 0-1000) as the leader's torque limits (motor ->
     0-1000, for its Torque_Limit registers). `motor_names`, if given, are the motors expected: a
-    missing one is logged. `speed_dict` (motor -> Present_Velocity, raw) feeds the speed gate."""
+    missing one is logged. `speed_dict` (motor -> |speed|, raw steps/s) feeds the speed gate."""
     if not config.enabled:
         return dict.fromkeys(load_dict, 0)
 
