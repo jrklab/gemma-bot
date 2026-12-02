@@ -3,6 +3,14 @@
 A fixed [SO-101](https://github.com/TheRobotStudio/SO-ARM100) arm on a table, with one camera on its wrist, connected to the computer by USB.
 At the end of this page, it picks up a brick and puts it in a bowl from a typed or spoken task.
 
+[![The desk arm putting the light green brick in the grey paper bowl, from a typed task](so101_desk_demo.jpg)](https://youtu.be/wsCvKKtQy0Y)
+
+[The video](https://youtu.be/wsCvKKtQy0Y) shows a typed task in real time (Dec 1, run
+`20261201T213720-plan`, 61 s): the brain's output on the left, trimmed to its key lines, and the
+wrist camera on the right. The command was
+`plan-brain "put the light green brick in the grey paper bowl" --height "grey paper bowl=0.025"`,
+as in [step 7](#7-pick-and-place-from-a-typed-task).
+
 **Before you start:** finish [computer.md](computer.md) first, including its check in
 simulation. This page doesn't need LeKiwi's ([lekiwi.md](lekiwi.md)); the two robots are set up
 independently.

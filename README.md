@@ -47,7 +47,8 @@ independent.
   voice, and a check in simulation. Every robot needs it.
 - Then either robot (or both):
   - **[The SO-101 desk arm](docs/setup/so101_desk.md):** parts, wiring, the executor,
-    calibration, first moves, then typed and spoken tasks.
+    calibration, first moves, then typed and spoken tasks
+    ([video](https://youtu.be/wsCvKKtQy0Y): a typed task, in real time).
   - **[LeKiwi](docs/setup/lekiwi.md):** the Raspberry Pi and its service, the link, the
     gamepad, calibration, first moves, then typed and spoken tasks.
 
