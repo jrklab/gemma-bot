@@ -1164,12 +1164,16 @@ class RobotBridge:
         for joint, d in solved_deg.items():
             self._joint_targets[joint] = angles.to_units(joint, d)
 
-    def _maybe_recover_cameras(self, now: float) -> None:
-        """Called from _control_loop after a get_observation() failure. Tracks how long
+    def _maybe_recover_cameras(self, now: float, only: set[str] | None = None) -> None:
+        """Called from _control_loop after a get_observation() failure, or an observation that
+        came without a camera's frame (the robot's camera_errors). Tracks how long
         failures have been continuous and, past CAMERA_WATCHDOG_TIMEOUT_S (with
         CAMERA_RECONNECT_COOLDOWN_S between attempts), kicks off a background reconnect of
         every camera -- see the __init__ comment above self._obs_failure_since for why a
-        camera can wedge without send_action() ever noticing."""
+        camera can wedge without send_action() ever noticing. `only`: the cameras without a
+        frame, when the observation named them; the others are left running. Reconnecting every
+        camera took LeKiwi's healthy front camera away for 4.5 s and put the wrist camera's
+        reconnect after it: fresh wrist frames came back 9.6 s after its USB dropped (Dec 1)."""
         if self._obs_failure_since is None:
             self._obs_failure_since = now
             return
@@ -1187,18 +1191,20 @@ class RobotBridge:
         self._last_camera_reconnect_attempt = now
         self._camera_reconnect_in_progress = True
         threading.Thread(
-            target=self._reconnect_cameras_worker, args=(cameras,), name="camera_recovery", daemon=True
+            target=self._reconnect_cameras_worker, args=(cameras, only), name="camera_recovery", daemon=True
         ).start()
 
-    def _reconnect_cameras_worker(self, cameras: dict) -> None:
-        """Disconnects and reconnects every camera. Runs on its own thread -- Camera.connect()
+    def _reconnect_cameras_worker(self, cameras: dict, only: set[str] | None = None) -> None:
+        """Disconnects and reconnects every camera, or those in `only`. Runs on its own thread -- Camera.connect()
         can block for several seconds (retry-with-backoff on a slow-to-settle USB device, see
         camera_opencv.py's connect()), which would otherwise stall send_action() and freeze
         arm/base motion too, not just the video, for the whole reconnect duration."""
         try:
             for cam_key, cam in list(cameras.items()):
+                if only is not None and cam_key not in only:
+                    continue
                 logger.warning(
-                    "Camera %r: get_observation() has failed for >%.1fs, attempting reconnect",
+                    "Camera %r: no frame for >%.1fs, attempting reconnect",
                     cam_key,
                     CAMERA_WATCHDOG_TIMEOUT_S,
                 )
@@ -1364,8 +1370,16 @@ class RobotBridge:
 
             try:
                 obs = self._robot.get_observation()
-                self._obs_failure_since = None
                 self._reads_failing_since = None
+                # A camera without a frame no longer fails the observation (LeKiwi._read_cameras):
+                # the joints still come in, and the watchdog still reconnects that camera.
+                camera_errors = getattr(self._robot, "camera_errors", None)
+                if isinstance(camera_errors, dict) and camera_errors:
+                    if self._obs_failure_since is None:
+                        logger.warning("no frame from %s", camera_errors)
+                    self._maybe_recover_cameras(loop_start, only=set(camera_errors))
+                else:
+                    self._obs_failure_since = None
                 new_joint_state = {}
                 new_jpeg = {}
                 for joint in ARM_JOINTS:

@@ -76,14 +76,20 @@ JOINT_UNITS = "deg"
 HEARTBEAT_PERIOD_S = 0.1
 HEARTBEAT_TIMEOUT_S = 1.0
 ENABLE_TIMEOUT_S = 3.0  # convention: auto mode's first control step takes a few of its ticks
+# How long a fresh frame is waited for while a camera is away (HTTP 504 from /v1/frame) before
+# the look fails. LeKiwi, Dec 1, the wrist camera's USB unbound mid-move and bound again 2.9 s
+# later (a real drop re-enumerated in 3 s): fresh frames 5.7 s after the drop, the executor's
+# reconnect done 10.2 s after it.
+FRAME_GAP_S = 12.0
 
 
 class RobotError(RuntimeError):
     """A primitive was refused, failed, or aborted; .result has the Pi's record."""
 
-    def __init__(self, message: str, result: dict | None = None):
+    def __init__(self, message: str, result: dict | None = None, status: int | None = None):
         super().__init__(message)
         self.result = result or {}
+        self.status = status  # the HTTP status, when the executor refused the request
 
 
 class BaseLockedError(RobotError):
@@ -132,7 +138,7 @@ class Robot:
                 reason = json.loads(payload).get("reason", payload.decode())
             except ValueError:
                 reason = payload.decode(errors="replace")
-            raise RobotError(f"{method} {path}: HTTP {e.code}: {reason}") from None
+            raise RobotError(f"{method} {path}: HTTP {e.code}: {reason}", status=e.code) from None
 
     def _json(self, method: str, path: str, body: dict | None = None, timeout: float = 5.0) -> dict:
         _, payload = self._request(method, path, body, timeout)
@@ -223,8 +229,20 @@ class Robot:
             self.status()
         off = self._clock_offset
         after_pi = after + off if after > 0 else 0.0
-        headers, jpeg = self._request("GET", f"{protocol.frame(cam)}?after={after_pi:.4f}", timeout=3.0)
+        headers, jpeg = self._fresh("GET", f"{protocol.frame(cam)}?after={after_pi:.4f}", cam)
         return jpeg, float(headers.get("X-Capture-Time", "0")) - off
+
+    def _fresh(self, method: str, path: str, cam: str):
+        """A frame request, asked again while the executor has no fresh frame (HTTP 504: a camera
+        reconnecting) for up to FRAME_GAP_S. Before, one 504 ended the run (LeKiwi, Dec 1)."""
+        deadline = time.monotonic() + FRAME_GAP_S
+        while True:
+            try:
+                return self._request(method, path, timeout=3.0)
+            except RobotError as e:
+                if e.status != 504 or time.monotonic() > deadline:
+                    raise
+                logger.warning("no fresh %s frame yet; asking again", cam)
 
     def frame_depth(self, cam: str, after: float = 0.0):
         """The camera's depth image (uint16 mm, aligned to its colour frame, 0 where unknown)
@@ -236,7 +254,7 @@ class Robot:
             self.status()
         off = self._clock_offset
         after_pi = after + off if after > 0 else 0.0
-        headers, png = self._request("GET", f"{protocol.frame_depth(cam)}?after={after_pi:.4f}", timeout=3.0)
+        headers, png = self._fresh("GET", f"{protocol.frame_depth(cam)}?after={after_pi:.4f}", cam)
         depth = cv2.imdecode(np.frombuffer(png, np.uint8), cv2.IMREAD_UNCHANGED)
         return depth, float(headers.get("X-Capture-Time", "0")) - off
 

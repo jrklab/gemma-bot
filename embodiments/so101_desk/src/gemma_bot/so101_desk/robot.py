@@ -28,7 +28,6 @@ import numpy as np
 
 from gemma_bot.executor.camera import CameraConfig
 from gemma_bot.feetech import FeetechBus, Motor, MotorNormMode
-from gemma_bot.feetech.bus import check_if_not_connected
 from gemma_bot.lekiwi.robot import (
     READ_STATS_EVERY,
     TEMP_READ_EVERY,
@@ -36,6 +35,7 @@ from gemma_bot.lekiwi.robot import (
     LeKiwiConfig,
     RobotAction,
     RobotObservation,
+    check_if_bus_not_connected,
     logger,
 )
 
@@ -97,7 +97,7 @@ class SO101Desk(LeKiwi):
         logger.info(f"{self.name}: position gains {self.config.p_coefficient}, the other motors LeRobot's 16; "
                     f"integral gains {self.config.i_coefficient or 'none'}, the others 0")
 
-    @check_if_not_connected
+    @check_if_bus_not_connected
     def get_observation(self) -> RobotObservation:
         """LeKiwi's observation (positions, loads, speeds, the gripper's temperature, cameras),
         the base still."""
@@ -117,8 +117,7 @@ class SO101Desk(LeKiwi):
         if len(self._read_ms) >= READ_STATS_EVERY:
             logger.info(f"{self} motor reads: mean {np.mean(self._read_ms):.1f} ms, max {np.max(self._read_ms):.1f} ms")
             self._read_ms = []
-        for cam_key, cam in self.cameras.items():
-            obs[cam_key] = cam.read_latest()
+        self._read_cameras(obs)
         return obs
 
     def send_action(self, action: RobotAction) -> RobotAction:

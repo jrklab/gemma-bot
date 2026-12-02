@@ -111,3 +111,54 @@ def test_lekiwis_executor_drives_the_simulated_base_by_its_odometry(executor):
     assert odo == pytest.approx(0.15, abs=0.011)  # ended inside the executor's 1 cm
     assert robot.world.base_pose()[0] - x0 == pytest.approx(odo * SCALE, abs=0.003)  # the base, 6% further
     assert client.get("/v1/frame/front").headers["content-type"] == "image/jpeg"
+
+
+def test_a_camera_away_leaves_the_motors_read_and_driven(robot):
+    # The fixture's cameras aren't connected, as while the watchdog reconnects one: the whole
+    # robot isn't "connected", the motor bus is. Dec 1: the wrist camera's USB dropped mid-move and
+    # every send_action() raised "LeKiwi is not connected" until it was back.
+    assert robot.bus.is_connected and not robot.is_connected
+    obs = robot.get_observation()
+    assert "arm_shoulder_pan.pos" in obs and "front" not in obs and "wrist" not in obs
+    assert set(robot.camera_errors) == {"front", "wrist"}
+    goal = robot.bus.read("Goal_Position", "arm_shoulder_pan", normalize=False)
+    robot.send_action({**{f"{m}.pos": obs[f"{m}.pos"] for m in robot.arm_motors},
+                       "arm_shoulder_pan.pos": obs["arm_shoulder_pan.pos"] + 5.0,
+                       "x.vel": 0.0, "y.vel": 0.0, "theta.vel": 0.0})
+    assert robot.bus.read("Goal_Position", "arm_shoulder_pan", normalize=False) != goal  # reached the motor
+
+
+def test_lekiwis_executor_drives_on_through_a_camera_dropout_and_reconnects_it(executor):
+    client, robot = executor
+    assert client.post(protocol.ENABLE).json()["mode"] == "auto"
+    wrist = robot.cameras["wrist"]
+    back = wrist.connect
+    away = True
+
+    def connect(*a, **k):  # the camera stays away until the move is done
+        if away:
+            raise ConnectionError("no camera at that USB port")
+        return back(*a, **k)
+
+    wrist.connect = connect
+    wrist.disconnect()  # its USB gone, as Dec 1
+    x0 = robot.world.base_pose()[0]
+    client.post(protocol.CMD, json={"cmd": "base", "dx": 0.10, "units": "deg"})
+    end = time.time() + 10
+    while time.time() < end:
+        client.post(protocol.HEARTBEAT)
+        st = client.get(protocol.STATUS).json()
+        if st["command"] and st["command"]["state"] != "running":
+            break
+        time.sleep(0.1)
+    assert st["command"]["state"] == "done", st["command"]
+    assert robot.world.base_pose()[0] - x0 > 0.08  # the wheels were driven all along
+    assert not robot.cameras["wrist"].is_connected  # still away the whole time
+    # only the camera without frames is reconnected: the front camera kept going
+    assert client.get(f"/v1/frame/front?after={time.time():.3f}").status_code == 200
+    away = False
+    end = time.time() + 15  # the watchdog reconnects it 2 s into the dropout
+    while time.time() < end and client.get(f"/v1/frame/wrist?after={time.time():.3f}").status_code != 200:
+        client.post(protocol.HEARTBEAT)
+        time.sleep(0.2)
+    assert client.get(f"/v1/frame/wrist?after={time.time():.3f}").status_code == 200

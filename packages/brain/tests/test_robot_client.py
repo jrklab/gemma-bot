@@ -89,3 +89,35 @@ def test_the_executor_url_from_the_environment_wins_over_the_config(monkeypatch)
     assert robot_mod.configured_url() == "http://192.168.1.50:8000"
     monkeypatch.delenv("GEMMA_BOT_EXECUTOR_URL")
     assert robot_mod.configured_url() != "http://192.168.1.50:8000"
+
+
+def test_a_frame_is_asked_for_again_while_a_camera_reconnects(monkeypatch):
+    # Dec 1: one HTTP 504 (no fresh frame, the wrist camera reconnecting) ended plan-brain.
+    r = Robot(url="http://robot.invalid")
+    r._clock_offset = 0.0
+    replies = [RobotError("GET: HTTP 504: ", status=504), RobotError("GET: HTTP 504: ", status=504),
+               ({"X-Capture-Time": "12.5"}, b"jpeg")]
+
+    def fake_request(method, path, body=None, timeout=5.0):
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(r, "_request", fake_request)
+    assert r.frame("wrist", after=1.0) == (b"jpeg", 12.5)
+    assert not replies
+
+
+def test_a_frame_still_fails_on_other_errors_and_after_the_gap(monkeypatch):
+    from gemma_bot.brain import client
+
+    r = Robot(url="http://robot.invalid")
+    r._clock_offset = 0.0
+    monkeypatch.setattr(r, "_request", lambda *a, **k: (_ for _ in ()).throw(RobotError("HTTP 404", status=404)))
+    with pytest.raises(RobotError, match="404"):
+        r.frame("wrist")
+    monkeypatch.setattr(client, "FRAME_GAP_S", 0.0)
+    monkeypatch.setattr(r, "_request", lambda *a, **k: (_ for _ in ()).throw(RobotError("HTTP 504", status=504)))
+    with pytest.raises(RobotError, match="504"):
+        r.frame("wrist")

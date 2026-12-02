@@ -40,7 +40,7 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from functools import cached_property
+from functools import cached_property, wraps
 from itertools import chain
 from pathlib import Path
 from pprint import pformat
@@ -55,7 +55,7 @@ from gemma_bot.executor.camera import (
     make_cameras_from_configs,
 )
 from gemma_bot.feetech import FeetechBus, Motor, MotorCalibration, MotorNormMode, OperatingMode
-from gemma_bot.feetech.bus import check_if_already_connected, check_if_not_connected
+from gemma_bot.feetech.bus import DeviceNotConnectedError, check_if_already_connected, check_if_not_connected
 from gemma_bot.feetech.calibration_store import calibration_path, load_calibration, save_calibration
 
 logger = logging.getLogger(__name__)
@@ -67,6 +67,23 @@ READ_STATS_EVERY = 1800
 
 type RobotAction = dict[str, Any]
 type RobotObservation = dict[str, Any]
+
+def check_if_bus_not_connected(func):
+    """check_if_not_connected for the motor bus alone, for the calls the control loop makes every
+    tick (send_action, get_observation). A robot's is_connected counts its cameras too, and the
+    executor's camera watchdog disconnects a camera to reconnect it: with the whole-robot check,
+    every send_action() raised "not connected" for those seconds, the arm and wheels got no
+    commands, and the brain's move failed ("tracking error 27.5 deg", LeKiwi, Dec 1: the wrist
+    camera's USB dropped 0.7 s into the first move, a loose plug)."""
+
+    @wraps(func)
+    def wrapper(self, *args, **kwargs):
+        if not self.bus.is_connected:
+            raise DeviceNotConnectedError(f"{self.__class__.__name__}'s motor bus is not connected. Run `.connect()` first.")
+        return func(self, *args, **kwargs)
+
+    return wrapper
+
 
 _CAMERA_BY_PATH = "/dev/v4l/by-path/platform-fd500000.pcie-pci-0000:01:00.0-usb-0:{port}:1.0-video-index0"
 
@@ -203,6 +220,9 @@ class LeKiwi:
         self._obs_count = 0
         self._gripper_temp = float("nan")
         self._read_ms: list[float] = []
+        # Cameras that gave no frame in the last get_observation(): name -> why. The executor's
+        # watchdog reconnects them (robot_bridge.RobotBridge._maybe_recover_cameras).
+        self.camera_errors: dict[str, str] = {}
         norm_mode_body = MotorNormMode.DEGREES if config.use_degrees else MotorNormMode.RANGE_M100_100
         self.bus = FeetechBus(
             port=self.config.port,
@@ -554,7 +574,7 @@ class LeKiwi:
             speeds[m] = abs(pos - prev[1][m]) * steps_per_unit / dt
         return speeds
 
-    @check_if_not_connected
+    @check_if_bus_not_connected
     def get_observation(self) -> RobotObservation:
         # Read actuators position for arm and vel for base
         start = time.perf_counter()
@@ -595,16 +615,23 @@ class LeKiwi:
             )
             self._read_ms = []
 
-        # Capture images from cameras
-        for cam_key, cam in self.cameras.items():
-            start = time.perf_counter()
-            obs_dict[cam_key] = cam.read_latest()
-            dt_ms = (time.perf_counter() - start) * 1e3
-            logger.debug(f"{self} read {cam_key}: {dt_ms:.1f}ms")
-
+        self._read_cameras(obs_dict)
         return obs_dict
 
-    @check_if_not_connected
+    def _read_cameras(self, obs: RobotObservation) -> None:
+        """Each camera's latest frame into obs. A camera with no frame (unplugged, reconnecting,
+        stale) is left out and named in camera_errors, and the motors' readings still go out: a
+        camera's error used to fail the whole observation, freezing the joints the executor
+        tracks moves with."""
+        errors = {}
+        for cam_key, cam in self.cameras.items():
+            try:
+                obs[cam_key] = cam.read_latest()
+            except Exception as e:  # DeviceNotConnectedError, RuntimeError (no frames, stale), OSError
+                errors[cam_key] = f"{type(e).__name__}: {e}"
+        self.camera_errors = errors
+
+    @check_if_bus_not_connected
     def send_action(self, action: RobotAction) -> RobotAction:
         """Command lekiwi to move to a target joint configuration.
 
