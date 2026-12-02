@@ -417,22 +417,29 @@ just wasn't listening to incoming messages before.
 
 ## Troubleshooting
 
-### Camera feed freezes mid-session (joint load/position readout freezes too)
-A USB UVC camera can wedge -- its background read thread blocks inside the OS/driver, or
-keeps delivering a frame whose timestamp never advances -- without `send_action()` ever
-noticing, so arm/base motor control keeps working throughout. [`LeKiwi.get_observation()`](src/gemma_bot/lekiwi/robot.py)
-reads motor state *then* cameras in the same call, so a wedged camera also freezes the
-joint-state/load readout in the web UI, not just the video.
+### Camera feed freezes or drops mid-session
+A USB UVC camera can wedge (its read thread blocks inside the driver, or its frame's timestamp
+stops advancing), or drop off the USB bus altogether (a loose plug, a power dip). Either way
+only that camera's video stops:
+- **The motors carry on.** [`LeKiwi.get_observation()`](src/gemma_bot/lekiwi/robot.py) leaves a camera without a frame out of
+  the observation and names it in `camera_errors`; the joints, loads and wheels still come in,
+  and `send_action()` needs only the motor bus. (Before Dec 1, a missing camera failed the whole
+  observation, and while it was reconnected every `send_action()` raised "not connected": the
+  brain's move then failed with "tracking error ... (blocked or in contact)".)
+- **The executor reconnects that camera.** After [`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s `CAMERA_WATCHDOG_TIMEOUT_S`
+  (2 s) without frames, `RobotBridge` reconnects the cameras without frames, and only those, on a
+  background thread. `CAMERA_RECONNECT_COOLDOWN_S` (8 s) caps how often it retries.
+- **The brain waits.** A fresh frame that isn't there yet (HTTP 504) is asked for again for up to
+  `FRAME_GAP_S` (12 s, [`client.py`](../../packages/brain/src/gemma_bot/brain/client.py)) before the look fails.
 
-This now self-heals: if `get_observation()` keeps failing for more than
-[`robot_bridge.py`](../../packages/executor/src/gemma_bot/executor/robot_bridge.py)'s `CAMERA_WATCHDOG_TIMEOUT_S` (2s), `RobotBridge` disconnects and
-reconnects every camera on a background thread (so arm/base control isn't stalled during the
-reconnect, which can itself take several seconds). `CAMERA_RECONNECT_COOLDOWN_S` (8s) caps
-how often it'll retry, so a genuinely-dead camera doesn't get hammered. Watch
-`sudo journalctl -u lekiwi-web.service` for `"attempting reconnect"` / `"reconnected"` lines
-to confirm it's working. A full Pi reboot should no longer be necessary for this specific
-failure mode -- if it still is, that's worth reporting, since it'd mean this recovery path
-isn't actually fixing whatever state the camera/driver is stuck in.
+Measured on the robot (Dec 1): the wrist camera's USB unbound 0.7 s into a 15 deg shoulder turn
+and bound again 2.9 s later. The turn finished on time (3.1 s), the front camera's frames kept
+coming, a fresh wrist frame came 5.7 s after the drop, and the reconnect was done 10.2 s after it.
+
+Watch `sudo journalctl -u lekiwi-web.service` for `no frame from`, `attempting reconnect` and
+`reconnected`. If a camera drops again each time the arm moves, it's the hardware: look for
+`USB disconnect` in `journalctl -k` (Dec 1: "error -71 ... Maybe the USB cable is bad?", a loose
+plug on the wrist camera; reseated, it stayed up) and check `vcgencmd get_throttled` is `0x0`.
 
 ### "LeKiwi is hanging" -- web app reachable but the robot doesn't move or update
 Check `sudo journalctl -u lekiwi-web.service --since '10 min ago'` for a wall of repeating

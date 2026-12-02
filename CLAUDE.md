@@ -75,7 +75,9 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
 - **LeKiwi's executor** runs on the Pi as a systemd service. Reach it with `ssh lekiwi`
   (cable) or `ssh lekiwi-hub`.
 - **Vision models:** llama.cpp servers on the Mac, the main model at :8081 and the fast one
-  at :8082.
+  at :8082. Start both with `tools/start_models.sh` (`--small`: E2B only) and wait for
+  `models ready`; Ctrl-C stops them and frees ~26 GB. The brain's commands refuse to start
+  without them (`Model server not ready`).
 - **Confirm with the owner** before any new kind of robot motion, before restarting services,
   and before changing network config. Commit and push only when asked.
 - **Robot scripts are not tests:** never name them `*_test.py`, or pytest runs them on the

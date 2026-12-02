@@ -337,5 +337,7 @@ uv run voice-brain                    # --lang en | zh | auto
 | `Model server not ready` | A model server isn't running or is still loading. Start them with `tools/start_models.sh` and wait for `models ready` (step 6). |
 | The link check prints nothing | Run `ssh lekiwi 'systemctl status lekiwi-web'`. Check the cable or hotspot, and wait 2 minutes after power-on. |
 | "Port is in use" in the service's log | The USB adapter re-enumerated. Check `ls /dev/serial/by-id/`, then `sudo systemctl restart lekiwi-web` (arm folded). |
-| A camera's frames stop | It recovers by itself within a few seconds. If not, restart the service. |
+| A camera's frames stop | The executor reconnects it by itself 2 s in; moves carry on, and the brain waits up to 12 s for a fresh frame. If it doesn't come back, restart the service (arm folded). |
+| A run's first move fails with `tracking error ... (blocked or in contact)`, nothing in the way | A camera dropping off USB as the arm moves. On the Pi, `journalctl -k \| grep -i usb`: `USB disconnect` and "error -71 ... Maybe the USB cable is bad?" mean a loose plug (Dec 1: the wrist camera's). Reseat both ends and give its cable slack at the joints. |
+| The Pi resets by itself, a camera drops, or a move stalls | Under-voltage: on the Pi, `vcgencmd get_throttled` should print `0x0` (`0x50005`: under-voltage now, CPU throttled to 600 MHz). Charge or swap the battery (the Pi needs a solid 5.1 V / 3 A). |
 | `NOT DONE` | Read the failed step in the output, and look at its frames in `runs/<time>-plan/`. |

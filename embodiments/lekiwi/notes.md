@@ -90,3 +90,26 @@ https://www.thingiverse.com/thing:7079216 (CC BY-SA): effective 108 mm diameter 
 (the marker against the odometry: 1.054-1.069 over four drives, a rolling radius of ~53.1 mm; the
 marker agrees with the front camera's floor geometry, so it's the wheels). That's the marker
 approach's ~1.5 cm back-off. Fix, not made (the owner: fine for now): `wheel_radius=0.053`.
+
+## Demo runs, power and the wrist camera's plug (Dec 1)
+
+- **Under-voltage:** the first runs failed at their first move. `vcgencmd get_throttled` was
+  `0x50005` (under-voltage now, throttled to 600 MHz), and the Pi reset by itself once. A
+  swapped battery fixed it (`0x0`, 1.5 GHz).
+- **The wrist camera's plug:** with good power, the first move still failed ("tracking error
+  27.5 deg"). The kernel log: `usb 1-1.1: USB disconnect` 0.7 s into the move, then "error -71
+  ... Maybe the USB cable is bad?", back 3 s later. Reseated, it stayed up through gamepad moves
+  and both demo runs.
+- **Why a camera dropout stopped the arm,** fixed in `edd2f04`: `LeKiwi.is_connected` counted
+  the cameras, so while the watchdog reconnected one, every `send_action()` raised "not
+  connected". Now the motors need only the bus, only the camera without frames is reconnected,
+  and the brain waits up to 12 s for a fresh frame ([CONTROLS.md](CONTROLS.md), "Camera feed
+  freezes or drops"). Checked on the robot by unbinding the wrist camera's USB mid-move, three
+  times: the move done on time each time.
+- **Demo videos** ([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md)):
+  - "put the red brick in the paper bowl" (`20261201T222104-plan`): SUCCESS, 131 s. At planning
+    time the main model boxed the brick's spot for the bowl too (both remembered ~0.56 m ahead);
+    the first place attempt found no bowl there, the retry found it ~0.3 m to the left.
+  - "put the tennis ball into the box" (`20261201T223036-plan`): SUCCESS, 84 s, no retries.
+- **The Pi's clock** was ~1,313,545 s (15.2 days) behind the Mac's (no network time on the
+  Hub's hotspot); the brain's client measures the offset, so runs are unaffected.
