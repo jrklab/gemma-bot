@@ -51,8 +51,8 @@ Useful flags:
 
 Open in a browser:
 - From the host PC (dev/management path): `http://10.55.0.102:8000`
-- From a phone/tablet/laptop connected to the `LeKiwi-RoboNet` Wi-Fi hotspot (password
-  `lekiwi_test`): `http://10.42.0.1:8000`
+- From a phone/tablet/laptop connected to the `LeKiwi-RoboNet` Wi-Fi hotspot (its password:
+  [`networking_setup.md`](networking_setup.md), Step 3): `http://10.42.0.1:8000`
 
 ### Base tab
 Two joysticks (drag with a finger or mouse):

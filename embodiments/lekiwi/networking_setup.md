@@ -46,7 +46,7 @@ that range.
 | Pi's second Wi-Fi adapter (`wlan1` ↔ home router `<home-wifi>`) | Lets home-Wi-Fi devices (e.g. the [Quest](https://www.meta.com/quest/)) reach the Pi directly, and gives the Pi a real internet route | n/a (Pi-only adapter) | `192.168.1.180/24` (DHCP, may change) |
 
 - Pi has internet access (DNS + HTTP verified) via the host's shared Ethernet connection.
-- Pi's `wlan0` broadcasts `LeKiwi-RoboNet` (WPA-PSK, password `lekiwi_test`), matching [`lekiwi_web_server.md`](lekiwi_web_server.md) [§4.1](lekiwi_web_server.md#41-production-field-mode-student-access).
+- Pi's `wlan0` broadcasts `LeKiwi-RoboNet` (WPA-PSK, with the password you choose in Step 3), matching [`lekiwi_web_server.md`](lekiwi_web_server.md) [§4.1](lekiwi_web_server.md#41-production-field-mode-student-access).
 - Host's second Wi-Fi interface connects to that hotspot and can reach/SSH the Pi at `10.42.0.1`, standing in for a student's laptop/tablet/phone.
 - Pi is **not reachable over the home Wi-Fi via `wlan0`** — it can't be both an AP and a home-network client at once on this hardware. (Step 5 below adds a *second*, USB, Wi-Fi adapter specifically to restore home-network reachability without giving up the hotspot -- two adapters, not a limitation of `wlan0` itself.)
 
@@ -118,7 +118,10 @@ settling. It resolved itself within a few seconds; if it doesn't, check
 chain and the `ip nat POSTROUTING` masquerade rule.
 
 ## Step 3 — Raspberry Pi: create the `LeKiwi-RoboNet` hotspot
-Password: lekiwi_test
+Choose your own password (8 or more characters) for `<hotspot-password>` below. Anyone who joins
+this network can reach the executor, which has no login, and move the robot
+([`SECURITY.md`](../../SECURITY.md)). To read it back later:
+`sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet`.
 
 ```bash
 sudo nmcli connection add type wifi ifname wlan0 con-name LeKiwi-RoboNet \
@@ -133,7 +136,7 @@ sudo nmcli connection modify LeKiwi-RoboNet \
 
 sudo nmcli connection modify LeKiwi-RoboNet \
   802-11-wireless-security.key-mgmt wpa-psk \
-  802-11-wireless-security.psk lekiwi_test
+  802-11-wireless-security.psk '<hotspot-password>'
 
 sudo nmcli connection up LeKiwi-RoboNet
 ```
@@ -177,7 +180,7 @@ USB dongle (`wlx<dongle-mac>`, 2.4GHz only) took over the host's home Wi-Fi inst
 
 ```bash
 sudo nmcli device wifi connect <home-wifi> password '<password>' ifname wlx<dongle-mac>
-sudo nmcli device wifi connect LeKiwi-RoboNet password lekiwi_test ifname wlo1
+sudo nmcli device wifi connect LeKiwi-RoboNet password '<hotspot-password>' ifname wlo1
 sudo nmcli connection modify "LeKiwi-RoboNet 2" ipv4.never-default yes ipv6.never-default yes
 sudo nmcli connection up "LeKiwi-RoboNet 2"
 ```

@@ -9,6 +9,12 @@ and refuses anything unsafe. The brain and the executors talk only over an HTTP 
 (`/v1`), so either side can run on another computer, and a simulated robot can stand in for a
 real one.
 
+| The desk arm: a brick into a bowl | LeKiwi: a brick into a bowl | LeKiwi: a tennis ball into a box |
+|---|---|---|
+| [![The desk arm putting a light green brick in a paper bowl](docs/setup/so101_desk_demo.jpg)](https://youtu.be/wsCvKKtQy0Y) | [![LeKiwi putting a red brick in a paper bowl](docs/setup/lekiwi_demo_brick.jpg)](https://youtu.be/6YS1kqHdCO8) | [![LeKiwi putting a tennis ball in a box](docs/setup/lekiwi_demo_ball.jpg)](https://youtu.be/KieGWsDwWtI) |
+
+Typed tasks, in real time: the brain's output and the robot's cameras (Dec 1).
+
 ```
   "put the red brick in the bowl"
               │
