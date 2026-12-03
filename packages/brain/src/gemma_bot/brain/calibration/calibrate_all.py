@@ -50,7 +50,9 @@ the floor clear to the side board; the Pi's service with --allow-uncalibrated. T
   5. the gripper (calibrate_gripper.auto): closes on nothing, then on a 2x4 brick lying right of
      the floor board, across its short and its long side, as a pick grasps: the opening in mm
      against the angle
-  6. drive (only when asked): the four-direction drive test, reported (drive_test.py)
+  6. drive (only when asked: `--steps drive` alone, after a calibration, takes ~2 min): the
+     four-direction drive test (drive_test.py); the wheels' rolling radius from its straight legs
+     is written on the Pi when they agree, the rest reported
   7. a summary, runs/<time>-calibrate_all/summary.json
 
 Everything goes to the run's folder; the calibration from before the run is kept there
@@ -597,8 +599,9 @@ def main() -> None:
                 print("\n=== 5. the gripper ===")
                 gripper(robot, np.asarray(board_poses[-1]), saved, out, log)
             if "drive" in steps:
-                print("\n=== 6. drive (reported, nothing applied) ===")
+                print("\n=== 6. drive (the wheel radius written when its legs agree; the rest reported) ===")
                 log["drive"] = drive_test.run(robot, saved)
+                log["drive"]["written"] = drive_test.write_wheel(robot, log["drive"]["wheel"], f"calibrate_all {out.name}")
             log["joint_loads"] = loads.propose()
             if log["joint_loads"]:
                 save_load_proposal(log["joint_loads"])
@@ -634,6 +637,10 @@ def main() -> None:
             print(f"  gripper opening (deg -> mm): {g['curve']}")
         if "drive" in log:
             drive_test.report(log["drive"]["verdict"])
+            drive_test.report_wheel(log["drive"].get("wheel"))
+            wr = log["drive"].get("written")
+            print(f"  wheel radius written on the Pi: {1000 * wr['was_m']:.1f} -> {1000 * wr['wheel_radius_m']:.1f} mm" if wr
+                  else "  wheel radius not written")
         print(
             "  joint stall thresholds (fraction of full scale; proposed from this run's loads, NOT applied):"
         )

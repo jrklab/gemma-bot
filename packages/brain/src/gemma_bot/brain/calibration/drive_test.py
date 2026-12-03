@@ -34,7 +34,12 @@ runs, all one way, put it at 3.2 +/- 0.8 deg, which can't tell its two causes ap
                                        by it aligns the arm with the base either way
   a different angle per direction      the wheels (radius, geometry): the base itself
 
-It applies nothing: it prints the pan correction for self_calibrate.py correct. The pan zero is
+The legs straight ahead and back also measure the wheels' rolling radius: the Pi ends each drive by
+its odometry, so the distance driven over the distance commanded is the true radius over the one
+it uses. --write stores it on the Pi (wheel_radius_m, beside the motors' calibration) when the legs
+agree; run it again after, to see the ratio near 1.
+
+Otherwise it applies nothing: it prints the pan correction for self_calibrate.py correct. The pan zero is
 in the cameras' calibration (the front camera was placed through it): run calibrate_all.py again
 after applying one.
 
@@ -69,6 +74,13 @@ SAME_ANGLE_DEG = 2.0
 RANGE_95_OF_4 = 3.63
 MEDIAN_SE_FACTOR = 1.2533
 MAD_TO_SD = 1.4826
+
+
+# The wheel radius comes from the straight legs: a sideways omni move rolls the side rollers too.
+RADIUS_LEGS = ("forward", "back")
+# A radius is written only when its legs' median ratio is known to within this (the median's
+# standard error): 1% of a ~53 mm radius is 0.5 mm, a sixth of the 6% error it corrects.
+RADIUS_SE_MAX = 0.01  # convention
 
 
 def _rot(deg: float) -> np.ndarray:
@@ -142,6 +154,49 @@ def verdict(legs: list[dict]) -> dict:
     }
 
 
+def wheel_radius(legs: list[dict], current_m: float) -> dict:
+    """The wheels' rolling radius from the straight legs' distance ratios (driven by the front
+    camera over commanded, the Pi ending each drive by odometry at current_m): current_m times
+    their median. ok when there are 3 or more and the median's standard error is under
+    RADIUS_SE_MAX; the sideways legs' median is reported, not used."""
+    r = [leg["ratio"] for leg in legs if leg["dir"] in RADIUS_LEGS]
+    side = [leg["ratio"] for leg in legs if leg["dir"] not in RADIUS_LEGS]
+    if not r:
+        return {"ok": False, "why": "no straight legs", "current_m": current_m}
+    med = float(np.median(r))
+    se = MEDIAN_SE_FACTOR * MAD_TO_SD * float(np.median([abs(x - med) for x in r])) / math.sqrt(len(r))
+    ok = len(r) >= 3 and se <= RADIUS_SE_MAX
+    why = "" if ok else (f"only {len(r)} straight legs (3 or more)" if len(r) < 3 else f"the legs disagree: +/-{100 * se:.1f}%")
+    return {
+        "ratio": round(med, 4), "se": round(se, 4), "n": len(r),
+        "sideways_ratio": round(float(np.median(side)), 4) if side else None,
+        "current_m": current_m, "proposed_m": round(current_m * med, 5), "ok": ok, "why": why,
+    }
+
+
+def report_wheel(w: dict | None) -> None:
+    if not w:
+        return
+    if "ratio" not in w:
+        print(f"wheel radius: not measured ({w['why']})")
+        return
+    side = "" if w["sideways_ratio"] is None else f"; sideways {100 * w['sideways_ratio']:.1f}%, not used"
+    print(
+        f"wheel radius: straight legs drove {100 * w['ratio']:.1f}% of the commanded distance "
+        f"(+/-{100 * w['se']:.1f}%, {w['n']} legs{side}): {1000 * w['current_m']:.1f} -> {1000 * w['proposed_m']:.1f} mm"
+        + ("" if w["ok"] else f" -- not to be written: {w['why']}")
+    )
+
+
+def write_wheel(robot, w: dict | None, by: str) -> dict | None:
+    """The measured wheel radius stored on the Pi when its legs agree (w["ok"]); what was written
+    (the radius, the one before), or None. `by`: what measured it, kept with it."""
+    if not (w and w["ok"]):
+        return None
+    how = f"{by}: {w['n']} straight legs at {100 * w['ratio']:.1f}% (+/-{100 * w['se']:.1f}%)"
+    return robot.write_base_calibration(w["proposed_m"], save=True, how=how)
+
+
 def drive_legs(robot, measure, leg_m: float, repeats: int, centre) -> list[dict]:
     out = []
     for k in range(repeats):
@@ -169,6 +224,7 @@ def run(robot, cams: dict, leg_m: float = LEG_M, repeats: int = REPEATS) -> dict
     from gemma_bot.brain.calibration import boards
     from gemma_bot.brain.calibration.capture_cameras import front_measure, return_to_start
 
+    base = robot.calibration().get("base") or {}
     ref = boards.detect(robot.frame("front", after=time.time())[0])
     if not ref:
         raise RuntimeError("the front camera sees no board: place the robot at the calibration scene's start")
@@ -179,7 +235,8 @@ def run(robot, cams: dict, leg_m: float = LEG_M, repeats: int = REPEATS) -> dict
     finally:
         print("back to the start:")
         return_to_start(robot, measure)
-    return {"legs": legs, "verdict": verdict(legs), "leg_m": leg_m}
+    wheel = wheel_radius(legs, base["wheel_radius_m"]) if base.get("wheel_radius_m") else None
+    return {"legs": legs, "verdict": verdict(legs), "leg_m": leg_m, "wheel": wheel}
 
 
 def report(v: dict) -> None:
@@ -206,6 +263,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--leg", type=float, default=LEG_M, help="each leg's length (m)")
     ap.add_argument("--repeats", type=int, default=REPEATS, help="3 or more: a direction's median ignores one bad leg")
+    ap.add_argument("--write", action="store_true", help="store the measured wheel radius on the Pi when the legs agree")
     args = ap.parse_args()
 
     from gemma_bot.brain.calibration.capture_cameras import _cameras
@@ -219,7 +277,12 @@ def main() -> None:
             res = run(robot, cams, args.leg, args.repeats)
         except RuntimeError as e:
             raise SystemExit(str(e)) from None
+        if args.write:
+            res["written"] = write_wheel(robot, res["wheel"], f"drive_test {datetime.datetime.now():%Y-%m-%d}")
     report(res["verdict"])
+    report_wheel(res["wheel"])
+    if args.write:
+        print("written on the Pi" if res.get("written") else "nothing written")
     out = paths.RUNS / f"{datetime.datetime.now():%Y%m%dT%H%M%S}-drive_test.json"
     out.write_text(json.dumps(res, indent=1) + "\n")
     print(f"written {out}")

@@ -162,3 +162,44 @@ def test_lekiwis_executor_drives_on_through_a_camera_dropout_and_reconnects_it(e
         client.post(protocol.HEARTBEAT)
         time.sleep(0.2)
     assert client.get(f"/v1/frame/wrist?after={time.time():.3f}").status_code == 200
+
+
+def test_a_measured_wheel_radius_brings_the_odometry_to_the_true_drive(robot, tmp_path):
+    assert (robot.wheel_radius_m, robot.wheel_radius_source) == (0.05, "default")
+    robot.set_wheel_radius(TRUE_WHEEL_RADIUS_M, save=True, how="test")
+    moved, odo = _drive(robot, 0.1, 0.0, 0.0, 2.0)
+    assert moved[0] == pytest.approx(0.2, rel=0.01)  # commanded, driven and measured agree
+    assert odo["x.vel"] * 2.0 == pytest.approx(moved[0], rel=0.01)
+    again = LeKiwiSim(LeKiwiSimConfig(calibration_dir=tmp_path, scene=None))  # read back at start
+    assert (again.wheel_radius_m, again.wheel_radius_source) == (pytest.approx(TRUE_WHEEL_RADIUS_M), "measured")
+    with pytest.raises(ValueError, match="outside"):
+        robot.set_wheel_radius(53.1, save=False)  # mm, not m
+
+
+def test_lekiwis_executor_reads_and_writes_the_wheel_radius(executor):
+    client, robot = executor
+    assert client.get(protocol.CALIBRATION).json()["base"] == {"wheel_radius_m": 0.05, "source": "default"}
+    assert client.post(protocol.ENABLE).json()["mode"] == "auto"
+    r = client.post(protocol.CALIBRATION, json={"base": {"wheel_radius_m": 0.0531, "how": "test"}, "save": True})
+    assert r.status_code == 200 and r.json()["was_m"] == 0.05, r.json()
+    assert client.get(protocol.CALIBRATION).json()["base"] == {"wheel_radius_m": 0.0531, "source": "measured"}
+    mixed = client.post(protocol.CALIBRATION, json={"base": {"wheel_radius_m": 0.05}, "joints": {"arm_gripper": {}}, "save": True})
+    assert mixed.status_code == 409 and robot.wheel_radius_m == 0.0531
+
+
+def test_disconnect_stops_the_wheels_and_frees_the_motors_with_a_camera_away(tmp_path):
+    # Issue #1: with a camera away, disconnect() raised "not connected" before the wheel stop
+    # and the torque-off.
+    robot = LeKiwiSim(LeKiwiSimConfig(calibration_dir=tmp_path, scene=None))
+    robot.connect(calibrate=False)
+    try:
+        robot.bus.sync_write("Goal_Velocity", robot.body_to_wheel_raw(0.1, 0.0, 0.0))
+        robot.cameras["wrist"].disconnect()  # away, as its USB dropped
+        assert not robot.is_connected
+        stops = []
+        robot.stop_base = lambda: stops.append(1) or LeKiwiSim.stop_base(robot)
+        robot.disconnect()
+        assert stops and not robot.bus.is_connected
+        assert not robot.cameras["front"].is_connected  # the other camera closed too
+    finally:
+        robot.world.stop()

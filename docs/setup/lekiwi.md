@@ -42,7 +42,7 @@ are set up independently.
 | Part | Notes |
 |---|---|
 | LeKiwi | built following the [LeKiwi guide](https://github.com/SIGRobotics-UIUC/LeKiwi): SO-101 arm (motors 1-6) and three wheel motors (7-9), all STS3215 on one bus, through a CH341 USB serial adapter |
-| Wheels | the printed **108 mm** [omni wheels](https://www.thingiverse.com/thing:7079216). The code assumes 100 mm, so the base drives about 6 % further than asked (a known open issue) |
+| Wheels | the printed **108 mm** [omni wheels](https://www.thingiverse.com/thing:7079216). The wheel radius the odometry uses is measured in [step 5.5](#5-calibrate) (49.8 mm on our robot, Dec 2) |
 | Raspberry Pi 4 | **a solid 5.1 V / 3 A supply.** On a weak one, the Pi throttled and the motor bus dropped |
 | Cameras | front and wrist, the same model (Innomaker U20CAM), 640 × 480 MJPG. Front in USB port 1.2, wrist in port 1.1 (they're told apart by port) |
 | Link | an Ethernet cable and a USB LAN adapter for your computer (recommended), or the robot's own Wi-Fi hotspot |
@@ -219,6 +219,26 @@ It asks the main model where the brick is, so start the model servers first
 (`tools/start_models.sh`, [step 6](#6-start-a-session)). Put the brick between the open jaws by
 hand, then press Enter.
 
+**5.5 [The wheels' rolling radius](../../packages/brain/src/gemma_bot/brain/calibration/drive_test.py)** (once, and again after changing the wheels; ~2 min). Right after
+5.2, the robot still at the calibration scene's start, run calibration's drive step on its own;
+it uses the cameras just calibrated, so they aren't measured again:
+```bash
+uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness 0.00125 --steps drive
+```
+- **The scene:** the base drives 20 cm back, forward, left and right, three times each, measured
+  by the front camera against the boards. Keep about 25 cm clear behind and to the left: put the
+  side board on the right, or move it out of the way.
+- **What it measures:** the Pi ends each drive by its odometry, so on the straight legs the
+  distance driven over the distance commanded is the true wheel radius over the one it uses
+  (0.05 m, for LeRobot's 100 mm wheels, until measured). Our printed 108 mm wheels came to
+  49.8 mm (99.7% +/-0.2% over 6 legs, Dec 2, `20261202T194928-calibrate_all`); two 1 m drives
+  measured with a tape read ~103 cm for 99 cm of odometry, ~4% more, close enough to keep it.
+- **What it writes:** when the straight legs agree within 1%, the radius goes on the Pi beside the
+  motors' calibration (`kiwi_sn_0.base.json`) and is used from then on; `/v1/calibration` shows
+  it as `measured`. The summary prints it before and after.
+- **Check:** run it again; the straight legs should now drive about 100% of the distance.
+  `drive_test --write` does the same on its own.
+
 **After a motor swap:** [recalibrate just that joint](../../embodiments/lekiwi/scripts/calibrate_joint.py) on the Pi, with the service stopped:
 ```bash
 sudo systemctl stop lekiwi-web
@@ -340,7 +360,7 @@ Each run prints `[result] ok=True` or the step that failed, and `log runs/<time>
 - Keep objects apart. Two bricks of similar shades can't be told apart.
 - A brick hidden behind the cup can make the "is it in?" check wrong.
 - Sightings about 1 m away are less reliable than near ones.
-- The base drives ~6 % further than asked (the 108 mm wheels).
+- A long drive can end a few cm past its target (about 4% over 1 m, by tape).
 
 ### 13. Troubleshooting
 

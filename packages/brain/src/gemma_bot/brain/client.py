@@ -303,6 +303,12 @@ class Robot:
         body = {"joints": joints, "save": save, **({"relax_s": relax_s} if relax_s else {})}
         return self._json("POST", protocol.CALIBRATION, body, timeout=10.0 + relax_s)
 
+    def write_base_calibration(self, wheel_radius_m: float, save: bool, how: str = "") -> dict:
+        """The base's wheel rolling radius (m), used by the Pi's wheel conversions from its next
+        tick; save: kept on the Pi beside the motors' calibration (calibration/drive_test.py)."""
+        body = {"base": {"wheel_radius_m": wheel_radius_m, "how": how}, "save": save}
+        return self._json("POST", protocol.CALIBRATION, body)
+
     def trajectory(
         self, waypoints: list[dict], durations: list[float], z_min: float | None = None, contact_stop: bool = False
     ) -> dict:

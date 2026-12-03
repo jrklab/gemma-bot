@@ -311,6 +311,7 @@ def auto_calibration():
         "motor_resolution": MOTOR_RESOLUTION,
         "joints": bridge.get_arm_calibration(),
         "state": bridge.arm_calibration_state(),
+        "base": bridge.base_calibration(),
     }
 
 
@@ -320,13 +321,25 @@ def auto_write_calibration(body: dict = Body(...)):
     calibrating itself (gemma_bot.brain.calibration.self_calibrate) writes its motors' zeros and
     ranges, in auto mode with no command running and the arm resting (its torque is off for
     the write). save false: the motors only (a provisional calibration); true: the file too.
-    relax_s: the torque off that long first, for the arm to settle where it lies."""
+    relax_s: the torque off that long first, for the arm to settle where it lies.
+    {"base": {"wheel_radius_m": m, "how": text}, "save": bool} instead: the base's wheel radius
+    (calibration/drive_test.py), the arm untouched."""
     if bridge.get_control_mode() != "auto":
         return JSONResponse({"ok": False, "reason": "not in auto mode"}, status_code=409)
     running = (bridge.auto.status({}).get("command") or {}).get("state") == "running"
     if running:
         return JSONResponse({"ok": False, "reason": "a command is running"}, status_code=409)
     bridge.auto.heartbeat()
+    if "base" in body:
+        if body.get("joints") or body.get("relax_s"):
+            return JSONResponse({"ok": False, "reason": "write the base and the arm separately"}, status_code=409)
+        base = body.get("base") or {}
+        try:
+            result = bridge.write_base_calibration(base.get("wheel_radius_m"), bool(body.get("save")), str(base.get("how", "")))
+        except ValueError as e:
+            logger.warning("auto: base calibration write refused: %s", e)
+            return JSONResponse({"ok": False, "reason": str(e)}, status_code=409)
+        return {"ok": True, **result}
     try:
         result = bridge.write_arm_calibration(
             body.get("joints") or {}, bool(body.get("save")), relax_s=float(body.get("relax_s") or 0.0)

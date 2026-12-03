@@ -37,6 +37,7 @@ Differences from LeRobot's:
 
 from __future__ import annotations
 
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -55,7 +56,7 @@ from gemma_bot.executor.camera import (
     make_cameras_from_configs,
 )
 from gemma_bot.feetech import FeetechBus, Motor, MotorCalibration, MotorNormMode, OperatingMode
-from gemma_bot.feetech.bus import DeviceNotConnectedError, check_if_already_connected, check_if_not_connected
+from gemma_bot.feetech.bus import DeviceNotConnectedError, check_if_already_connected
 from gemma_bot.feetech.calibration_store import calibration_path, load_calibration, save_calibration
 
 logger = logging.getLogger(__name__)
@@ -83,6 +84,15 @@ def check_if_bus_not_connected(func):
         return func(self, *args, **kwargs)
 
     return wrapper
+
+
+# The wheels' rolling radius when nothing is measured: LeRobot's LeKiwi (its 100 mm wheels). The
+# printed 108 mm wheels roll at ~53.1 mm (the box marker against the odometry, 1.054-1.069 over four
+# drives, Nov 15 and 17): drive_test.py measures it and writes it here (<id>.base.json).
+WHEEL_RADIUS_M = 0.05
+# What a written wheel radius may be (m): well around any SO-101 base's wheels, a check against a
+# wrong unit or a bad fit, not a tuning range.
+WHEEL_RADIUS_RANGE_M = (0.03, 0.08)  # convention
 
 
 _CAMERA_BY_PATH = "/dev/v4l/by-path/platform-fd500000.pcie-pci-0000:01:00.0-usb-0:{port}:1.0-video-index0"
@@ -214,6 +224,12 @@ class LeKiwi:
         self.calibration: dict[str, MotorCalibration] = {}
         if self.calibration_fpath.is_file():
             self.load_calibration()
+        # The base's measured values, beside the motors' file (LeRobot's format has no room for them).
+        self.base_calibration_fpath = self.calibration_fpath.with_suffix(".base.json")
+        self.wheel_radius_m, self.wheel_radius_source = WHEEL_RADIUS_M, "default"
+        if self.base_calibration_fpath.is_file():
+            self.wheel_radius_m = float(json.loads(self.base_calibration_fpath.read_text())["wheel_radius_m"])
+            self.wheel_radius_source = "measured"
 
         self.config = config
         self._prev_arm: tuple[float, dict[str, float]] | None = None  # (time, positions) for _arm_speeds
@@ -275,6 +291,18 @@ class LeKiwi:
 
     _load_calibration = load_calibration
     _save_calibration = save_calibration
+
+    def set_wheel_radius(self, radius_m: float, save: bool, how: str = "") -> None:
+        """The wheels' rolling radius used by both wheel conversions from the next tick, and in
+        <id>.base.json when save (read at start). Raises ValueError outside WHEEL_RADIUS_RANGE_M."""
+        lo, hi = WHEEL_RADIUS_RANGE_M
+        if not lo <= radius_m <= hi:
+            raise ValueError(f"wheel radius {radius_m} m outside {lo}-{hi} m")
+        self.wheel_radius_m, self.wheel_radius_source = float(radius_m), "measured"
+        if save:
+            self.base_calibration_fpath.write_text(
+                json.dumps({"wheel_radius_m": round(float(radius_m), 5), "how": how}, indent=1) + "\n"
+            )
 
     # --- features ---
 
@@ -438,7 +466,7 @@ class LeKiwi:
         x: float,
         y: float,
         theta: float,
-        wheel_radius: float = 0.05,
+        wheel_radius: float | None = None,
         base_radius: float = 0.125,
         max_raw: int = 4500,
     ) -> dict:
@@ -449,7 +477,7 @@ class LeKiwi:
           x_cmd      : Linear velocity in x (m/s).
           y_cmd      : Linear velocity in y (m/s).
           theta_cmd  : Rotational velocity (deg/s).
-          wheel_radius: Radius of each wheel (meters).
+          wheel_radius: Radius of each wheel (meters); None: wheel_radius_m, measured or the default.
           base_radius : Distance from the center of rotation to each wheel (meters).
           max_raw    : Maximum allowed raw command (ticks) per wheel.
 
@@ -476,7 +504,7 @@ class LeKiwi:
 
         # Compute each wheel’s linear speed (m/s) and then its angular speed (rad/s).
         wheel_linear_speeds = m.dot(velocity_vector)
-        wheel_angular_speeds = wheel_linear_speeds / wheel_radius
+        wheel_angular_speeds = wheel_linear_speeds / (self.wheel_radius_m if wheel_radius is None else wheel_radius)
 
         # Convert wheel angular speeds from rad/s to deg/s.
         wheel_degps = wheel_angular_speeds * (180.0 / np.pi)
@@ -503,7 +531,7 @@ class LeKiwi:
         left_wheel_speed,
         back_wheel_speed,
         right_wheel_speed,
-        wheel_radius: float = 0.05,
+        wheel_radius: float | None = None,
         base_radius: float = 0.125,
     ) -> dict[str, Any]:
         """
@@ -511,7 +539,7 @@ class LeKiwi:
 
         Parameters:
           wheel_raw   : Vector with raw wheel commands ("base_left_wheel", "base_back_wheel", "base_right_wheel").
-          wheel_radius: Radius of each wheel (meters).
+          wheel_radius: Radius of each wheel (meters); None: wheel_radius_m, measured or the default.
           base_radius : Distance from the robot center to each wheel (meters).
 
         Returns:
@@ -530,7 +558,7 @@ class LeKiwi:
         # Convert from deg/s to rad/s.
         wheel_radps = wheel_degps * (np.pi / 180.0)
         # Compute each wheel’s linear speed (m/s) from its angular speed.
-        wheel_linear_speeds = wheel_radps * wheel_radius
+        wheel_linear_speeds = wheel_radps * (self.wheel_radius_m if wheel_radius is None else wheel_radius)
 
         # Define the wheel mounting angles with a -90° offset.
         angles = np.radians(np.array([240, 0, 120]) - 90)
@@ -675,11 +703,21 @@ class LeKiwi:
         self.bus.sync_write("Goal_Velocity", dict.fromkeys(self.base_motors, 0), num_retry=5)
         logger.info("Base motors stopped")
 
-    @check_if_not_connected
+    @check_if_bus_not_connected
     def disconnect(self):
+        """The wheels stopped, the motor bus closed (the torque off with disable_torque_on_disconnect),
+        then each camera closed on its own. Guarded on the bus alone: with a camera away (unplugged,
+        or the watchdog reconnecting it), the whole-robot check raised "not connected" before the
+        wheels were stopped or the torque turned off (issue #1). A camera that fails to close is
+        logged; the others still close."""
         self.stop_base()
         self.bus.disconnect(self.config.disable_torque_on_disconnect)
-        for cam in self.cameras.values():
-            cam.disconnect()
+        for name, cam in self.cameras.items():
+            if not cam.is_connected:
+                continue
+            try:
+                cam.disconnect()
+            except Exception:  # noqa: BLE001 -- one camera must not keep the others open
+                logger.exception("closing the %s camera failed", name)
 
         logger.info(f"{self} disconnected.")

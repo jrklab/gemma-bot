@@ -135,3 +135,41 @@ def test_tight_legs_keep_the_floor_and_still_tell_the_wheels():
         )
     )
     assert v["tolerance_deg"] == dt.SAME_ANGLE_DEG and not v["same_every_way"]
+
+
+def _ratio_legs(ratios: dict[str, list[float]]) -> list[dict]:
+    return [{"dir": d, "repeat": k, "angle_deg": 0.0, "ratio": r} for d, rs in ratios.items() for k, r in enumerate(rs)]
+
+
+def test_the_straight_legs_give_the_wheel_radius():
+    # The printed wheels: the marker read 1.054-1.069 of the odometry (Nov 15, 17) at 50 mm.
+    legs = _ratio_legs({"forward": [1.061, 1.058, 1.064], "back": [1.060, 1.063, 1.057], "left": [0.97] * 3, "right": [0.98] * 3})
+    w = dt.wheel_radius(legs, 0.05)
+    assert w["ok"] and w["n"] == 6
+    assert w["proposed_m"] == pytest.approx(0.05 * 1.0605, abs=1e-5)
+    assert w["sideways_ratio"] == pytest.approx(0.975)  # reported, not used
+
+
+def test_a_wheel_radius_isnt_written_from_scattered_or_too_few_legs():
+    scattered = dt.wheel_radius(_ratio_legs({"forward": [1.00, 1.12, 1.03], "back": [1.09, 0.98, 1.10]}), 0.05)
+    assert not scattered["ok"] and "disagree" in scattered["why"]
+    few = dt.wheel_radius(_ratio_legs({"forward": [1.06], "back": [1.06]}), 0.05)
+    assert not few["ok"] and "3 or more" in few["why"]
+    assert not dt.wheel_radius(_ratio_legs({"left": [1.0] * 3}), 0.05)["ok"]
+
+
+def test_the_wheel_radius_is_written_only_when_its_legs_agree():
+    class Robot:
+        def __init__(self):
+            self.writes = []
+
+        def write_base_calibration(self, m, save, how):
+            self.writes.append((m, save, how))
+            return {"wheel_radius_m": m, "was_m": 0.05, "saved": save}
+
+    r = Robot()
+    good = dt.wheel_radius(_ratio_legs({"forward": [1.061, 1.058, 1.064], "back": [1.060, 1.063, 1.057]}), 0.05)
+    assert dt.write_wheel(r, good, "calibrate_all test")["wheel_radius_m"] == good["proposed_m"]
+    assert r.writes[0][1] is True and r.writes[0][2].startswith("calibrate_all test: 6 straight legs")
+    bad = dt.wheel_radius(_ratio_legs({"forward": [1.00, 1.12, 1.03], "back": [1.09, 0.98, 1.10]}), 0.05)
+    assert dt.write_wheel(r, bad, "x") is None and dt.write_wheel(r, None, "x") is None and len(r.writes) == 1

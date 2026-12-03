@@ -789,6 +789,27 @@ class RobotBridge:
             if j in ARM_JOINTS
         }
 
+    def base_calibration(self) -> dict | None:
+        """The base's measured values ({wheel_radius_m, source: measured | default}); None for a
+        robot without a base (the desk arm, the mock)."""
+        if not getattr(self._robot, "base_motors", None) or not hasattr(self._robot, "wheel_radius_m"):
+            return None
+        return {"wheel_radius_m": self._robot.wheel_radius_m, "source": self._robot.wheel_radius_source}
+
+    def write_base_calibration(self, wheel_radius_m: float, save: bool, how: str = "") -> dict:
+        """The wheels' rolling radius (drive_test.py measures it), used from the next control tick,
+        and saved beside the motors' calibration when save. Raises ValueError when refused."""
+        if self.base_calibration() is None:
+            raise ValueError("this robot has no base")
+        try:
+            radius = float(wheel_radius_m)
+        except (TypeError, ValueError):
+            raise ValueError("wheel_radius_m must be a number (m)") from None
+        before = self._robot.wheel_radius_m
+        self._robot.set_wheel_radius(radius, save, how)
+        logger.info("base: wheel radius %.4f -> %.4f m%s", before, radius, " (saved)" if save else "")
+        return {"wheel_radius_m": radius, "was_m": before, "saved": bool(save)}
+
     def health(self) -> dict:
         """The motor bus for the web page: ok unless a motor transfer failed in the last
         BUS_ERROR_RECENT_S, and how long ago the last one failed (None: none since start)."""

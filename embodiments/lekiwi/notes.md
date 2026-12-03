@@ -89,7 +89,17 @@ https://www.thingiverse.com/thing:7079216 (CC BY-SA): effective 108 mm diameter 
 `wheel_radius=0.05`, so the base travels ~6% further than commanded and than its odometry says
 (the marker against the odometry: 1.054-1.069 over four drives, a rolling radius of ~53.1 mm; the
 marker agrees with the front camera's floor geometry, so it's the wheels). That's the marker
-approach's ~1.5 cm back-off. Fix, not made (the owner: fine for now): `wheel_radius=0.053`.
+approach's ~1.5 cm back-off. Since Dec 2 the radius is a measured value, not code:
+`calibrate_all --steps drive` (or `drive_test --write`) measures it from the straight legs and
+stores it on the Pi (`<id>.base.json`), and both wheel conversions use it
+([docs/setup/lekiwi.md](../../docs/setup/lekiwi.md), step 5.5; issue #3).
+
+Measured on the robot, Dec 2 (`20261202T194928-calibrate_all`, after a power swap, `0x0`): the
+straight legs drove 99.7% +/-0.2% (6 legs; sideways 100.0%), so 50.0 -> 49.8 mm written. Not the
+~53 mm the marker implied. Two 1 m drives back (odometry 0.990 m each) measured ~103 cm by tape:
+~4% more than the odometry, so the front camera's board measurement may read a few % short, and
+the marker's 1.054-1.069 is mostly the marker's own scale. Owner: close enough, keep the camera
+value.
 
 ## Demo runs, power and the wrist camera's plug (Dec 1)
 
