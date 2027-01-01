@@ -128,7 +128,7 @@ class Calibration(JointAngles):
         d = getattr(robot, "description", None)
         if d is not None and d.arm_model != ARM.name:
             raise PlanError(f"the robot's arm is {d.arm_model!r}, this robot's config plans for {ARM.name!r} (robot.toml [arm] model)")
-        if ARM is not arm_models.SO101:
+        if not ARM.feetech:
             return cls.for_model(d)
         c = robot.calibration()
         return cls(c.get("joints"), c.get("motor_resolution", 4096))
@@ -198,7 +198,7 @@ def held_rest(lying: dict[str, float], floor_z: float) -> dict[str, float]:
     return pose
 
 
-if prm.ROBOT_REST and ARM is arm_models.SO101:  # an SO-101 whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
+if prm.ROBOT_REST and ARM.feetech:  # an SO-101 whose arm lies elsewhere (configs/<robot>/robot.toml [rest]: the desk's table)
     NAMED_POSES["rest"] = held_rest(prm.ROBOT_REST, DEFAULT_FLOOR_Z_M)
 
 def lowest_on_segment(calib: Calibration, a: dict[str, float], b: dict[str, float]) -> float:

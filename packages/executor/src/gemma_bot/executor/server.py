@@ -700,8 +700,9 @@ def main(argv: list[str] | None, embodiment: Embodiment):
 
     global bridge, gamepad, camera_controls, EMBODIMENT
     EMBODIMENT = embodiment
-    if embodiment.make_bridge is not None:  # an arm with its own driver (not the Feetech bus)
+    if embodiment.arm_model != arm_models.SO101.name:  # another arm, or the SO-101 with another gripper (its TCP)
         auto_control.use_arm(arm_models.get(embodiment.arm_model))
+    if embodiment.make_bridge is not None:  # an arm with its own driver (not the Feetech bus)
         bridge = embodiment.make_bridge(args)
         bridge.start()
         try:

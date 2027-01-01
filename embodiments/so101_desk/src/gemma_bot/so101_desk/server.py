@@ -16,15 +16,24 @@
 page) on robot.SO101Desk, with no base and the wrist camera only. On this Mac:
 
     uv run so101-desk-server --allow-uncalibrated      # http://127.0.0.1:8000, the brain's --robot
+    uv run so101-desk-server --allow-uncalibrated --arm-model so101_paraflex   # with the ParaFlex gripper
 """
 
 import argparse
+import dataclasses
 
 from gemma_bot.executor import server
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 
 
 def _add_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--arm-model",
+        default="so101_new_calib",
+        choices=["so101_new_calib", "so101_paraflex"],
+        help="the arm's model (gemma_bot.models.arm_models): the stock gripper, or ParaFlex (its TCP between "
+        "the fins); as the brain's configs/<robot>/robot.toml [arm] model",
+    )
     parser.add_argument(
         "--wrist-camera",
         default="0",
@@ -64,7 +73,10 @@ SO101_DESK = server.Embodiment(
 
 
 def main(argv: list[str] | None = None) -> None:
-    server.main(argv, embodiment=SO101_DESK)
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--arm-model", default=SO101_DESK.arm_model)
+    model = pre.parse_known_args(argv)[0].arm_model  # the embodiment's, before the shared parser runs
+    server.main(argv, embodiment=dataclasses.replace(SO101_DESK, arm_model=model))
 
 
 if __name__ == "__main__":

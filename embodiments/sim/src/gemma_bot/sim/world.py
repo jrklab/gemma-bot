@@ -51,12 +51,17 @@ STEP_PERIOD_S = 0.002  # the physics thread wakes this often (the model's timest
 BLOCKED_SHARE, BLOCKED_S = 0.3, 0.5  # convention
 
 
+# The STS3215's full force in the model (TheRobotStudio's actuators' forcerange): what Present_Load's
+# thousandths are of. The stock gripper's actuator has it; ParaFlex's caps lower (model.PARAFLEX_FORCE_NM).
+SERVO_FULL_NM = 3.35
+
+
 def gripper_gains(m) -> tuple[float, float]:
     """The gripper servo's (kp, kv) at P_REFERENCE: GRIPPER_LOAD_PER_UNIT thousandths of its full
     force per hundredth of its range (RANGE_0_100); its damping in the model's ratio to kp."""
     a, j = m.actuator("gripper").id, m.joint("gripper").id
     lo, hi = m.jnt_range[j]
-    kp = GRIPPER_LOAD_PER_UNIT / 1000 * float(m.actuator_forcerange[a][1]) / ((hi - lo) / 100)
+    kp = GRIPPER_LOAD_PER_UNIT / 1000 * SERVO_FULL_NM / ((hi - lo) / 100)
     return kp, kp * float(-m.actuator_biasprm[a, 2]) / float(m.actuator_gainprm[a, 0])
 
 
@@ -269,9 +274,17 @@ class SimWorld:
 
     def jaws(self) -> dict[str, list[float]]:
         """The gripper's TCP (the model's gripperframe site) and each jaw's tip (its mesh's lowest
-        point), m in the world's frame: to judge a grasp against the object's truth."""
+        point), m in the world's frame: to judge a grasp against the object's truth. ParaFlex's:
+        each fin's lowest point (left_tip, right_tip)."""
         with self.lock:
             out = {"tcp": [round(float(v), 4) for v in self.d.site_xpos[self.m.site("gripperframe").id]]}
+            if mujoco.mj_name2id(self.m, mujoco.mjtObj.mjOBJ_BODY, "paraflex_left_jaw") >= 0:
+                for side in ("left", "right"):
+                    pts = [self._geom_points(g) for g in range(self.m.ngeom)
+                           if self.m.body(self.m.geom_bodyid[g]).name.startswith(f"paraflex_{side}_fin")]
+                    v = np.vstack(pts)
+                    out[f"{side}_tip"] = [round(float(x), 4) for x in v[np.argmin(v[:, 2])]]
+                return out
             for key, body, mesh in (("fixed_tip", "gripper", "wrist_roll_follower_so101_v1"),
                                     ("moving_tip", "moving_jaw_so101_v1", "moving_jaw_so101_v1")):
                 b = self.m.body(body).id
@@ -281,6 +294,13 @@ class SimWorld:
                 v = self.m.mesh_vert[adr:adr + n] @ self.d.geom_xmat[g].reshape(3, 3).T + self.d.geom_xpos[g]
                 out[key] = [round(float(x), 4) for x in v[np.argmin(v[:, 2])]]
             return out
+
+    def _geom_points(self, g: int) -> np.ndarray:
+        """A geom's points in the world's frame: its mesh's vertices, or its centre."""
+        if self.m.geom_dataid[g] < 0 or self.m.geom_type[g] != mujoco.mjtGeom.mjGEOM_MESH:
+            return self.d.geom_xpos[g][None]
+        adr, n = self.m.mesh_vertadr[self.m.geom_dataid[g]], self.m.mesh_vertnum[self.m.geom_dataid[g]]
+        return self.m.mesh_vert[adr:adr + n] @ self.d.geom_xmat[g].reshape(3, 3).T + self.d.geom_xpos[g]
 
     def lighting(self) -> dict:
         """The room's lights (model.ROOM_LIGHT_GRID: each one's x, y), their diffuse share all

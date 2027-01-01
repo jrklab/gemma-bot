@@ -5,7 +5,7 @@ base) with its motor bus and wrist camera simulated (bus.py, camera.py) on one M
 Its calibration is ideal, written once to LeRobot's calibration folder (robots/so101_sim/
 so101_sim.json): no homing offset, each joint's range its model limits around tick 2047 (the
 URDF zero), so degrees read are the model's joint angles. The arm starts lying where the desk
-arm lies (configs/so101_desk/robot.toml [rest]), the torque off as after power-up.
+arm lay with the stock gripper (configs/so101_sim/robot.toml [rest]), the torque off as after power-up.
 """
 
 from __future__ import annotations
@@ -27,9 +27,10 @@ from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 logger = logging.getLogger(__name__)
 
 REPO = Path(__file__).resolve().parents[5]
-# The camera model (K, T_tcp_cam) the sim renders with: the desk wrist camera's, measured.
-CAMERA_CALIB = REPO / "configs" / "so101_desk" / "calib.json"
-REST = REPO / "configs" / "so101_desk" / "robot.toml"
+# The camera model (K, T_tcp_cam) the sim renders with: the desk wrist camera's on the stock gripper,
+# measured Nov 16 (copied into configs/so101_sim; the desk arm has carried ParaFlex since Dec 11).
+CAMERA_CALIB = REPO / "configs" / "so101_sim" / "calib.json"
+REST = REPO / "configs" / "so101_sim" / "robot.toml"
 
 
 @dataclass
@@ -38,13 +39,15 @@ class SO101SimConfig(SO101DeskConfig):
     id: str = "so101_sim"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)  # made by SO101Sim (its world)
     scene: str | None = str(REPO / "configs" / "so101_sim" / "scenes" / "brick_bowl.toml")  # the objects
+    # The camera model (and, beside it, robot.toml's [arm] model: model.arm_model) the world is made from.
+    calib: str = str(CAMERA_CALIB)
     # The servos' gains as on the desk (SO101DeskConfig): the same configure() writes them.
 
 
-def rest_pose() -> dict[str, float]:
-    """The desk arm's rest (degrees, robot.toml) as joint angles (rad) by the world's joint names;
-    the gripper closed."""
-    rest = tomllib.loads(REST.read_text())["rest"]
+def rest_pose(toml: Path = REST) -> dict[str, float]:
+    """The desk arm's rest (degrees, robot.toml; another robot's toml: its own) as joint angles
+    (rad) by the world's joint names; the gripper closed."""
+    rest = tomllib.loads(Path(toml).read_text())["rest"]
     return {k.removeprefix("arm_"): math.radians(v) for k, v in rest.items()} | {"gripper": 0.0}
 
 
@@ -111,7 +114,26 @@ class SO101Sim(Simulated, SO101Desk):
 
     def __init__(self, config: SO101SimConfig, world: SimWorld | None = None):
         super().__init__(config)  # the desk's: a Feetech bus on no port, replaced below
-        self._simulate(world or SimWorld(CAMERA_CALIB, start=rest_pose(), objects=scene_objects(config.scene)))
+        calib = Path(config.calib)
+        start = rest_pose(calib.parent / "robot.toml" if calib != CAMERA_CALIB else REST)
+        self._simulate(world or SimWorld(calib, start=start, objects=scene_objects(config.scene)))
+
+
+# --- the desk arm with the ParaFlex gripper ---
+
+# Its camera model: the desk wrist camera's lens on ParaFlex's mount (configs/so101_paraflex_sim).
+PARAFLEX_CALIB = REPO / "configs" / "so101_paraflex_sim" / "calib.json"
+
+
+@dataclass
+class SO101ParaflexSimConfig(SO101SimConfig):
+    id: str = "so101_paraflex_sim"
+    calib: str = str(PARAFLEX_CALIB)
+
+
+class SO101ParaflexSim(SO101Sim):
+    config_class = SO101ParaflexSimConfig
+    name = "so101_paraflex_sim"
 
 
 # --- LeKiwi ---

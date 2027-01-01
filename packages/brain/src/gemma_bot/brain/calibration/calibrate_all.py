@@ -111,14 +111,16 @@ MAX_LOAD_MARGIN = 1.2
 MIN_LOAD_SAMPLES = 50  # convention: fewer and a joint gets no proposal
 FIRST_SCENE_POSE_STEP = 2  # the first scene's poses: every other one
 CHECK_BAND_MM = 3.0  # convention: the touch's own scatter (1.5 mm) and step bracket, with room
-TOUCH_START_Z_M = DEFAULT_FLOOR_Z_M + 0.0609  # the TCP height the touches descend from (LeKiwi's -0.05)
+# The TCP height over the floor the touches descend from (LeKiwi's -0.05); a robot's own in its config
+# ([calibration] touch_start_m: the desk arm with ParaFlex points straight down at 6.1 cm only 17-23
+# cm out, its wrist flex at its limit beyond, Dec 13).
+TOUCH_START_Z_M = DEFAULT_FLOOR_Z_M + float(capture_cameras.CAL.get("touch_start_m", 0.0609))
 STEPS = ("coarse", "position", "fine", "floor", "gripper", "drive")
 DEFAULT_STEPS = ("coarse", "position", "fine", "floor", "gripper")  # the owner's (Nov 4): drive only when asked
 NEED_POSITION = ("fine", "floor", "gripper")  # with the base where the floor board reads well
 BASE_STEPS = ("position", "drive")
-# Not yet without a base: the gripper step lines up on its brick by driving the base (the desk
-# arm's comes with its own arm-based line-up, phase 3).
-NEED_BASE = (*BASE_STEPS, "gripper")
+# Without a base the gripper step reaches across to its brick with the arm (Dec 13: the desk arm).
+NEED_BASE = BASE_STEPS
 
 
 def plan_steps(asked: list[str] | tuple[str, ...], has_base: bool = True) -> list[str]:
@@ -397,8 +399,10 @@ def gripper(robot: Robot, board_pose: np.ndarray, cams: dict, out: Path, log: di
     widths it didn't measure kept from before) as soon as it's done;
     then the base back: its moves undone, refined by the front camera's boards where it sees
     them; the arm laid down."""
-    ref = boards.detect(robot.frame("front", after=time.time())[0])
-    measure = capture_cameras.front_measure(robot, ref, cams)
+    base = body.has_base(robot)
+    if base:
+        ref = boards.detect(robot.frame("front", after=time.time())[0])
+        measure = capture_cameras.front_measure(robot, ref, cams)
     moves: list = []
     try:
         points = calibrate_gripper.auto(robot, board_pose, out / "gripper", moves=moves)
@@ -410,12 +414,13 @@ def gripper(robot: Robot, board_pose: np.ndarray, cams: dict, out: Path, log: di
             "(its short and long side, as a pick grasps it); other widths kept from before",
         )
     finally:
-        print(f"back to the start: the step's base moves undone {undo_moves(robot, moves)}")
-        try:
-            capture_cameras.return_to_start(robot, measure)
-        except RuntimeError as e:
-            print(f"  not refined by the front camera ({e}): back by the base's own count only")
-            log.setdefault("gripper", {})["return"] = f"dead-reckoned only: {e}"
+        if base:
+            print(f"back to the start: the step's base moves undone {undo_moves(robot, moves)}")
+            try:
+                capture_cameras.return_to_start(robot, measure)
+            except RuntimeError as e:
+                print(f"  not refined by the front camera ({e}): back by the base's own count only")
+                log.setdefault("gripper", {})["return"] = f"dead-reckoned only: {e}"
         lay_down(robot)
     return log["gripper"]
 
@@ -538,7 +543,7 @@ def main() -> None:
     robot.description = robot.describe()
     asked = [a.strip() for a in args.steps.split(",") if a.strip()]
     if not body.has_base(robot) and args.steps == ",".join(DEFAULT_STEPS):
-        asked = [a for a in asked if a not in NEED_BASE]  # the desk arm's default: coarse, fine, floor
+        asked = [a for a in asked if a not in NEED_BASE]  # the desk arm's default: coarse, fine, floor, gripper
     try:
         steps = plan_steps(asked, has_base=body.has_base(robot))
     except ValueError as e:
@@ -589,7 +594,10 @@ def main() -> None:
                 log["cameras"]["scenes"] = [s.name for s in cams["scenes"]]
                 board_poses = cams["floor_board_pose"]
             saved = capture_cameras._cameras()
-            if board_poses is None and {"floor", "gripper"} & set(steps):
+            # The gripper step places its brick by the board only with a base to drive (the desk
+            # arm's brick: robot.toml [calibration] gripper_brick_m).
+            needs_board = "floor" in steps or ("gripper" in steps and body.has_base(robot))
+            if board_poses is None and needs_board:
                 board_poses = [board_pose_now(robot, saved).tolist()]
             loads.paused = True  # the touches and grasps press on purpose
             if "floor" in steps:
@@ -597,7 +605,7 @@ def main() -> None:
                 fl = floor(robot, board_poses, args.board_thickness, log)
             if "gripper" in steps:
                 print("\n=== 5. the gripper ===")
-                gripper(robot, np.asarray(board_poses[-1]), saved, out, log)
+                gripper(robot, None if board_poses is None else np.asarray(board_poses[-1]), saved, out, log)
             if "drive" in steps:
                 print("\n=== 6. drive (the wheel radius written when its legs agree; the rest reported) ===")
                 log["drive"] = drive_test.run(robot, saved)

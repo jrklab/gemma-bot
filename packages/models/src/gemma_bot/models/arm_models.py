@@ -3,6 +3,7 @@
 and the constants both sides plan and enforce with.
 
     so101_new_calib   the SO-101 (LeKiwi, the desk arm): 5 joints, the jaw in degrees
+    so101_paraflex    the SO-101 with the ParaFlex parallel gripper: the same joints, the servo in degrees
     piper             the AgileX PiPER with the Pika gripper: 6 joints, the jaws in mm
 
 One process drives or plans for one arm: the executor takes its model from its embodiment, the
@@ -14,7 +15,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 
-from gemma_bot.models import piper_kinematics, so101, so101_kinematics
+from gemma_bot.models import piper_kinematics, so101, so101_kinematics, so101_paraflex
 from gemma_bot.models.chain import Chain
 
 
@@ -37,6 +38,9 @@ class ArmModel:
     # Half the jaws' extent across the approach in the closing plane's normal (the TCP's x): tilted,
     # their tips' far corner sits this times cos(pitch) below the tips' centre line. 0: not counted.
     jaw_half_width_m: float = 0.0
+    # On Feetech servos, calibrated in ticks (the motors' calibration file; the brain's Calibration
+    # reads it from /v1/calibration): the SO-101 with either gripper. False: the executor speaks degrees.
+    feetech: bool = False
     stall_thresholds: dict[str, float] = field(default_factory=dict)
 
     @property
@@ -61,7 +65,27 @@ SO101 = ArmModel(
     # NAMED_POSES had it (arm.py: its history).
     rest={"arm_shoulder_pan": -1.23, "arm_shoulder_lift": -99.77, "arm_elbow_flex": 81.29, "arm_wrist_flex": 52.65,
           "arm_wrist_roll": 88.25},
+    feetech=True,
     stall_thresholds=dict(so101.STALL_LOAD_THRESHOLDS),
+)
+
+# The SO-101 with ParaFlex (so101_paraflex): the stock arm's joints, speeds, poses and stall
+# thresholds; its TCP between the fins, both jaws moving. The gripper stays the servo's angle on the
+# wire (the robot's gripper curve turns it into mm, as the stock jaw's).
+SO101_PARAFLEX = ArmModel(
+    name="so101_paraflex",
+    kin=so101_paraflex.CHAIN,
+    pan=SO101.pan,
+    roll=SO101.roll,
+    max_joint_speed_dps=SO101.max_joint_speed_dps,
+    jaw_tip_offset_m=so101_paraflex.JAW_TIP_OFFSET_M,
+    gripper_units="deg",
+    ready=dict(SO101.ready),
+    rest=dict(SO101.rest),
+    parallel_jaws=True,
+    jaw_half_width_m=so101_paraflex.JAW_HALF_WIDTH_M,
+    feetech=True,
+    stall_thresholds=dict(SO101.stall_thresholds),
 )
 
 PIPER = ArmModel(
@@ -88,7 +112,7 @@ PIPER = ArmModel(
     jaw_half_width_m=0.008,
 )
 
-MODELS = {m.name: m for m in (SO101, PIPER)}
+MODELS = {m.name: m for m in (SO101, SO101_PARAFLEX, PIPER)}
 
 
 def get(name: str) -> ArmModel:

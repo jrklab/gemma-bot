@@ -40,6 +40,7 @@ from gemma_bot.brain import body, params as prm
 from gemma_bot.brain.arm import (
     ARM,
     FLOOR_CLEARANCE_M,
+    GRIPPER,
     JAW_TIP_OFFSET_M,
     JOINT_LIMIT_MARGIN_DEG,
     NAMED_POSES,
@@ -97,6 +98,7 @@ class Skills:
         self.robot, self.arm, self.geom, self.log = robot, arm, geom, log
         self.main, self.fast = main, fast  # box models: the main one (26B) and the fast one (E2B)
         self.roll = 0.0
+        self.gripping: str | None = None  # the object the jaws last closed on (actions.close), until they open
         self.hover_pitch = GRASP_PITCH  # the gripper's tilt at the last hover_at (actions.hover_at)
         self.seen: dict[str, Detection] = {}  # the last detection of each object, per camera
         self.jaws = JawOutline(prm.JAW_COLOUR)  # the jaws as the wrist frames since the last grip show them
@@ -759,6 +761,7 @@ class Skills:
         The Pi works in degrees; the jaw opening in mm comes from calibrate_gripper.py."""
         self.jaws.reset()  # the moving jaw moves
         if how == "open":
+            self.gripping = None
             mm = prm.OPEN_WIDTH.value if width is None else width
             res = self.robot.gripper(self.geom.gripper_deg(mm)).get("result", {})
             return Result(True, data={**res, "mm": round(mm, 1)})
@@ -773,12 +776,31 @@ class Skills:
             return Result(False, f"closed to {mm} mm without holding anything", {**res, "mm": mm, "held": False})
         return Result(True, data={**res, "mm": mm, "held": True})
 
+    def _seen_in_jaws(self, obj: str) -> bool:
+        """The wrist camera finds `obj` over the gap between the jaws (geometry.jaw_gap_uv)."""
+        det = self.find(obj, "wrist")
+        gap = self.geom.jaw_gap_uv()
+        seen = bool(det is not None and gap is not None and det.box[0] <= gap[0] <= det.box[2] and det.box[1] <= gap[1] <= det.box[3])
+        self.ev("held_seen", obj=obj, seen=seen, box=None if det is None else [round(float(v), 3) for v in det.box],
+                gap=None if gap is None else [round(float(v), 3) for v in gap])
+        return seen
+
     def held(self) -> bool:
         """The Pi's hold watch has the jaws closed on something (state "holding"; it clears when
         they open and says "dropped" when they close further), and they stopped short of
         closed-empty. The motor reading alone isn't enough: open jaws read high too (Oct 27
         place-in said "still holding" after opening, with the brick in the cup)."""
         st = self.robot.status()
+        if self.geom.held_load is not None:
+            # A compliant gripper (calib.json gripper_held_load): its fins wrap what they close on and
+            # the servo closes nearly as far as on nothing, so the Pi's stall never fires on a narrow
+            # object; the servo pushing on something is what tells. Open or closed empty it isn't.
+            if float((st.get("loads") or {}).get(GRIPPER, 0.0)) >= self.geom.held_load:
+                return True
+            # Thin, the fins press on each other past it and the load reads as empty (Dec 13, a 7.5 mm
+            # pencil held at loads 84 then 64, empty 60): held if the wrist camera sees it between them.
+            obj = getattr(self, "gripping", None)
+            return obj is not None and self._seen_in_jaws(obj)
         hold = st.get("gripper_hold") or {}
         deg = st["joints"]["arm_gripper"]
         if hold.get("state") != "holding":

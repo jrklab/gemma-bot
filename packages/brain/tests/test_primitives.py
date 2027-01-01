@@ -16,6 +16,7 @@
 web_server simulation), measured moves, the settle, grip and the base."""
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -333,6 +334,49 @@ def test_an_object_taken_out_of_the_jaws_outside_auto_mode_is_not_held():
     assert not sk.held()
     sk.robot = R(10.4)  # still on it, a little past where it stopped
     assert sk.held()
+
+
+def test_a_compliant_grippers_hold_is_its_load_not_its_angle():
+    # ParaFlex (Dec 13, runs/20261213-paraflex-loads): its fins wrap the brick, the servo closes to
+    # 2.3 deg on the 15.8 mm side (1.05 on nothing) without the Pi's stall; loads 60 empty, 120 and
+    # 174 held, the threshold 90 midway (calib.json gripper_held_load).
+    class R:
+        def __init__(self, deg, load):
+            self.st = {"joints": {"arm_gripper": deg}, "loads": {"arm_gripper": load}, "gripper_hold": None}
+
+        def status(self):
+            return self.st
+
+    sk = Skills.__new__(Skills)
+    sk.wrist_at = {}
+    sk.geom = geom(-0.11)
+    sk.geom.held_load = 90.0
+    for deg, load, want in ((2.37, 120, True), (3.6, 176, True), (1.05, 60, False), (100.0, 0, False)):
+        sk.robot = R(deg, load)
+        assert sk.held() is want, (deg, load)
+
+
+def test_a_thin_object_in_a_compliant_grippers_fins_is_held_when_the_camera_sees_it_there():
+    # Dec 13, run 20261213T182932-skills-pick: a pencil held at load 84 then 64 (empty 60); in the wrist
+    # frame it lay over the jaw tips, (0.467, 0.617) on the real arm.
+    class R:
+        def status(self):
+            return {"joints": {"arm_gripper": 1.14}, "loads": {"arm_gripper": 64}, "gripper_hold": None}
+
+    sk = Skills.__new__(Skills)
+    sk.wrist_at, sk.robot, sk.geom = {}, R(), geom(-0.11)
+    sk.geom.held_load = 90.0
+    sk.geom.jaw_gap_uv = lambda: np.array([0.467, 0.617])
+    sk.ev = lambda *a, **k: None
+    # the pencil as seen at rest, and at the landing (run 20261213T185223: down to the tips only)
+    seen = {"pencil": [0.44, 0.30, 0.50, 0.85], "pencil at the landing": [0.445, 0.485, 0.506, 0.631],
+            "elsewhere": [0.05, 0.1, 0.2, 0.3]}
+    sk.find = lambda obj, cam="wrist", **k: None if obj not in seen else SimpleNamespace(box=seen[obj])
+    sk.gripping = None
+    assert not sk.held()  # nothing closed on: no look
+    for obj, want in (("pencil", True), ("pencil at the landing", True), ("elsewhere", False), ("ball", False)):
+        sk.gripping = obj
+        assert sk.held() is want, obj
 
 
 def test_the_gripper_opening_in_mm_follows_the_measured_curve():

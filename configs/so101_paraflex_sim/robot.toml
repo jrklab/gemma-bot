@@ -1,0 +1,70 @@
+# The simulated desk arm with the ParaFlex gripper (embodiments/sim: SO101ParaflexSim, MuJoCo;
+# executor: so101-paraflex-sim-server on :8006). The desk arm's values (configs/so101_sim, copied
+# Dec 11) but for the gripper: ParaFlex's parallel jaws (gemma_bot.models.so101_paraflex).
+
+[executor]
+url = "http://127.0.0.1:8006"  # so101-paraflex-sim-server, on this computer
+
+[arm]
+model = "so101_paraflex"   # gemma_bot.models.arm_models: the TCP between the fins, both jaws moving
+grasp_pitch_deg = 90.0     # straight down: the SO-101's grasp (the PiPER's tilts, configs/piper_sim)
+# Straight down, ParaFlex's fin tips reach at most 6.0 cm over the table, 20-22 cm out; 5.0 cm or
+# more 16-24 cm out (Dec 11, so101_paraflex's IK; ParaFlex's README: "about 6 cm"). The stock
+# gripper's: 8.5 cm, 7 cm hover. The reach point at the middle, the hover a cm under the top.
+reach_point_x_m = 0.20     # where an object is picked from, arm x
+hover_height_m = 0.05      # fin tips over the table for the first look and servo
+free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
+near_speed_mps = 0.02
+# The owner's (Nov 15): this arm's whole calibrated roll range (-138..147 deg, its stops swept by the
+# self-calibration); held to rest +/-90 as LeKiwi's cabling needs, 31 deg of brick angles had no roll.
+roll_from_rest_deg = 180.0
+fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't catch a target
+
+[gripper]                  # ParaFlex: parallel jaws, black TPU Fin Ray fins on a red body
+jaw_depth_m = 0.055        # the fins' free length past their holders (ParaFlex's README)
+empty_max_mm = 5.0         # as the stock gripper's: closed on nothing the fins meet (0 mm)
+close_speed_dps = 39.0     # the servo's, as the stock gripper's
+# The fins are black, but their red PLA holders sit in the wrist view's bottom corners: masked as
+# jaw (vision.JAW_HUES), as the stock red jaw was. Unmasked, the calibration's colour search took
+# them for the brick and chased them (Dec 13, runs/20261213T174316-calibrate_all).
+jaw_colour = "red"
+
+[base]                     # unused: this robot has no base (its description says so); kept for params' keys
+speed_mps = 0.12
+turn_dps = 40.0
+min_turn_deg = 3.0
+
+[body]
+# No robot body around the arm: the table is what it must keep clear of, and it is the floor.
+front_x_m = 0.0
+top_z_m = 0.0
+# The table in the arm's base frame before a floor calibration: the arm's base stands on it, the
+# URDF's base frame at the base's underside, so ~0 (cautious: the self-calibration's probe sweeps
+# keep their clearance above this). calibrate_floor measures it.
+floor_z_m = 0.0
+
+[rest]
+# The real desk arm's with ParaFlex (configs/so101_desk [rest], Dec 12: set down by hand and read in
+# its calibration): the sim's arm starts lying there, as the real one does.
+arm_shoulder_pan = -1.14
+arm_shoulder_lift = -104.6
+arm_elbow_flex = 90.1
+arm_wrist_flex = 58.3
+arm_wrist_roll = 0.0
+
+[calibration]
+# The wrist camera's calibration scene (calibration/capture_cameras.py), from the Nov 15 plan check:
+# with its gripper straight down this arm reaches 6-8 cm above the table, 16-22 cm out (LeKiwi's
+# views, 11 and 14 cm above its floor, are out of its reach); from these poses LeKiwi's wrist
+# camera model sees 22-46 of the floor board's 54 corners. No upright board: tilted views instead.
+board_x_m = 0.20          # the floor board's centre, in front of the arm's base
+down_heights_m = [0.05, 0.04]  # straight down under ParaFlex's 6 cm reach (the stock's: 8, 6)
+upright_board = false
+touch_reach_m = [0.16, 0.24]  # the table touches (calibrate_all.py floor), gripper straight down
+shapes = [                # name, x past the board's centre (m), TCP height (m), pitch (deg)
+    ["low", 0.03, 0.06, 50.0],
+    ["far", 0.06, 0.09, 70.0],
+    ["near", -0.04, 0.10, 70.0],
+    ["tilt 60", 0.0, 0.10, 60.0],
+    ["tilt 45", -0.03, 0.12, 45.0],
+]

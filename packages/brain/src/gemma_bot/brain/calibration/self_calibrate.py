@@ -23,7 +23,7 @@ the zeros it can see.
     uv run python -m gemma_bot.brain.calibration.self_calibrate bootstrap          # the arm at rest
     uv run python -m gemma_bot.brain.calibration.self_calibrate probe gripper      # one joint per run
     uv run python -m gemma_bot.brain.calibration.self_calibrate probe wrist_roll ... shoulder_lift
-    uv run python -m gemma_bot.brain.calibration.self_calibrate write [--dry-run]  # zeros and ranges, saved
+    uv run python -m gemma_bot.brain.calibration.self_calibrate write [--dry-run] [joints]  # zeros and ranges, saved
     uv run python -m gemma_bot.brain.calibration.self_calibrate restore            # the calibration from before
 
 The Pi's web service must run with --allow-uncalibrated (it starts on a provisional calibration
@@ -380,9 +380,17 @@ def bootstrap(robot: Robot, joints: list[str] | None = None, keep: tuple[str, ..
     return reply
 
 
+def _within_limits(arm: Arm, pose: dict[str, float]) -> dict[str, float]:
+    """The pose's arm joints held within their calibrated limits: the arm lies past the shoulder
+    lift's (Dec 12, the desk arm with ParaFlex: at -104.4, the URDF's limit -100), and the executor
+    refuses a goal outside them (as rest_within_limits for a write)."""
+    lim = {j: arm.calib.limits(j) for j in IK_ARM_JOINTS}
+    return {j: min(max(pose[j], lim[j][0]), lim[j][1]) for j in IK_ARM_JOINTS}
+
+
 def _move(arm: Arm, pose: dict[str, float], what: str) -> None:
     cur = arm.targets()
-    goal = {**cur, **{j: pose[j] for j in IK_ARM_JOINTS}}
+    goal = {**cur, **_within_limits(arm, pose)}
     arm.check_clear(cur, goal, what)
     arm.robot.joints(goal, speed=MOVE_SPEED)
 
@@ -398,7 +406,7 @@ def lie_down(arm: Arm, pose: dict[str, float], what: str) -> None:
         if not prm.ROBOT_REST:
             raise
     arm.reset("rest")
-    goal = {**arm.targets(), **{j: pose[j] for j in IK_ARM_JOINTS}}
+    goal = {**arm.targets(), **_within_limits(arm, pose)}
     lowest = float(arm_points(arm.calib.q(goal))[:, 2].min())
     arm.robot.joints(goal, speed=MOVE_SPEED, z_min=min(arm.joint_z_min(), lowest - 0.005))
 
@@ -436,6 +444,19 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
     pose = reached = None
     try:
         for d in (-1, +1):
+            if joint == GRIPPER:
+                # Where the arm lies (it's bootstrapped at rest): no arm move. ParaFlex lies 2 cm over
+                # the table with its fins pointing down; any move of the folded arm brings them closer.
+                r = robot.run({"cmd": "probe", "joint": joint, "direction": d, "speed": PROBE_SPEED,
+                               "torque": PROBE_TORQUE, "max_travel": GRIPPER_TRAVEL_DEG, "units": "deg"},
+                              timeout=60.0)
+                found["+" if d > 0 else "-"] = stop = r["result"]["stop_deg"]
+                print(f"{joint} {'+' if d > 0 else '-'}: end at {stop:.1f} deg (torque {PROBE_TORQUE:.2f}, "
+                      f"load {r['result']['load']:.0f})")
+                state = _load()
+                state.setdefault("ends", {})[joint] = {**state["ends"].get(joint, {}), **found}
+                _save(state)
+                continue
             try:
                 pose = probe_pose(joint, d, arm.floor_z)
             except PlanError as e:
@@ -488,7 +509,8 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
         try:
             if reached is not None:
                 _retrace(arm, joint, reached)
-            _move(arm, REST, "back to rest")
+            if joint != GRIPPER:
+                lie_down(arm, REST, "back to rest")
         except (RobotError, PlanError) as e:
             print(f"back to rest failed: {e} -- the arm is holding where it is")
     return found
@@ -517,20 +539,23 @@ def _end(ends: dict[str, float], side: str) -> str:
     return f"{ends[side]:7.1f}" if side in ends else "    n/a"  # not probed: its URDF limit
 
 
-def write(robot: Robot, dry_run: bool) -> None:
+def write(robot: Robot, dry_run: bool, joints: list[str] | None = None) -> None:
+    """joints: only these (e.g. a new gripper's and the roll it turned, Dec 12): the others keep
+    the calibration the motors have, their zeros corrected since (correct) included."""
     state = _load()
-    missing = [j for j in ORDER if j not in state.get("ends", {}) and j not in FULL_TURN]
+    order = [j for j in ORDER if joints is None or j in joints]
+    missing = [j for j in order if j not in state.get("ends", {}) and j not in FULL_TURN]
     if missing:
         raise SystemExit(f"probe these first: {', '.join(missing)}")
     # A full-turn joint: its range the URDF's (final_calibration, an end not probed).
-    ends = {**{j: {} for j in FULL_TURN}, **state["ends"]}
+    ends = {j: e for j, e in {**{j: {} for j in FULL_TURN}, **state["ends"]}.items() if j in order}
     # The ends were read in the provisional calibration (bootstrap): from it, not whatever the motors
     # carry now (Nov 15: a second write, after the first had saved the final one, read the gripper's
     # ends a whole range off and refused).
     cal = robot.calibration()["joints"]
     cal = {j: {**c, **state.get("provisional", {}).get(j, {})} for j, c in cal.items()}
     new, zeros = final_calibration(cal, ends)
-    for j in ORDER:
+    for j in order:
         print(
             f"  {j:18s} ends {_end(ends[j], '-')} {_end(ends[j], '+')}  zero {zeros.get(j, 0.0):+5.1f} deg"
             f"  -> offset {new[j]['homing_offset']}, range {new[j]['range_min']}..{new[j]['range_max']}"
@@ -605,6 +630,7 @@ def main() -> None:
     )
     w = sub.add_parser("write")
     w.add_argument("--dry-run", action="store_true")
+    w.add_argument("joints", nargs="*", help="only these, e.g. gripper wrist_roll (default: all)")
     c = sub.add_parser("correct")
     c.add_argument("offsets", nargs="+", metavar="JOINT=DEG", help="e.g. elbow_flex=-4.12")
     sub.add_parser("restore")
@@ -621,7 +647,7 @@ def main() -> None:
             for name in args.joints:
                 probe_joint(robot, name if name.startswith("arm_") else f"arm_{name}")
         elif args.step == "write":
-            write(robot, args.dry_run)
+            write(robot, args.dry_run, [n if n.startswith("arm_") else f"arm_{n}" for n in args.joints] or None)
         elif args.step == "correct":
             offsets = {}
             for item in args.offsets:

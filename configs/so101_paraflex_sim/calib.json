@@ -1,0 +1,114 @@
+{
+  "cameras": {
+    "value": {
+      "wrist": {
+        "K": [
+          [
+            547.5590674467197,
+            0.0,
+            304.19822357664754
+          ],
+          [
+            0.0,
+            547.1420604051733,
+            244.96008602894364
+          ],
+          [
+            0.0,
+            0.0,
+            1.0
+          ]
+        ],
+        "dist": [
+          -0.4300711860321589,
+          0.18904860712245525,
+          0.0,
+          0.0,
+          0.0
+        ],
+        "T_tcp_cam": [
+          [
+            4.7e-06,
+            0.9061082,
+            0.423046,
+            -0.0618748
+          ],
+          [
+            -1.0,
+            1.8e-06,
+            7.2e-06,
+            -6.2e-06
+          ],
+          [
+            5.8e-06,
+            -0.423046,
+            0.9061082,
+            -0.0868859
+          ],
+          [
+            0.0,
+            0.0,
+            0.0,
+            1.0
+          ]
+        ]
+      },
+      "floor_z": 0.0
+    },
+    "meaning": "the wrist camera: its lens (K, dist) and its pose in the TCP frame (T_tcp_cam, OpenCV axes); floor_z: the table in the arm's frame as the cameras see it (the sim's table, z = 0)",
+    "method": "K and dist: the desk arm's wrist camera, measured (configs/so101_sim/calib.json, the same module); T_tcp_cam: ParaFlex's camera mount as its model places the lens (FrederikHasecke/paraflex-gripper@1f6a936 simulation/so101_paraflex.xml wrist_cam, the camera module's upstream pose, 26.3 mm along its axis), in so101_paraflex's TCP frame. Not measured: the real arm's calibrate_all replaces it",
+    "date": "2026-12-11"
+  },
+  "floor_tcp_z_m": {
+    "value": 0.0093,
+    "unit": "m",
+    "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
+    "method": "the model's: the fin tips (JAW_TIP_OFFSET_M past the TCP) on the table at z = 0; not measured",
+    "date": "2026-12-11"
+  },
+  "gripper_opening": {
+    "value": {
+      "curve": [
+        [
+          0.0,
+          0.0
+        ],
+        [
+          8.4,
+          0.0
+        ],
+        [
+          20,
+          4.7
+        ],
+        [
+          40,
+          12.79
+        ],
+        [
+          60,
+          20.89
+        ],
+        [
+          80,
+          28.98
+        ],
+        [
+          100,
+          37.08
+        ],
+        [
+          120,
+          45.17
+        ],
+        [
+          131.92,
+          50.0
+        ]
+      ]
+    },
+    "meaning": "jaw opening (mm, at the fin tips) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
+    "method": "the model's rack and pinion (so101_paraflex.opening_mm: 2 x (JAW_CLOSED_M + PINION_RADIUS_M x angle)); 0 until the fins meet at 8.4 deg. Not measured in the sim's physics yet (sim/calibrate.py is the stock jaw's)",
+    "date": "2026-12-11"
+  }
+}

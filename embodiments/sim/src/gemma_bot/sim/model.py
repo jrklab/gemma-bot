@@ -6,6 +6,11 @@ The arm model is TheRobotStudio/SO-ARM100's Simulation/SO101/so101_new_calib.xml
 from. Its meshes are ~16 MB, each over the repo's large-file limit, so they aren't in git:
 fetch() downloads the pinned commit's files once into ~/.cache/gemma-bot/so101_model/<commit>/.
 
+With the ParaFlex gripper (robot.toml [arm] model "so101_paraflex"), the arm is ParaFlex's own MJCF
+(FrederikHasecke/paraflex-gripper, simulation/so101_paraflex.xml, Apache-2.0; built from the same
+SO-ARM100 commit), fetched the same way (fetch_paraflex): its Fin Ray fins bend as its author fitted
+them; paraflex_arm() drives its jaws from a servo hinge, as the stock gripper's.
+
 World frame = the arm's base frame (so101_kinematics): x forward, z up, the table at z = 0.
 """
 
@@ -47,6 +52,82 @@ def fetch(cache: Path = CACHE) -> Path:
             f"https://raw.githubusercontent.com/{REPO}/{COMMIT}/LICENSE", timeout=60).read())
         xml.write_text(text)  # last: a complete folder is one with the xml
     return cache
+
+
+PARAFLEX_XML = "so101_paraflex.xml"
+
+
+def paraflex_cache() -> Path:
+    from gemma_bot.models import so101_paraflex
+
+    return Path.home() / ".cache" / "gemma-bot" / "paraflex_model" / so101_paraflex.PARAFLEX_COMMIT
+
+
+def fetch_paraflex(cache: Path | None = None) -> Path:
+    """ParaFlex's SO-101 MJCF, the meshes it names and its licence and notices, downloaded once; the
+    folder holding them (the xml's meshdir "assets" beside it)."""
+    from gemma_bot.models import so101_paraflex
+
+    cache = paraflex_cache() if cache is None else cache
+    xml = cache / PARAFLEX_XML
+    if not xml.exists():
+        base = f"https://raw.githubusercontent.com/{so101_paraflex.PARAFLEX_REPO}/{so101_paraflex.PARAFLEX_COMMIT}"
+        cache.mkdir(parents=True, exist_ok=True)
+        text = urllib.request.urlopen(f"{base}/simulation/{PARAFLEX_XML}", timeout=60).read().decode()
+        for mesh in sorted(set(re.findall(r'file="([^"]+)"', text))):
+            out = cache / "assets" / mesh
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(urllib.request.urlopen(f"{base}/simulation/assets/{mesh}", timeout=120).read())
+        for name in ("LICENSE", "NOTICE"):
+            (cache / name).write_bytes(urllib.request.urlopen(f"{base}/{name}", timeout=60).read())
+        xml.write_text(text)  # last: a complete folder is one with the xml
+    return cache
+
+
+# ParaFlex's print on the desk arm (the owner's photo, Dec 11): a red body, black TPU fins.
+PARAFLEX_RGBA = {"paraflex_pla": "0.80 0.10 0.15 1", "paraflex_tpu": "0.06 0.06 0.06 1"}  # convention: by eye
+# The servo's own joint dynamics (TheRobotStudio's sts3215 class), which ParaFlex's model reflected
+# onto the left jaw through the pinion (armature 208.227, damping 228.59, friction 4.48 there).
+SERVO_JOINT = 'armature="0.028" damping="0.0307" frictionloss="0.052"'
+# The servo's force cap at the pinion: ParaFlex's fit to its measured grip (0.171622 N m, 7.4 N between
+# the fins), doubled because the sim's bus writes the gripper's torque limit at half (bus.GRIPPER_TORQUE_LIMIT).
+PARAFLEX_FORCE_NM = 2 * 0.171622
+
+
+def paraflex_arm(folder: Path) -> str:
+    """ParaFlex's MJCF with its jaws driven as the stock gripper is: a hinge joint "gripper" (the
+    servo's angle from the closed end, 0..SERVO_RANGE_RAD) under a position actuator of that name,
+    the left jaw tied to it through the pinion (an equality: jaw = JAW_CLOSED_M + PINION_RADIUS_M x
+    angle) and the right jaw to the left as before; the servo's dynamics on the hinge, not reflected
+    onto the jaw. Coloured as the owner's print."""
+    from gemma_bot.models import so101_paraflex as pf
+
+    arm = (folder / PARAFLEX_XML).read_text().replace('meshdir="assets"', f'meshdir="{folder / "assets"}"')
+    left = re.search(r'<joint name="paraflex_left_jaw"[^>]*/>', arm).group(0)
+    jaw = re.sub(r' armature="[^"]+"', ' armature="0.01"', left)
+    jaw = re.sub(r' damping="[^"]+"', ' damping="0.1"', jaw)
+    jaw = re.sub(r' frictionloss="[^"]+"', "", jaw)
+    arm = arm.replace(left, jaw, 1)
+    site = re.search(r'<site name="gripperframe"[^>]*/>', arm).group(0)
+    hinge = (f'<body name="paraflex_servo"><inertial pos="0 0 0" mass="0.001" diaginertia="1e-8 1e-8 1e-8"/>'  # convention: massless
+             f'<joint name="gripper" type="hinge" axis="0 0 1" range="0 {pf.SERVO_RANGE_RAD}" {SERVO_JOINT}/></body>')
+    arm = arm.replace(site, site + "\n                " + hinge, 1)
+    arm = arm.replace("</equality>", f'  <joint name="paraflex_drive" joint1="paraflex_left_jaw" joint2="gripper" '
+                      f'polycoef="{pf.JAW_CLOSED_M} {pf.PINION_RADIUS_M:.8g} 0 0 0" solref="0.002"/>\n  </equality>', 1)
+    act = re.search(r'<general name="gripper"[^>]*/>', arm).group(0)
+    arm = arm.replace(act, f'<general name="gripper" class="sts3215" joint="gripper" ctrlrange="0 {pf.SERVO_RANGE_RAD}" '
+                      f'forcerange="-{PARAFLEX_FORCE_NM:.6g} {PARAFLEX_FORCE_NM:.6g}"/>', 1)
+    for name, rgba in PARAFLEX_RGBA.items():
+        arm = re.sub(rf'<material name="{name}" rgba="[^"]+"', f'<material name="{name}" rgba="{rgba}"', arm)
+    return arm
+
+
+def arm_model(calib_path: Path) -> str:
+    """The robot's arm model (its robot.toml [arm] model, beside its calib.json)."""
+    import tomllib
+
+    toml = Path(calib_path).parent / "robot.toml"
+    return tomllib.loads(toml.read_text()).get("arm", {}).get("model", "so101_new_calib") if toml.exists() else "so101_new_calib"
 
 
 def wrist_camera(calib_path: Path) -> dict:
@@ -223,27 +304,32 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
     """The world: the arm (its meshes from fetch()), lights, the wrist camera in the gripper body
     at the brain's TCP times T_tcp_cam; on a table at z = 0 (the desk), or for a robot with a base
     (base_of: LeKiwi) on its chassis in a room, the floor at z = 0, with the front camera."""
-    folder = fetch() if cache is None else cache
-    arm = (folder / ARM_XML).read_text()
-    arm = arm.replace('meshdir="assets"', f'meshdir="{folder / "assets"}"')
+    paraflex = arm_model(calib_path) == "so101_paraflex"
+    if paraflex:
+        arm = paraflex_arm(fetch_paraflex(cache))
+    else:
+        folder = fetch() if cache is None else cache
+        arm = (folder / ARM_XML).read_text()
+        arm = arm.replace('meshdir="assets"', f'meshdir="{folder / "assets"}"')
     cam = wrist_camera(calib_path)
     base = base_of(calib_path)
     # The TCP in the gripper body: the brain's (so101_kinematics, the URDF's gripper_frame_link).
     # The MJCF's gripperframe site has the same origin but is turned 90 deg about y (Nov 17: the
     # positions agree to 0.003 mm at 50 poses, the rotations by a constant 90 deg), and
     # T_tcp_cam was measured in the brain's frame.
-    from gemma_bot.models import so101_kinematics
+    # ParaFlex's: its gripperframe site is its URDF's gripper_frame_link, the arm model's TCP.
+    from gemma_bot.models import so101_kinematics, so101_paraflex
 
-    body_tcp = so101_kinematics._TCP_TRANSFORM
-    tcp = '<site group="3" name="gripperframe"'
+    body_tcp = (so101_paraflex.CHAIN if paraflex else so101_kinematics.CHAIN)._TCP_TRANSFORM
+    tcp = re.search(r'<site[^>]*name="gripperframe"', arm).group(0)
     camera = _camera("wrist", body_tcp @ cam["T_tcp_cam"], lens(cam["K"], cam["dist"]))
     arm = arm.replace(tcp, camera + "\n                " + tcp, 1)
     # The desk arm lies folded at shoulder lift -101.4 deg (robot.toml [rest]), past the CAD's
     # +/-100: the real arm's calibration and the CAD differ by that much.
-    arm = arm.replace('name="shoulder_lift" type="hinge" range="-1.7453292519943224 1.7453292519943366"',
-                      f'name="shoulder_lift" type="hinge" range="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
-    arm = arm.replace('joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-1.74533 1.74533"',
-                      f'joint="shoulder_lift" forcerange="-3.35 3.35" ctrlrange="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', 1)
+    joint = re.search(r'<joint [^>]*name="shoulder_lift"[^>]*/>', arm).group(0)
+    arm = arm.replace(joint, re.sub(r'range="[^"]+"', f'range="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', joint), 1)
+    act = re.search(r'<[a-z]+ [^>]*joint="shoulder_lift"[^>]*/>', arm).group(0)
+    arm = arm.replace(act, re.sub(r'ctrlrange="[^"]+"', f'ctrlrange="-{SHOULDER_LIFT_LIMIT} {SHOULDER_LIFT_LIMIT}"', act), 1)
     # No contacts between the arm's own links: each collides as its mesh's convex hull, and folded
     # the hulls overlap (the real arm never leans on itself; the executor keeps it apart).
     chassis_assets = ""
@@ -255,7 +341,7 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
         excludes += '\n    <exclude body1="world" body2="chassis"/>'
     # The desk arm's jaws are red (robot.toml jaw_colour), the model's yellow: the wrist camera sees
     # mostly them.
-    for part in ("moving_jaw_so101_v1_material", "wrist_roll_follower_so101_v1_material"):
+    for part in () if paraflex else ("moving_jaw_so101_v1_material", "wrist_roll_follower_so101_v1_material"):
         arm = re.sub(rf'<material name="{part}" rgba="[^"]+"', f'<material name="{part}" rgba="{jaw_rgba(calib_path)}"', arm)
     body = arm[arm.index("<mujoco"):]
     body = body[body.index(">") + 1: body.rindex("</mujoco>")]
@@ -263,6 +349,8 @@ def world_xml(calib_path: Path, cache: Path | None = None, objects: list[dict] |
     sizes = [v["size"] for v in lenses(calib_path).values()]
     offscreen = (max(w for w, _ in sizes), max(h for _, h in sizes))  # every camera's pinhole render fits
     xml = _world(body, excludes, objects, chassis_assets, room=room, offscreen=offscreen)
+    if paraflex:  # its fins collide as their segments' hulls (ParaFlex's model), not sliced
+        return xml
     assets, slices = _jaw_slices(xml)
     for _, mesh in JAWS:  # the hull off, the slices beside it in the same body
         hull = re.search(rf'<geom type="mesh" class="collision"[^>]*mesh="{mesh}"[^>]*/>', body).group(0)

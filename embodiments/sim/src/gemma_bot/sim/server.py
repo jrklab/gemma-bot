@@ -3,6 +3,7 @@ page) on robot.SO101Sim (the desk arm) or robot.LeKiwiSim, as the real ones run 
 LeKiwi. On their own ports, beside the desk arm's executor (8000):
 
     uv run so101-sim-server                    # http://127.0.0.1:8001
+    uv run so101-paraflex-sim-server           # http://127.0.0.1:8006: the desk arm with ParaFlex
     uv run lekiwi-sim-server                   # http://127.0.0.1:8004
     GEMMA_BOT_ROBOT=so101_sim uv run run-skills ...      # or lekiwi_sim
 """
@@ -13,10 +14,18 @@ import math
 from fastapi import Body, HTTPException
 
 from gemma_bot.executor import server
-from gemma_bot.sim.robot import LeKiwiSim, LeKiwiSimConfig, SO101Sim, SO101SimConfig
+from gemma_bot.sim.robot import (
+    LeKiwiSim,
+    LeKiwiSimConfig,
+    SO101ParaflexSim,
+    SO101ParaflexSimConfig,
+    SO101Sim,
+    SO101SimConfig,
+)
 
 PORT = 8001  # the web server's (the desk arm's executor is on 8000)
 LEKIWI_PORT = 8004  # (8003: the desk sim's trials)
+PARAFLEX_PORT = 8006
 
 
 def _make_robot(args: argparse.Namespace) -> SO101Sim:
@@ -91,6 +100,21 @@ SO101_SIM = server.Embodiment(
 )
 
 
+def _make_paraflex(args: argparse.Namespace) -> SO101ParaflexSim:
+    return SO101ParaflexSim(SO101ParaflexSimConfig(id=args.robot_id, scene=args.scene or None))
+
+
+SO101_PARAFLEX_SIM = server.Embodiment(
+    name="so101_paraflex_sim",
+    camera_mounts={"wrist": "arm"},
+    has_base=False,
+    make_robot=_make_paraflex,
+    defaults={"robot_id": "so101_paraflex_sim", "port_name": "sim"},
+    add_args=_add_args,
+    arm_model="so101_paraflex",
+)
+
+
 def _make_lekiwi(args: argparse.Namespace) -> LeKiwiSim:
     return LeKiwiSim(LeKiwiSimConfig(id=args.robot_id, scene=args.scene or None))
 
@@ -121,6 +145,10 @@ def _run(argv, embodiment, port) -> None:
 
 def main(argv: list[str] | None = None) -> None:
     _run(argv, SO101_SIM, PORT)
+
+
+def paraflex_main(argv: list[str] | None = None) -> None:
+    _run(argv, SO101_PARAFLEX_SIM, PARAFLEX_PORT)
 
 
 def lekiwi_main(argv: list[str] | None = None) -> None:

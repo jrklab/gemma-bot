@@ -4,14 +4,14 @@
       "wrist": {
         "K": [
           [
-            547.5590674467197,
+            558.3966582169749,
             0.0,
-            304.19822357664754
+            306.91185454992615
           ],
           [
             0.0,
-            547.1420604051733,
-            244.96008602894364
+            558.5982369388801,
+            242.9898131419623
           ],
           [
             0.0,
@@ -20,30 +20,30 @@
           ]
         ],
         "dist": [
-          -0.4300711860321589,
-          0.18904860712245525,
+          -0.43237576441758085,
+          0.18944191032564972,
           0.0,
           0.0,
           0.0
         ],
         "T_tcp_cam": [
           [
-            0.991169806690514,
-            0.12085474249525664,
-            0.05455772650591692,
-            -0.018791621980050636
+            -0.03629769978266648,
+            0.9048584074362266,
+            0.42416239753479223,
+            -0.06483392566470149
           ],
           [
-            -0.1325695591735674,
-            0.8945606432967896,
-            0.4268331845638995,
-            -0.06469736480347389
+            -0.9992057650103628,
+            -0.02587850943680567,
+            -0.030300856743413235,
+            0.0022926722585358494
           ],
           [
-            0.002779619688957076,
-            -0.43029685878569823,
-            0.902683159826052,
-            -0.09014724073883902
+            -0.016441294369455822,
+            -0.4249253643186117,
+            0.9050790675947336,
+            -0.10048195812642376
           ],
           [
             0.0,
@@ -54,50 +54,47 @@
         ]
       },
       "joint_offsets_deg": {},
-      "floor_z": -0.002120715491251421,
+      "floor_z": -0.002503621722638678,
       "floor_board_thickness_m": 0.00125
     },
     "meaning": "camera intrinsics (K, dist: OpenCV), the wrist camera's pose in the TCP frame and the front camera's pose in the arm base frame (metres); base_turn_centre: (x, y) the base turns about (m); floor_z: the floor under the floor board the cameras were placed against (its top less floor_board_thickness_m, a ruler's) (m); joint_offsets_deg: the zero offsets the solve assumed (deg, added to the measured angle; empty = none, the arm's own zeros)",
     "method": "solve_cameras.py on capture_cameras.py scenes: calibrateCamera, radial k1 k2 only (the front lens with the base sweep and the side board close-up); Park-Martin hand-eye refined with every corner's reprojection over all scenes, each with its own board poses; the front camera through each scene's wrist board, averaged",
-    "date": "2026-11-16",
+    "date": "2026-12-13",
     "log": [
-      "runs/20261116T222652-scene",
-      "runs/20261116T222725-scene"
+      "runs/20261213T171848-scene",
+      "runs/20261213T171934-scene"
     ],
     "rms_px": {
-      "wrist_lens": 0.41064147370243936,
+      "wrist_lens": 0.30585288783596726,
       "front_lens": null,
-      "wrist_scene": 1.8585076106614882
+      "wrist_scene": 1.903281111554571
     },
     "offset_spread_deg": null,
     "offsets_to_apply_deg": {}
   },
   "floor_tcp_z_m": {
-    "value": -0.0009,
+    "value": 0.0019,
     "unit": "m",
     "frame": "arm base (so101_kinematics), TCP pointing straight down, gripper closed",
     "method": "calibrate_all.py: touches on the floor (and on the floor board less its 1.25 mm)",
-    "date": "2026-11-16",
+    "date": "2026-12-13",
     "probes": [
       {
-        "x": 0.16,
-        "floor_tcp_z": 0.001,
-        "free_air_sag_mm": 0.8,
-        "coarse_contact_z": -0.0021,
+        "x": 0.187,
+        "floor_tcp_z": 0.0037,
+        "free_air_sag_mm": 1.6,
         "on": "board"
       },
       {
         "x": 0.2,
-        "floor_tcp_z": 0.0004,
-        "free_air_sag_mm": 1.3,
-        "coarse_contact_z": -0.0021,
+        "floor_tcp_z": 0.0031,
+        "free_air_sag_mm": 1.9,
         "on": "board"
       },
       {
         "x": 0.24,
-        "floor_tcp_z": -0.0004,
-        "free_air_sag_mm": 2.2,
-        "coarse_contact_z": -0.0021,
+        "floor_tcp_z": 0.0028,
+        "free_air_sag_mm": 2.3,
         "on": "board"
       }
     ],
@@ -105,75 +102,75 @@
       "made": true,
       "points": [
         {
-          "x": 0.16,
-          "touched_mm": -5.3,
-          "camera_mm": -1.2,
-          "diff_mm": -4.1
+          "x": 0.187,
+          "touched_mm": -2.6,
+          "camera_mm": 3.7,
+          "diff_mm": -6.3
         },
         {
           "x": 0.2,
-          "touched_mm": -5.9,
-          "camera_mm": -1.4,
-          "diff_mm": -4.5
+          "touched_mm": -3.2,
+          "camera_mm": 3.8,
+          "diff_mm": -7.0
         },
         {
           "x": 0.24,
-          "touched_mm": -6.7,
-          "camera_mm": -1.5,
-          "diff_mm": -5.2
+          "touched_mm": -3.5,
+          "camera_mm": 3.9,
+          "diff_mm": -7.4
         }
       ],
-      "worst_mm": 5.2,
+      "worst_mm": 7.4,
       "band_mm": 3.0,
       "pass": false
     }
   },
   "joint_stall_thresholds": {
     "value": {
-      "arm_shoulder_pan": 0.179,
-      "arm_shoulder_lift": 0.197,
-      "arm_elbow_flex": 0.3,
-      "arm_wrist_flex": 0.182,
-      "arm_wrist_roll": 0.11
+      "arm_shoulder_pan": 0.216,
+      "arm_shoulder_lift": 0.252,
+      "arm_elbow_flex": 0.425,
+      "arm_wrist_flex": 0.178,
+      "arm_wrist_roll": 0.096
     },
     "enabled": false,
     "meaning": "per arm joint, the load (fraction of the motor's full scale) above which a (nearly) still joint counts as stalled, proposed for gemma_bot.models.so101.STALL_LOAD_THRESHOLDS; not applied",
     "method": "calibrate_all.py: the 99.5 percentile of each joint's load while still over the run (probes and floor touches left out), times 1.5; at least the highest load times 1.2",
-    "date": "2026-11-16",
+    "date": "2026-12-13",
     "loads": {
       "arm_shoulder_pan": {
-        "n": 849,
-        "load_p": 119,
-        "load_max": 124,
-        "proposed": 0.179,
+        "n": 2699,
+        "load_p": 116,
+        "load_max": 180,
+        "proposed": 0.216,
         "current": 0.3
       },
       "arm_shoulder_lift": {
-        "n": 865,
-        "load_p": 129,
-        "load_max": 164,
-        "proposed": 0.197,
+        "n": 2773,
+        "load_p": 139,
+        "load_max": 210,
+        "proposed": 0.252,
         "current": 0.5
       },
       "arm_elbow_flex": {
-        "n": 858,
-        "load_p": 178,
-        "load_max": 250,
-        "proposed": 0.3,
+        "n": 2802,
+        "load_p": 218,
+        "load_max": 354,
+        "proposed": 0.425,
         "current": 0.5
       },
       "arm_wrist_flex": {
-        "n": 778,
-        "load_p": 106,
-        "load_max": 152,
-        "proposed": 0.182,
+        "n": 2349,
+        "load_p": 88,
+        "load_max": 148,
+        "proposed": 0.178,
         "current": 0.5
       },
       "arm_wrist_roll": {
-        "n": 778,
-        "load_p": 72,
-        "load_max": 92,
-        "proposed": 0.11,
+        "n": 2613,
+        "load_p": 64,
+        "load_max": 80,
+        "proposed": 0.096,
         "current": 0.3
       }
     }
@@ -182,139 +179,131 @@
     "value": {
       "curve": [
         [
-          1.8,
+          0.0,
           0.0
         ],
         [
-          7.5,
-          11.4
+          8.4,
+          0.0
         ],
         [
-          10.3,
-          15.8
+          20,
+          4.7
         ],
         [
-          22.86,
-          31.8
+          40,
+          12.79
         ],
         [
-          34.67,
-          47.8
+          60,
+          20.89
         ],
         [
-          42.36,
-          61.9
+          80,
+          28.98
         ],
         [
-          54.32,
-          81.1
+          100,
+          37.08
+        ],
+        [
+          120,
+          45.17
+        ],
+        [
+          131.92,
+          50.0
         ]
       ]
     },
-    "meaning": "jaw opening (mm, at the tips) against the gripper angle (deg open from its recorded closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
-    "method": "the desk arm's own closes up to 15.8 mm (median gripper angle where the jaws stopped, Nov 16-17 picks: on nothing 1.80 deg, 6 closes; a 2x4 brick on its side, 11.4 mm thick, 7.50 deg, 5 closes, 7.4-7.6; upright, its 15.8 mm short side, 10.30 deg, 92 closes, 10.1-10.6); wider, LeKiwi's calibrate_gripper points (no desk data yet). It replaced LeKiwi's whole curve, copied Nov 15, which read this arm's jaws 1-1.4 mm narrow and made the close's miss check reject a real hold on a brick on its side.",
-    "date": "2026-11-17",
+    "meaning": "jaw opening (mm, between the fin bases' holders) against the gripper angle (deg open from its closed end): straight between these [deg, mm] points; beyond the last, its last segment's slope",
+    "method": "ParaFlex's rack and pinion (so101_paraflex.opening_mm: 2 x (JAW_CLOSED_M + PINION_RADIUS_M x angle)); 0 until the fins meet at 8.4 deg. Not the angle a close stops at: the Fin Ray fins wrap the object, so the servo closes almost as far on it as on nothing (Dec 13, runs/20261213T175044-calibrate_all: nothing 1.23 and 1.32 deg, a 2x4 brick's 15.8 mm side 2.37 deg, not stalled; the sim's 2.1 against 0.7). The gripper step's curve from those ([[1.27, 0], [2.37, 15.8]]) was not kept: extended, it put 45 mm at 3 deg. The probe's travel 132.3 deg (the model's 131.9).",
+    "date": "2026-12-13",
     "points": [
       {
         "mm": 0.0,
         "what": "nothing",
-        "deg": 2.46,
+        "deg": 1.23,
         "stalled": false
       },
       {
         "mm": 0.0,
         "what": "nothing",
-        "deg": 1.76,
+        "deg": 1.32,
         "stalled": false
       },
       {
-        "mm": 61.9,
-        "deg": 42.36,
-        "stalled": false,
-        "what": "camera"
-      },
-      {
-        "mm": 81.1,
-        "deg": 54.32,
-        "stalled": false,
-        "what": "camera"
-      },
-      {
         "mm": 15.8,
         "what": "2x4 brick, short side",
-        "measured_mm": 16.4,
+        "measured_mm": 18.7,
         "angle_left_deg": 0.0,
-        "deg": 10.63,
-        "stalled": true
-      },
-      {
-        "mm": 15.8,
-        "what": "2x4 brick, short side",
-        "measured_mm": 16.4,
-        "angle_left_deg": 0.0,
-        "deg": 10.63,
-        "stalled": true
-      },
-      {
-        "mm": 31.8,
-        "what": "2x4 brick, long side",
-        "measured_mm": 31.8,
-        "angle_left_deg": 0.0,
-        "deg": 23.12,
-        "stalled": true
-      },
-      {
-        "mm": 31.8,
-        "what": "2x4 brick, long side",
-        "measured_mm": 31.3,
-        "angle_left_deg": 0.0,
-        "deg": 22.59,
-        "stalled": true
-      },
-      {
-        "mm": 47.8,
-        "deg": 34.8,
-        "stalled": true,
-        "what": "the 2x6 brick across its long side (6 studs)"
-      },
-      {
-        "mm": 47.8,
-        "deg": 34.54,
-        "stalled": true,
-        "what": "the 2x6 brick across its long side (6 studs)"
+        "deg": 2.37,
+        "stalled": false
       }
     ]
   },
-  "wrist_jaws": {
-    "value": {
-      "fixed_tip_v": 0.7,
-      "fixed_inner_u": 0.5563
-    },
-    "unit": "wrist image fraction (u right, v down)",
-    "meaning": "fixed jaw (right) in the wrist image: its tip row and its inner edge column just below the tip",
-    "method": "median of jaw_geometry over 10 saved wrist_look/wrist_pre_close frames",
-    "spread_mad": {
-      "fixed_tip_v": 0.001,
-      "fixed_inner_u": 0.0
-    },
-    "date": "2026-11-15"
-  },
-  "wrist_grasp_target": {
-    "value": [
-      0.5609,
-      0.6865
-    ],
-    "height_m": 0.0025,
-    "unit": "wrist image fraction (u right, v down) of the brick's box: its right edge and middle",
-    "meaning": "where the brick sits just before closing when held by its middle (owner's teach)",
-    "method": "teach_grasp.py: owner placed the light green block between the open jaws at the grasp height",
-    "box": [
-      0.4156,
-      0.525,
-      0.5609,
-      0.8479
-    ],
-    "date": "2026-11-15",
-    "log": "runs/20261115T231949-teach-grasp"
+  "gripper_held_load": {
+    "value": 90.0,
+    "unit": "Present_Load (0.1% of full torque), the gripper's, closed",
+    "meaning": "at and over this the closed gripper holds something (Skills.held): ParaFlex's fins wrap what they close on, so its angle barely tells (gripper_opening)",
+    "method": "midway between the most an empty close loaded and the least a held brick did: closes at the pick's speed (39 deg/s) to 0, the arm at rest, the load's median over 2 s after; the brick held between the fin tips by the owner",
+    "date": "2026-12-13",
+    "log": "runs/20261213-paraflex-loads/closes.jsonl",
+    "closes": [
+      {
+        "what": "nothing",
+        "deg": 1.05,
+        "load": 60,
+        "stalled": false
+      },
+      {
+        "what": "nothing",
+        "deg": 1.05,
+        "load": 60,
+        "stalled": false
+      },
+      {
+        "what": "nothing",
+        "deg": 1.05,
+        "load": 60,
+        "stalled": false
+      },
+      {
+        "what": "brick_short",
+        "deg": 2.37,
+        "load": 120,
+        "stalled": false
+      },
+      {
+        "what": "brick_short",
+        "deg": 2.37,
+        "load": 120,
+        "stalled": false
+      },
+      {
+        "what": "brick_short",
+        "deg": 2.29,
+        "load": 120,
+        "stalled": false
+      },
+      {
+        "what": "brick_long",
+        "deg": 3.6,
+        "load": 176,
+        "stalled": true
+      },
+      {
+        "what": "brick_long",
+        "deg": 3.52,
+        "load": 172,
+        "stalled": true
+      },
+      {
+        "what": "brick_long",
+        "deg": 3.52,
+        "load": 172,
+        "stalled": true
+      }
+    ]
   }
 }

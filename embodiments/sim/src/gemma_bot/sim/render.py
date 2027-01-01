@@ -22,9 +22,9 @@ from gemma_bot.models import so101_kinematics as kin
 from gemma_bot.sim import model
 
 REPO = Path(__file__).resolve().parents[5]
-CALIB = REPO / "configs" / "so101_desk" / "calib.json"
-# Where the desk arm lies folded on the table (its robot.toml [rest], degrees).
-REST = tomllib.loads((REPO / "configs" / "so101_desk" / "robot.toml").read_text())["rest"]
+CALIB = REPO / "configs" / "so101_sim" / "calib.json"
+# Where the desk arm lay folded on the table with the stock gripper (robot.toml [rest], degrees).
+REST = tomllib.loads((REPO / "configs" / "so101_sim" / "robot.toml").read_text())["rest"]
 
 
 def hover_joints(x: float, y: float, height: float = 0.07) -> np.ndarray:

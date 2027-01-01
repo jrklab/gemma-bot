@@ -41,7 +41,7 @@ from pathlib import Path
 import numpy as np
 
 from gemma_bot.brain import params as prm, paths
-from gemma_bot.brain.arm import ARM, tool_orientation
+from gemma_bot.brain.arm import ARM, JAW_TIP_OFFSET_M, tool_orientation
 from gemma_bot.brain.cameras import Cameras, on_plane, to_image
 
 MAKERS = {
@@ -81,6 +81,10 @@ class Geometry:
     look_target_height: float | None = None  # jaw tips above the floor for it
     gripper_curve: list | None = None  # [[deg, mm], ...]: calibrate_gripper.py
     fixed_jaw_u: float | None = None  # the fixed jaw's inner edge in the wrist image (calibrate_jaws.py)
+    # The gripper's load (Present_Load, 0.1% of full torque) at and over which a closed gripper holds
+    # something: a compliant gripper's (ParaFlex's fins wrap the object; its angle barely tells).
+    # None: the angle tells (the SO-101's rigid jaws, GRIPPER_EMPTY_MAX).
+    held_load: float | None = None
 
     @classmethod
     def load(
@@ -124,6 +128,7 @@ class Geometry:
             else None,
             gripper_curve=calib["gripper_opening"]["value"]["curve"] if "gripper_opening" in calib else None,
             fixed_jaw_u=calib["wrist_jaws"]["value"]["fixed_inner_u"] if "wrist_jaws" in calib else None,
+            held_load=calib["gripper_held_load"]["value"] if "gripper_held_load" in calib else None,
         )
         if g.grasp_target is None:  # no teach (the desk arm): where the camera model puts it
             g.grasp_target, g.grasp_box = modelled_grasp_target(g)
@@ -192,6 +197,14 @@ class Geometry:
         jaw tips `height` up (arm frame)."""
         cam = self.cams.wrist_pose(self.tcp_pose(height, roll_deg))
         return on_plane(self.cams.wrist, cam, uv, self.floor_seen_z + plane_h)
+
+    def jaw_gap_uv(self) -> np.ndarray:
+        """Where the middle of the jaw tips lies in the wrist image (fractions): the camera rides on
+        the gripper, so whatever the arm's pose. A held object shows there (Skills.held); nearer the
+        TCP the jaws hide it (Dec 13, run 20261213T185223-skills-pick: a held pencil seen down to
+        0.631, the tips at 0.616, the TCP at 0.662)."""
+        tcp = np.eye(4)  # convention: the TCP's own frame; the tips straight out along its z
+        return to_image(self.cams.wrist, self.cams.wrist_pose(tcp), [0.0, 0.0, JAW_TIP_OFFSET_M])
 
     def wrist_image(
         self, p, height: float, roll_deg: float = 0.0, dx: float = 0.0, dy: float = 0.0

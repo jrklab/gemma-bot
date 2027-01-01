@@ -73,7 +73,7 @@ def pick(sk: Skills, obj: str, drive: bool = True, start: str | None = None) -> 
         ("centre_low", lambda: sk.servo(obj, actions.jaw_goal(sk, obj))),
         ("open", lambda: actions.open_to_fit(sk, obj)),
         ("land", lambda: actions.land(sk, obj)),
-        ("close", lambda: actions.close(sk)),
+        ("close", lambda: actions.close(sk, obj)),
         ("lift", lambda: actions.lift(sk)),
     ]
     if start is not None:

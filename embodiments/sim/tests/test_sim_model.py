@@ -12,7 +12,7 @@ mujoco = pytest.importorskip("mujoco")
 from gemma_bot.models import so101_kinematics as kin  # noqa: E402
 from gemma_bot.sim import model  # noqa: E402
 
-CALIB = Path(__file__).resolve().parents[3] / "configs" / "so101_desk" / "calib.json"
+CALIB = Path(__file__).resolve().parents[3] / "configs" / "so101_sim" / "calib.json"
 
 
 @pytest.fixture(scope="module")

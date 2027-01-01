@@ -50,8 +50,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from gemma_bot.brain import actions, params as prm, paths, vision
-from gemma_bot.brain.arm import Arm
+from gemma_bot.brain import actions, body, params as prm, paths, vision
+from gemma_bot.brain.arm import ARM, Arm
 from gemma_bot.brain.client import JOINT_UNITS, Robot
 from gemma_bot.brain.geometry import Geometry, jaw_opening
 from gemma_bot.brain.goals import AngleGoal, JawGoal
@@ -246,12 +246,22 @@ def auto(robot, board_pose, out: Path, repeats: int = AUTO_REPEATS, moves: list 
         print(f"    nothing: closed at {[p['deg'] for p in points]} deg")
         brick_widest = max((p["deg"] for p in json.loads(CALIB.read_text()).get("gripper_opening", {}).get("points", [])
                             if p.get("what") != "camera"), default=0.0)
-        points += wide_end(sk, robot, wide, brick_widest + CAMERA_FROM_DEG)
+        if not ARM.parallel_jaws:  # the SO-101's moving jaw, measured by the camera (geometry.jaw_opening)
+            points += wide_end(sk, robot, wide, brick_widest + CAMERA_FROM_DEG)
         robot.gripper(wide)
-        _ok(sk.move("base", delta=(0.0, brick_side_y(board_pose))), "across to the brick")
+        if body.has_base(robot):
+            _ok(sk.move("base", delta=(0.0, brick_side_y(board_pose))), "across to the brick")
+        else:  # the desk arm: the arm over it, at the hover, where the robot's config places it (Dec 13)
+            xy = prm.ROBOT_CALIBRATION.get("gripper_brick_m")
+            if xy is None:
+                raise RuntimeError("no base: robot.toml [calibration] gripper_brick_m gives where the brick lies")
+            _ok(sk.move("arm", xy=tuple(xy), height=prm.HOVER_HEIGHT_M.value), "over the brick")
         if sk.find(BRICK, "wrist") is None:
             raise RuntimeError("no brick in the wrist camera's view right of the floor board")
-        _ok(actions.line_up(sk, BRICK), "line up")
+        if body.has_base(robot):
+            _ok(actions.line_up(sk, BRICK), "line up")
+        else:  # the arm over it, as the desk arm's pick reaches (chains.pick)
+            _ok(actions.reach(sk, BRICK), "reach")
         _square(sk)
         short_roll = sk.roll
         for side in ("short", "long"):

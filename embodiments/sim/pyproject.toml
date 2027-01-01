@@ -13,6 +13,7 @@ dependencies = ["gemma-bot-executor", "gemma-bot-feetech", "gemma-bot-lekiwi", "
 [project.scripts]
 so101-sim-server = "gemma_bot.sim.server:main"
 lekiwi-sim-server = "gemma_bot.sim.server:lekiwi_main"
+so101-paraflex-sim-server = "gemma_bot.sim.server:paraflex_main"
 piper-sim-server = "gemma_bot.sim.piper_server:main"
 
 [tool.setuptools.packages.find]

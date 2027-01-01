@@ -317,7 +317,7 @@ def open_to_fit(sk: Skills, obj: str) -> Result:
     return sk.grip("open", width=mm)
 
 
-def close(sk: Skills) -> Result:
+def close(sk: Skills, obj: str | None = None) -> Result:
     """Close the jaws on the object, noting how far it reaches below them: the jaw tips' height
     above the floor it stands on (what the release and the carry clear by). Held or not is the
     grip's own: the jaws stalled short of closed-empty, nothing dropped (Skills.grip).
@@ -327,6 +327,7 @@ def close(sk: Skills) -> Result:
     marker held below its widest, 15.0 mm against 17.9; runs 20261121T180841-sim-shapes,
     T215313-sim-shapes). Dropped (the owner, Nov 21)."""
     sk.held_below = max(sk.height(), 0.0)
+    sk.gripping = obj  # what a compliant gripper's hold is looked for (Skills.held)
     sk.frame("wrist", "pre_close")  # where the object is as the jaws close (Nov 5: a ball missed three times)
     return sk.grip("close")
 
@@ -362,8 +363,10 @@ def lift(sk: Skills) -> Result:
     up = carry_height(sk) - sk.height()
     roll = 0.0 if ARM.kin.free_yaw else None  # the turn every height reaches
     r = sk.move("arm", delta=(0.0, 0.0, up), roll=roll)
-    while not r.ok and up / 2 >= prm.FINAL_LOOK_HEIGHT_M.value:
-        up /= 2
+    while not r.ok and up > prm.FINAL_LOOK_HEIGHT_M.value:
+        # the floor itself the last try: halved past it, a lift that reached it was refused (Dec 13,
+        # ParaFlex 25 cm out: 4.8 cm out of reach, the 3 cm floor never tried; run 20261213T184516-skills-pick)
+        up = max(up / 2, prm.FINAL_LOOK_HEIGHT_M.value)
         r = sk.move("arm", delta=(0.0, 0.0, up), roll=roll)
     if not r.ok:
         return r

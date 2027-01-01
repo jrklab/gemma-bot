@@ -1,4 +1,5 @@
-# The SO-101 arm on a desk (no base, a wrist camera; executor: so101-desk-server). The values the
+# The SO-101 arm on a desk (no base, a wrist camera; executor: so101-desk-server --arm-model
+# so101_paraflex: the ParaFlex gripper since Dec 11, configs/so101_paraflex_sim its sim). The values the
 # brain's skills use that belong to this robot; brain/params.py reads them (GEMMA_BOT_ROBOT=
 # so101_desk). Measured values (calibration) are beside this file once the arm is calibrated.
 
@@ -6,12 +7,13 @@
 url = "http://127.0.0.1:8000"  # so101-desk-server, on this computer (the arm's USB is here)
 
 [arm]
+model = "so101_paraflex"   # gemma_bot.models.arm_models: the TCP between the fins, both jaws moving
 grasp_pitch_deg = 90.0     # straight down: the SO-101's grasp (the PiPER's tilts, configs/piper_sim)
-# Straight down this arm reaches at most 8.9 cm over its table, 18-22 cm out; 8.3 cm or more
-# 16-24 cm out (Nov 15, computed in its calibration): the reach point at the middle of that, the
-# hover low enough that the servo's moves around it (a few cm) stay within it. LeKiwi: 0.25, 10 cm.
+# Straight down, ParaFlex's fin tips reach at most 6.0 cm over the table, 20-22 cm out; 5.0 cm or
+# more 16-24 cm out (Dec 11, so101_paraflex's IK; ParaFlex's README: "about 6 cm"). The stock
+# gripper's: 8.9 cm (Nov 15), 7 cm hover. The reach point at the middle, the hover a cm under the top.
 reach_point_x_m = 0.20     # where an object is picked from, arm x
-hover_height_m = 0.07      # jaw tips over the table for the first look and servo
+hover_height_m = 0.05      # fin tips over the table for the first look and servo
 free_speed_mps = 0.08      # as LeKiwi's: the same arm and executor
 near_speed_mps = 0.02
 # The owner's (Nov 15): this arm's whole calibrated roll range (-138..147 deg, its stops swept by the
@@ -19,11 +21,14 @@ near_speed_mps = 0.02
 roll_from_rest_deg = 180.0
 fold_clear_m = 0.165       # jaw tips above the table beyond which a fold can't catch a target
 
-[gripper]                  # the SO-101's gripper, as LeKiwi's
-jaw_depth_m = 0.063
-empty_max_mm = 5.0
-close_speed_dps = 39.0
-jaw_colour = "red"         # LeKiwi's are blue
+[gripper]                  # ParaFlex: parallel jaws, black TPU Fin Ray fins on a red body
+jaw_depth_m = 0.055        # the fins' free length past their holders (ParaFlex's README)
+empty_max_mm = 5.0         # as the stock gripper's: closed on nothing the fins meet (0 mm)
+close_speed_dps = 39.0     # the servo's, as the stock gripper's
+# The fins are black, but their red PLA holders sit in the wrist view's bottom corners: masked as
+# jaw (vision.JAW_HUES), as the stock red jaw was. Unmasked, the calibration's colour search took
+# them for the brick and chased them (Dec 13, runs/20261213T174316-calibrate_all).
+jaw_colour = "red"
 
 [base]                     # unused: this robot has no base (its description says so); kept for params' keys
 speed_mps = 0.12
@@ -41,15 +46,19 @@ floor_z_m = 0.0
 
 [rest]
 # Where the arm lies folded on the bare table, set down by hand: the self-calibration's reference
-# (bootstrap), read in this arm's calibration (Nov 15, after the self-calibration's write, shifted
-# by the camera's zero corrections: shoulder lift -6.34, wrist flex -4.06; Nov 16, the board taped
-# flat: elbow -3.32, wrist flex +2.77, shoulder lift -1.25). The planner's rest holds
-# the elbow less folded, clear of the executor's table guard (arm.held_rest).
+# (bootstrap), read in this arm's calibration. With ParaFlex (Dec 12), folded by the owner and read
+# in the Nov 16 calibration (joints 1-4 unchanged by the swap): lift and elbow at their ranges' ends
+# (-104.6, 90.1: the arm lies a little past them, as with the stock gripper), wrist flex 58.3 where
+# it settled with the torque off (64.7 as first laid down; the stock gripper's 77.1); the pan as before (it lay at -10.7, swung aside); the roll 0 by definition:
+# ParaFlex upright (the camera on top, the fins closing left-right), which read 86.9 in the old roll
+# calibration. The stock gripper's rest (Nov 16): pan -1.14, lift -101.37, elbow 90.11, wrist flex
+# 77.11, roll 88.42 (configs/so101_sim keeps it). The planner's rest holds the elbow less folded,
+# clear of the executor's table guard (arm.held_rest).
 arm_shoulder_pan = -1.14
-arm_shoulder_lift = -101.37
-arm_elbow_flex = 90.11
-arm_wrist_flex = 77.11
-arm_wrist_roll = 88.42
+arm_shoulder_lift = -104.6
+arm_elbow_flex = 90.1
+arm_wrist_flex = 58.3
+arm_wrist_roll = 0.0
 
 [calibration]
 # The wrist camera's calibration scene (calibration/capture_cameras.py), from the Nov 15 plan check:
@@ -57,9 +66,17 @@ arm_wrist_roll = 88.42
 # views, 11 and 14 cm above its floor, are out of its reach); from these poses LeKiwi's wrist
 # camera model sees 22-46 of the floor board's 54 corners. No upright board: tilted views instead.
 board_x_m = 0.20          # the floor board's centre, in front of the arm's base
-down_heights_m = [0.08, 0.06]
+down_heights_m = [0.05, 0.04]  # straight down under ParaFlex's 6 cm reach (the stock's: 8, 6)
 upright_board = false
 touch_reach_m = [0.16, 0.24]  # the table touches (calibrate_all.py floor), gripper straight down
+# The touches' start, TCP over the table: straight down at 6.1 cm (the default) ParaFlex's wrist flex
+# passes its limit at 24 cm out (Dec 13, runs/20261213T172359-calibrate_all); at 5 cm it reaches 15-25 cm.
+touch_start_m = 0.05
+# Where the gripper step's 2x4 brick lies (arm x, y; m): this arm has no base to drive across to it
+# beside the floor board (LeKiwi's), so it lies within ParaFlex's reach straight down (5 cm or more
+# 16-24 cm out), 23 cm from the base; on the left, away from the lamp's glare on the table's right,
+# which dimmed the brick under the colour search's threshold (Dec 13, runs/20261213T174731-calibrate_all).
+gripper_brick_m = [0.17, 0.15]
 shapes = [                # name, x past the board's centre (m), TCP height (m), pitch (deg)
     ["low", 0.03, 0.06, 50.0],
     ["far", 0.06, 0.09, 70.0],
