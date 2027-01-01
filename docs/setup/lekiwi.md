@@ -134,9 +134,9 @@ Pick one:
   locally. Setting up the hotspot on the Pi is in [`embodiments/lekiwi/networking_setup.md`](../../embodiments/lekiwi/networking_setup.md)
   ([step 3](../../embodiments/lekiwi/networking_setup.md#step-3--raspberry-pi-create-the-lekiwi-robonet-hotspot)). To read its password:
   `ssh lekiwi 'sudo nmcli -s -g 802-11-wireless-security.psk con show LeKiwi-RoboNet'`.
-- **Through a [Cereb Hub](https://github.com/jrklab/Cereb) (how this robot is connected now).** A Cereb Hub on the computer's USB
+- **Through a [Cereb Hub](https://github.com/MoissanClub/Cereb) (how this robot is connected now).** A Cereb Hub on the computer's USB
   joins the robot's `LeKiwi-RoboNet` hotspot, and the computer keeps its own Wi-Fi and internet.
-  It needs a clone of [the Cereb repository](https://github.com/jrklab/Cereb) (here `~/Work/Cereb`). Start the route in
+  It needs a clone of [the Cereb repository](https://github.com/MoissanClub/Cereb) (here `~/Work/Cereb`). Start the route in
   Terminal each session, and leave it running; it needs `sudo`:
   ```bash
   cd ~/Work/Cereb && sudo PYTHONPATH=host "$(which python3)" -m cereb.tools.usb_wifi /dev/cu.usbmodem<N>
@@ -265,7 +265,7 @@ moves. If one isn't up, they stop with `Model server not ready` and the command 
    ```
    Use both models with LeKiwi, not `--small` (step 7 says why).
 3. **Bring up the link** you set up in [step 3](#3-connect-your-computer-to-the-robot): plug
-   in the cable, or join the `LeKiwi-RoboNet` hotspot, or start the [Cereb Hub](https://github.com/jrklab/Cereb)'s route in
+   in the cable, or join the `LeKiwi-RoboNet` hotspot, or start the [Cereb Hub](https://github.com/MoissanClub/Cereb)'s route in
    Terminal and leave it running (without `--default-route`):
    ```bash
    cd ~/Work/Cereb && sudo PYTHONPATH=host "$(which python3)" -m cereb.tools.usb_wifi /dev/cu.usbmodem<N>
