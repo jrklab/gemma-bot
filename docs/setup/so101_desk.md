@@ -35,7 +35,7 @@ independently.
 |---|---|---|
 | SO-101 follower arm | [TheRobotStudio's SO-101](https://github.com/TheRobotStudio/SO-ARM100), six STS3215 servos, **7.4 V** version | motor IDs 1-6: shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. The jaws are **red** ([`configs/so101_desk/robot.toml`](../../configs/so101_desk/robot.toml), `jaw_colour`) |
 | Servo power supply | **7.4-9 V**, not below 7.4 V | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now |
-| USB servo board | a [Cereb](https://github.com/jrklab/Cereb) node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
+| USB servo board | a [Cereb](https://github.com/MoissanClub/Cereb) node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
 | Wrist camera | Innomaker U20CAM (USB id 0c45:6366), on the gripper | the same camera as LeKiwi's wrist |
 | Table | a flat, matte surface | the table is the arm's floor. **Avoid glossy surfaces under a lamp:** a reflection next to a white object confuses the vision |
 | Calibration board | the wrist [ChArUco](https://docs.opencv.org/4.x/df/d4a/tutorial_charuco_detection.html) board, 10 × 7 squares of 25 mm | print [`packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_a4.pdf) (or [`_letter.pdf`](../../packages/brain/src/gemma_bot/brain/calibration/targets/wrist_charuco_10x7_25mm_letter.pdf)) at **100 %** |

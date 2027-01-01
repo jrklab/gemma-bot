@@ -51,7 +51,7 @@ The web server is the package `gemma-bot-lekiwi` (`gemma_bot.lekiwi`, this folde
 what it shares with the brain in [`packages/protocol`](../../packages/protocol) and [`packages/models`](../../packages/models), and the servo bus in
 [`packages/feetech`](../../packages/feetech). On the Pi, the
 service runs [`lekiwi-server`](src/gemma_bot/lekiwi/server.py) from the repo's environment (Python 3.12, [`uv`](https://docs.astral.sh/uv/)); the Pi has no
-internet over the [Hub](https://github.com/jrklab/Cereb), so the repo arrives as a git bundle and the packages install offline:
+internet over the [Hub](https://github.com/MoissanClub/Cereb), so the repo arrives as a git bundle and the packages install offline:
 
 ```bash
 cd ~/Work/gemma-bot
