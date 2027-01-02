@@ -15,6 +15,10 @@ as in [step 6](#6-pick-and-place-from-a-typed-task).
 simulation. This page doesn't need LeKiwi's ([lekiwi.md](lekiwi.md)); the two robots are set up
 independently.
 
+**Or click through the start of it:** the setup page (`uv run gemma-bot-setup`, or the one-line install in
+[computer.md](computer.md)) covers printing the board, connecting the arm, and checking its motors and
+camera. At its end it shows the commands for steps 3 and 4 with your port and camera filled in.
+
 **The page has two parts:**
 - **[Part A, one-time setup](#part-a-one-time-setup):** the parts, wiring and calibration (steps 1-4).
 - **[Part B, every session](#part-b-every-session):** what you do each time you use the arm. Start
@@ -34,7 +38,7 @@ independently.
 | Part | Used here | Notes |
 |---|---|---|
 | SO-101 follower arm | [TheRobotStudio's SO-101](https://github.com/TheRobotStudio/SO-ARM100), six STS3215 servos, **7.4 V** version | motor IDs 1-6: shoulder pan, shoulder lift, elbow flex, wrist flex, wrist roll, gripper. The jaws are **red** ([`configs/so101_desk/robot.toml`](../../configs/so101_desk/robot.toml), `jaw_colour`) |
-| Servo power supply | **7.4-9 V**, not below 7.4 V | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now |
+| Servo power supply | **7.4-9 V**, not below 7.4 V, for the 7.4 V servos; **12 V** for the 12 V ones | the arm ran on 6 V until Nov 16; 7.4 V is what's tested now. **12 V burns 7.4 V servos.** Not sure which you have? Power them with 7.4 V: the setup page reads the version from the servos (`Max_Voltage_Limit`: 80 on ours, 140 on a 12 V arm). Picks with a 12 V SO-101 are untested |
 | USB servo board | a [Cereb](https://github.com/MoissanClub/Cereb) node in wired mode (ESP32-C3, 1 Mbit/s pass-through); a Feetech USB adapter also worked | it shows up as `/dev/cu.usbmodem<N>` on a Mac |
 | Wrist camera | Innomaker U20CAM (USB id 0c45:6366), on the gripper | the same camera as LeKiwi's wrist |
 | Table | a flat, matte surface | the table is the arm's floor. **Avoid glossy surfaces under a lamp:** a reflection next to a white object confuses the vision |
@@ -57,7 +61,7 @@ The arm's base is fixed to the table with **two clamps**, as [LeRobot's SO-101 g
    suggests running it again to calibrate, don't: calibrate in [step 4](#4-calibrate).
 2. Clamp the arm's base to the table with two clamps. Leave a clear, flat area in front of it, about 25 cm out
    and ±15 cm to the sides.
-3. Connect the servo board to the computer by USB, and the 7.4 V supply to the servo bus.
+3. Connect the servo board to the computer by USB, and the supply that matches your servos (7.4 V here) to the servo bus.
    Connect the wrist camera by USB.
 4. Find the servo board's port:
    - **macOS:** `ls /dev/cu.usb*`, for example `/dev/cu.usbmodem1101`.
@@ -113,6 +117,12 @@ The `joints` and `loads` should change a little between reads, and `arm_calibrat
 `provisional` until step 4 is done.
 
 ### 4. Calibrate
+
+**First, once per arm:** the calibration files in `configs/so101_desk` are our arm's. Give yours its own,
+in `~/.config/gemma-bot/calibration/so101_desk`, which every command then reads and writes:
+```bash
+GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.own_files
+```
 
 All calibration runs with `GEMMA_BOT_ROBOT=so101_desk`. Nobody moves the arm by hand: it
 finds its joints' ends itself, then uses the board to measure its camera and the table.

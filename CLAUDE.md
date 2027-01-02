@@ -46,6 +46,8 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
 - `packages/executor`: `gemma_bot.executor`, the executor every robot runs. `server.py` (the `/v1`
   server and the web page) takes an `Embodiment` record; `auto_control.py` validates and runs
   commands; `robot_bridge.py` is the 30 Hz loop; `static/` is the web page.
+- `packages/setup`: `gemma_bot.setup`, the setup page for a first SO-101 (`gemma-bot-setup`, :8100 on
+  127.0.0.1 only; `install.sh` leads to it). Its steps never move the arm.
 - `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's robot class (`robot.py`) and executor
   (`lekiwi-server`, on the Pi), the leader arm and keyboard client.
 - `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm: the shared executor on
@@ -55,7 +57,8 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
   executor (`so101-sim-server`, `lekiwi-sim-server`, `piper-sim-server`).
 - `embodiments/piper`: `gemma_bot.piper`, the AgileX PiPER's executor (read-only on hardware so far).
 - `configs/<robot>/`: per-robot values. `robot.toml` holds hand-set values with their reasons;
-  `calib.json` and `floor_touches.json` hold measured ones. The robot is selected by
+  `calib.json` and `floor_touches.json` hold measured ones (an arm with its own
+  files in `~/.config/gemma-bot/calibration/<robot>` uses those: `paths.CALIB_DIR`). The robot is selected by
   `GEMMA_BOT_ROBOT` (default `lekiwi`; the desk arm is `so101_desk`), through
   `gemma_bot.brain.paths`.
 - `runs/`: every robot run's log (`log.jsonl`) and its frames. Not in git.

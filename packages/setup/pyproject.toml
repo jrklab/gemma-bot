@@ -1,0 +1,33 @@
+# The setup page: a local web page that takes a first-time SO-101 user from a fresh checkout to a
+# working arm, one checked step at a time. It runs on the user's computer (127.0.0.1 only) and runs
+# this repository's own tools; docs/setup/ has the same steps as commands.
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gemma-bot-setup"
+version = "0.1.0"
+description = "gemma-bot's setup page: the SO-101 set up by clicking through checked steps"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+dependencies = [
+    "gemma-bot-brain",  # the model client (gemma.LlamaCpp), the calibration board's files
+    "gemma-bot-feetech",  # the motor check
+    "numpy",
+    "opencv-python-headless>=4.9.0,<4.14.0",  # the camera check; the brain's and the executor's pin
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn[standard]>=0.34.0,<1.0.0",
+    "pyserial>=3.5,<4.0",
+]
+
+[project.scripts]
+gemma-bot-setup = "gemma_bot.setup.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["gemma_bot.*"]
+namespaces = true
+
+[tool.setuptools.package-data]
+"gemma_bot.setup" = ["static/*"]

@@ -11,6 +11,7 @@ members = [
     "gemma-bot-models",
     "gemma-bot-piper",
     "gemma-bot-protocol",
+    "gemma-bot-setup",
     "gemma-bot-sim",
     "gemma-bot-so101-desk",
 ]
@@ -428,6 +429,31 @@ provides-extras = ["real"]
 name = "gemma-bot-protocol"
 version = "0.1.0"
 source = { editable = "packages/protocol" }
+
+[[package]]
+name = "gemma-bot-setup"
+version = "0.1.0"
+source = { editable = "packages/setup" }
+dependencies = [
+    { name = "fastapi" },
+    { name = "gemma-bot-brain" },
+    { name = "gemma-bot-feetech" },
+    { name = "numpy" },
+    { name = "opencv-python-headless" },
+    { name = "pyserial" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastapi", specifier = ">=0.115.0,<1.0.0" },
+    { name = "gemma-bot-brain", editable = "packages/brain" },
+    { name = "gemma-bot-feetech", editable = "packages/feetech" },
+    { name = "numpy" },
+    { name = "opencv-python-headless", specifier = ">=4.9.0,<4.14.0" },
+    { name = "pyserial", specifier = ">=3.5,<4.0" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0,<1.0.0" },
+]
 
 [[package]]
 name = "gemma-bot-sim"

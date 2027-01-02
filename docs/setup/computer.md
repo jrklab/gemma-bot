@@ -12,6 +12,15 @@ or [lekiwi.md](lekiwi.md). The two are independent; you need only one.
 > below, the desk arm's picks, and spoken tasks on the desk arm with [`voice-brain`](../../packages/brain/src/gemma_bot/brain/voice_brain.py)
 > ([so101_desk.md](so101_desk.md)).
 
+> **For the SO-101 desk arm there is a setup page** that does sections 2-6 by clicking. It installs
+> what is missing, then opens in your browser:
+> ```bash
+> /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jrklab/gemma-bot/main/install.sh)"
+> ```
+> In a checkout, `./install.sh` does the same, and `uv run gemma-bot-setup` opens the page again. It
+> checks the computer, downloads Gemma, and checks the arm's motors and camera; nothing on it moves the
+> arm. Calibration and the first pick are still in [so101_desk.md](so101_desk.md).
+
 ## 1. What you need
 
 | | macOS (tested) | Ubuntu 24.04 (tested with `--small`: the sim, desk-arm picks, voice) |

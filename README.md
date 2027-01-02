@@ -96,6 +96,7 @@ has one event per line: each look, box, move and grip.
 | [`embodiments/sim`](embodiments/sim) | the simulated robots (MuJoCo): the desk arm, LeKiwi and the PiPER, behind the same executor code |
 | [`configs/<robot>/`](configs) | per-robot values: hand-set in `robot.toml` (each with its reason), measured in `calib.json`; sim scenes in `scenes/` |
 | [`tools/`](tools) | [`start_models.sh`](tools/start_models.sh) (the model servers), sim trial runners ([`sim_trials.py`](tools/sim_trials.py), [`sim_pick_shapes.py`](tools/sim_pick_shapes.py), …) and robot checks |
+| [`packages/setup`](packages/setup) | the setup page for a first SO-101 (`gemma-bot-setup`; `install.sh` installs and opens it) |
 | [`docs/setup/`](docs/setup) | the setup guides: the computer, the desk arm, LeKiwi |
 | [`docs/simulation.md`](docs/simulation.md) | the simulation's design, phases and findings |
 
