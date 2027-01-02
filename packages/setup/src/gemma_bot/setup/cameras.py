@@ -18,6 +18,12 @@ SETTLE = 15  # frames, for the exposure
 DARK = 8.0  # mean grey level: a lens cap, or macOS's black frames without permission
 
 
+def called(camera: str) -> str:
+    """A camera's name for people: a number on a Mac, the maker's name in Linux's long path."""
+    name = camera.rsplit("/", 1)[-1]
+    return name.removeprefix("usb-").split("-video-index")[0].replace("_", " ") if "/" in camera else f"camera {camera}"
+
+
 def sources(by_id: Path = Path("/dev/v4l/by-id")) -> list[int | str]:
     """Linux: the stable names (index0: index1 is the same camera's metadata). Else OpenCV's indices."""
     named = sorted(str(p) for p in by_id.glob("*-video-index0")) if by_id.is_dir() else []

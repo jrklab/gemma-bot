@@ -85,7 +85,7 @@ on your PATH.
 ```bash
 git clone --depth 1 https://github.com/ggml-org/llama.cpp ~/llama.cpp && cd ~/llama.cpp
 cmake -B build -DCMAKE_BUILD_TYPE=Release            # NVIDIA: add -DGGML_CUDA=ON
-cmake --build build --config Release -j --target llama-server
+cmake --build build --config Release -j "$(nproc)" --target llama-server
 mkdir -p ~/.local/bin && ln -sf ~/llama.cpp/build/bin/llama-server ~/.local/bin/llama-server
 llama-server --version
 ```
@@ -232,7 +232,7 @@ microphone.
 ```bash
 git clone --depth 1 https://github.com/ggml-org/whisper.cpp ~/whisper.cpp && cd ~/whisper.cpp
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release -j --target whisper-cli
+cmake --build build --config Release -j "$(nproc)" --target whisper-cli
 ln -sf ~/whisper.cpp/build/bin/whisper-cli ~/.local/bin/whisper-cli
 mkdir -p ~/models/whisper
 curl -L -o ~/models/whisper/ggml-small.bin \

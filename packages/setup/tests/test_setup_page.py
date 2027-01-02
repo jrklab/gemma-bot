@@ -419,5 +419,10 @@ def test_linux_cameras_by_their_stable_names(tmp_path):
     assert cameras.sources(tmp_path / "none") == [0, 1, 2, 3]
 
 
+def test_cameras_are_called_by_short_names():
+    assert cameras.called("0") == "camera 0"
+    assert cameras.called("/dev/v4l/by-id/usb-Innomaker_Innomaker-U20CAM-1080p-S1_SN0001-video-index0") == "Innomaker Innomaker-U20CAM-1080p-S1 SN0001"
+
+
 def test_install_script_parses():
     subprocess.run(["bash", "-n", str(server.paths.ROOT / "install.sh")], check=True)

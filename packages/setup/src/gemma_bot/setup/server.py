@@ -254,7 +254,7 @@ def make_app(ctx: App, hosts: set[str]) -> FastAPI:
             ctx.found_cameras, said = [], ""
         finally:
             ctx.looking.release()
-        return {"cameras": ctx.found_cameras, "log": said}
+        return {"cameras": [{**x, "called": cameras.called(x["camera"])} for x in ctx.found_cameras], "log": said}
 
     @app.get("/api/cameras/{n}.jpg")
     def picture(n: int):
@@ -271,7 +271,7 @@ def make_app(ctx: App, hosts: set[str]) -> FastAPI:
         if cam["dark"]:
             raise HTTPException(409, "That picture is black. Take off the lens cap, or allow Terminal to use the camera, then look again.")
         store.answer(camera=c.value)
-        store.passes("camera", f"The wrist camera is camera {c.value}")
+        store.passes("camera", f"The wrist camera is {cameras.called(c.value)}")
         return ctx.state()
 
     # 7. Gemma, running

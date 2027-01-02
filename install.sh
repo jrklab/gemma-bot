@@ -46,7 +46,8 @@ elif [ "$OS" = Linux ]; then
     if have nvidia-smi && have nvcc; then gpu=(-DGGML_CUDA=ON)
     elif have nvidia-smi; then echo "An NVIDIA card, but no CUDA toolkit: Gemma will run on the processor, slowly (docs/setup/computer.md, section 4)."; fi
     cmake -S "$HOME/llama.cpp" -B "$HOME/llama.cpp/build" -DCMAKE_BUILD_TYPE=Release ${gpu[@]+"${gpu[@]}"}
-    cmake --build "$HOME/llama.cpp/build" --config Release -j --target llama-server
+    # a number: a bare -j starts every compiler at once (40 of them filled a 16 GB laptop, Jan 1 2027)
+    cmake --build "$HOME/llama.cpp/build" --config Release -j "$(nproc)" --target llama-server
     mkdir -p "$HOME/.local/bin"
     ln -sf "$HOME/llama.cpp/build/bin/llama-server" "$HOME/.local/bin/llama-server"
   fi

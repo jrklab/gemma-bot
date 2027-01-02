@@ -326,7 +326,7 @@ const PAGES = {
         }
         out.append(el("p", {}, "Click the picture from the camera on the arm's gripper."), el("div", { className: "cards" }, ...r.cameras.map((c) => {
           const b = el("button", { className: "card", type: "button" },
-            el("img", { src: `/api/cameras/${c.picture}?${Date.now()}`, alt: `Picture from camera ${c.camera}` }), el("small", {}, c.dark ? `Camera ${c.camera}: black picture` : `Camera ${c.camera}`));
+            el("img", { src: `/api/cameras/${c.picture}?${Date.now()}`, alt: `Picture from ${c.called}` }), el("small", {}, c.dark ? `${c.called}: black picture` : c.called));
           b.addEventListener("click", async () => {
             err.replaceChildren();
             try {
