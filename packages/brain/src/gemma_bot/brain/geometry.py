@@ -85,8 +85,8 @@ class Geometry:
     @classmethod
     def load(
         cls,
-        calib_path: Path = paths.DATA / "calib.json",
-        touches_path: Path = paths.DATA / "floor_touches.json",
+        calib_path: Path = paths.CALIB_DIR / "calib.json",
+        touches_path: Path = paths.CALIB_DIR / "floor_touches.json",
     ) -> Geometry:
         calib = json.loads(calib_path.read_text())
         # Without a front camera (the desk arm) there's no front calibration to have; the gripper's

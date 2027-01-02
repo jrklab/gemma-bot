@@ -239,7 +239,7 @@ def plan(
 
 def _cameras() -> dict | None:
     """calib.json "cameras" (solve_cameras.py --write), or None before the first calibration."""
-    calib = json.loads((paths.DATA / "calib.json").read_text())
+    calib = json.loads((paths.CALIB_DIR / "calib.json").read_text())
     return calib.get("cameras", {}).get("value")
 
 

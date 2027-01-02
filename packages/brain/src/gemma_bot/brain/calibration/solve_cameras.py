@@ -63,7 +63,7 @@ from gemma_bot.brain import paths
 from gemma_bot.brain.arm import IK_ARM_JOINTS, kin
 from gemma_bot.brain.calibration import boards
 
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 IMAGE_SIZE = (640, 480)
 # The arm's frame (so101_kinematics: the URDF's base_link) has its origin on the arm's mounting
 # surface, 3.9 cm behind the pan axis; positions read more easily from the axis.

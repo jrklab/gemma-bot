@@ -50,7 +50,7 @@ write       zeros: shoulder lift, elbow and wrist flex from their two ends, the 
             full_turn in configs/<robot>/robot.toml, e.g. an SO-100's roll: no mechanical stop,
             so probe refuses it; an SO-101's roll has one and is probed): its zero the rest
             placement's, its range the URDF's. The gripper's range: closed end to open end. Then saved to the robot's calibration file, the old one kept in
-            configs/lekiwi/self_calibration.json for restore.
+            its calibration folder (paths.CALIB_DIR) for restore.
 
 Order (one joint moving at a time): gripper, wrist roll, shoulder pan (the arm folded: nothing
 it can reach), then wrist flex, elbow, shoulder lift (the joints carrying weight, each from a
@@ -84,7 +84,7 @@ from gemma_bot.brain.arm import (
 from gemma_bot.brain.client import Robot, RobotError
 from gemma_bot.models.joint_angles import GRIPPER, URDF_LIMITS_DEG, shifted_calibration
 
-STATE = paths.DATA / "self_calibration.json"
+STATE = paths.CALIB_DIR / "self_calibration.json"
 RESOLUTION = 4096
 HOMING_TICK = RESOLUTION // 2 - 1  # 2047
 HOMING_OFFSET_MAX = RESOLUTION // 2 - 1  # the register's sign-magnitude limit

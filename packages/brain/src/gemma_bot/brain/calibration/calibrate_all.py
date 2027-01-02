@@ -87,8 +87,8 @@ from gemma_bot.brain.calibration import (
 from gemma_bot.brain.client import Robot
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, STALL_LOAD_THRESHOLDS, STALL_SPEED_THRESHOLD
 
-CALIB = paths.DATA / "calib.json"
-TOUCHES = paths.DATA / "floor_touches.json"
+CALIB = paths.CALIB_DIR / "calib.json"
+TOUCHES = paths.CALIB_DIR / "floor_touches.json"
 MAX_CORRECTIONS = 3  # convention: the zeros settle in one or two (Oct 30: one)
 SCENES_PER_VERDICT = 2  # both pose orders under one calibration (CAMERA_CALIBRATION.md)
 # Where the floor touches have run, gripper vertical (Oct 29-30); a robot's own in its config

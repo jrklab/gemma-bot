@@ -59,7 +59,7 @@ from gemma_bot.brain.params import Param
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.runlog import Log
 
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 # Width (mm) of what the jaws close on: nothing, LEGO bricks (8 mm per stud less the 0.2 mm play).
 OBJECTS = {
     "nothing": ("nothing between the jaws", 0.0),

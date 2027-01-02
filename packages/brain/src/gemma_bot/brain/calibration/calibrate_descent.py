@@ -41,7 +41,7 @@ import numpy as np
 
 from gemma_bot.brain import paths
 
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 MOVES = ("servo_step", "along_step", "base", "lineup_arm", "roll_step")
 
 

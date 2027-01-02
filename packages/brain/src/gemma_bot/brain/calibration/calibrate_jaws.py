@@ -34,7 +34,7 @@ from pathlib import Path
 from gemma_bot.brain import params as prm, paths
 from gemma_bot.brain.vision import jaw_geometry
 
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 # frames taken with the arm at rest or just before closing: the jaws are in clear view
 TAGS = ("plan_wrist", "pre_close")
 

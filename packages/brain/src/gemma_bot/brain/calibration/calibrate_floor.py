@@ -56,7 +56,7 @@ FAST_TO_Z_M = DEFAULT_FLOOR_Z_M + 0.0309  # descend in one move to here (3 cm ov
 START_Z_M = DEFAULT_FLOOR_Z_M + 0.1409  # TCP height the descent starts from
 NEAR_X_M = 0.22  # a start point reachable straight down from "ready"
 LOWEST_Z_M = DEFAULT_FLOOR_Z_M - 0.0891  # never command below this, contact or not
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 
 
 def gap(arm: Arm) -> tuple[float, float, float]:

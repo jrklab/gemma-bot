@@ -32,7 +32,7 @@ from gemma_bot.brain import paths
 # Committed (configs/lekiwi/demos/): the raw recording under demos/ is not, and without this file a
 # fresh checkout silently fell back to the defaults below (a 9 cm lift, no place view).
 DEMO_EXTRACT = paths.DATA / "demos" / "pick_cup" / "extract-ep0.json"
-CALIB_FILE = paths.DATA / "calib.json"
+CALIB_FILE = paths.CALIB_DIR / "calib.json"
 ROBOT = paths.ROBOT
 ROBOT_FILE = paths.DATA / "robot.toml"
 

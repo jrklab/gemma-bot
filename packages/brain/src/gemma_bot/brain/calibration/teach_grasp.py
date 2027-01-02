@@ -44,7 +44,7 @@ from gemma_bot.brain.geometry import Geometry
 from gemma_bot.brain.primitives import Skills
 from gemma_bot.brain.runlog import Log, run_dir
 
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 
 
 def main() -> None:

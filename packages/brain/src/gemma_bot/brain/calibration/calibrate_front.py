@@ -199,7 +199,7 @@ def main() -> None:
     print(f"fit rms {1000 * rms:.0f} mm:", value)
     if near > 0.99:
         print("WARNING: the stop row is at the very bottom of the view: approach can't see that close")
-    calib_path = paths.DATA / "calib.json"
+    calib_path = paths.CALIB_DIR / "calib.json"
     calib = json.loads(calib_path.read_text())
     calib["front_camera"] = {
         "value": value,

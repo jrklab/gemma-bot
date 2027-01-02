@@ -45,7 +45,7 @@ from gemma_bot.brain.gemma import Gemma, LlamaCpp
 from gemma_bot.brain.runlog import run_dir
 
 WHAT = "the Lego brick on the floor"
-CALIB = paths.DATA / "calib.json"
+CALIB = paths.CALIB_DIR / "calib.json"
 
 
 def look(robot: Robot, gemma: Gemma, out: Path, tag: str, arm: Arm) -> dict:

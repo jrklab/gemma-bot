@@ -13,9 +13,14 @@
 # limitations under the License.
 
 """Where the brain's files are: the repo (the folder holding configs/), this robot's folder in it
-(configs/<robot>/: robot.toml, its calibration calib.json, the demo extracts), and runs/ (run
-logs and frames, not in git). The robot is GEMMA_BOT_ROBOT (default lekiwi); GEMMA_BOT_ROOT
-points at another checkout's root."""
+(configs/<robot>/: robot.toml, the demo extracts), its measured calibration (CALIB_DIR), and runs/
+(run logs and frames, not in git). The robot is GEMMA_BOT_ROBOT (default lekiwi); GEMMA_BOT_ROOT
+points at another checkout's root.
+
+The calibration files in configs/ were measured on the owner's robots. Another arm's own go outside
+the repo, in ~/.config/gemma-bot/calibration/<robot>/: once that folder has a calib.json
+(calibration/own_files.py makes it), it is read and written instead of configs/<robot>/, whole: a
+value it doesn't have is missing, never the other arm's. GEMMA_BOT_CALIBRATION names another folder."""
 
 from __future__ import annotations
 
@@ -34,5 +39,15 @@ def _root() -> Path:
 
 ROOT = _root()
 ROBOT = os.environ.get("GEMMA_BOT_ROBOT", "lekiwi")
-DATA = ROOT / "configs" / ROBOT  # robot.toml, calib.json, floor_touches.json, self_calibration.json, demos/
+DATA = ROOT / "configs" / ROBOT  # robot.toml, demos/, and the owner's calibration
+OWN_CALIBRATION = Path.home() / ".config" / "gemma-bot" / "calibration" / ROBOT
+
+
+def _calibration_dir() -> Path:
+    if os.environ.get("GEMMA_BOT_CALIBRATION"):
+        return Path(os.environ["GEMMA_BOT_CALIBRATION"]).expanduser().resolve()
+    return OWN_CALIBRATION if (OWN_CALIBRATION / "calib.json").exists() else DATA
+
+
+CALIB_DIR = _calibration_dir()  # calib.json, floor_touches.json, self_calibration.json
 RUNS = ROOT / "runs"

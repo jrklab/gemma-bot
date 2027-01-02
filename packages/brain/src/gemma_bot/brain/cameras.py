@@ -42,7 +42,7 @@ from gemma_bot.brain import paths
 def _wrist_size() -> np.ndarray:
     """The wrist camera's frame size from this robot's calib.json ("size"), 640x480 without one."""
     try:
-        size = json.loads((paths.DATA / "calib.json").read_text())["cameras"]["value"]["wrist"].get("size")
+        size = json.loads((paths.CALIB_DIR / "calib.json").read_text())["cameras"]["value"]["wrist"].get("size")
     except (OSError, KeyError, ValueError):
         size = None
     return np.array(size if size else [640.0, 480.0], float)  # convention: LeKiwi's and the desk's frames
