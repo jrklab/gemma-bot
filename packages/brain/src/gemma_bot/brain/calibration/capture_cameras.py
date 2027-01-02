@@ -70,6 +70,7 @@ from gemma_bot.brain.arm import (
 )
 from gemma_bot.brain.calibration import boards
 from gemma_bot.brain.calibration.solve_cameras import base_offset, board_in_camera
+from gemma_bot.brain.runlog import run_dir
 from gemma_bot.models.lekiwi_base import BASE_POS_TOL_M, BASE_THETA_TOL_DEG
 
 # A lens view is new when its board's centre moved this share of the image width from every
@@ -244,9 +245,9 @@ def _cameras() -> dict | None:
 
 
 def _out(kind: str) -> Path:
-    d = paths.RUNS / f"{time.strftime('%Y%m%dT%H%M%S')}-{kind}"
-    d.mkdir(parents=True)
-    return d
+    # Its own even when another robot's run starts one in the same second (Jan 2 2027: a simulated arm's scene
+    # stopped the desk arm's calibration, run 20270101T235327-calibrate_all).
+    return run_dir(paths.RUNS, kind)
 
 
 # --- lens ---

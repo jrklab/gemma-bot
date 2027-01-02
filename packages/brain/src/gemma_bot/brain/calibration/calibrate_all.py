@@ -85,6 +85,7 @@ from gemma_bot.brain.calibration import (
     solve_cameras,
 )
 from gemma_bot.brain.client import Robot
+from gemma_bot.brain.runlog import run_dir
 from gemma_bot.models.so101 import JAW_TIP_OFFSET_M, STALL_LOAD_THRESHOLDS, STALL_SPEED_THRESHOLD
 
 CALIB = paths.CALIB_DIR / "calib.json"
@@ -147,9 +148,7 @@ def keep_awake() -> None:
 
 
 def _run_dir() -> Path:
-    out = paths.RUNS / f"{datetime.datetime.now():%Y%m%dT%H%M%S}-calibrate_all"
-    out.mkdir(parents=True)
-    return out
+    return run_dir(paths.RUNS, "calibrate_all")
 
 
 class LoadLog:

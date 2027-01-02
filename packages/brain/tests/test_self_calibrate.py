@@ -196,6 +196,7 @@ def test_on_a_desk_the_shoulder_lifts_zero_comes_from_its_back_end(state, monkey
     # limit there, its range the URDF's on that side.
     probe_pose = sc.probe_pose
     monkeypatch.setattr(sc, "probe_pose", lambda j, d, floor_z=0.0: probe_pose(j, d, 0.0))
+    monkeypatch.setattr(sc, "over_the_table", lambda *a: None)  # a table too high even for that
     robot = NewArm()
     sc.bootstrap(robot)
     for j in sc.ORDER:
@@ -214,6 +215,31 @@ def test_on_a_desk_the_shoulder_lifts_zero_comes_from_its_back_end(state, monkey
     first = {k: dict(v) for k, v in robot.calib.items()}
     sc.write(robot, dry_run=False)
     assert robot.calib == first
+
+
+def test_on_a_desk_the_shoulder_lifts_forward_end_is_found_with_the_elbow_open(state, monkeypatch):
+    # Jan 1 2027, the owner's idea: the elbow opened and the wrist up, the end itself clears the table.
+    probe_pose = sc.probe_pose
+    monkeypatch.setattr(sc, "probe_pose", lambda j, d, floor_z=0.0: probe_pose(j, d, 0.0))
+    monkeypatch.setattr(sc, "DEFAULT_FLOOR_Z_M", 0.0)
+    over = sc.over_the_table
+    monkeypatch.setattr(sc, "over_the_table", lambda j, d, floor_z, back: over(j, d, 0.0, back))
+    robot = NewArm()
+    sc.bootstrap(robot)
+    for j in sc.ORDER:
+        assert set(sc.probe_joint(robot, j)) == {"-", "+"}, j
+    sc.write(robot, dry_run=False)
+    j = "arm_shoulder_lift"
+    err = robot.status()["joints"][j] - robot.true[j]
+    assert abs(err + sum(ENDS[j]) / 2) < 0.5  # from both ends' middle
+
+
+def test_the_forward_sweep_stays_over_the_table():
+    pose, end = sc.over_the_table("arm_shoulder_lift", +1, 0.0, -104.6)
+    assert end == pytest.approx(-104.6 + sc.LIFT_TRAVEL_DEG) and pose["arm_elbow_flex"] == -95.0
+    assert sc.over_the_table("arm_shoulder_lift", +1, 0.015, -104.6) is None  # a table higher than the base
+    assert sc.over_the_table("arm_shoulder_lift", +1, 0.0, None) is None
+    assert sc.over_the_table("arm_elbow_flex", +1, 0.0, -100.0) is None
 
 
 def test_a_joint_short_of_the_urdf_is_probed_again_then_kept(state, monkeypatch, capsys):
@@ -262,3 +288,42 @@ def test_a_full_turn_joint_is_zeroed_at_rest_with_the_urdfs_range(full_turn_roll
     sc.write(robot, dry_run=False)
     assert robot.state == "calibrated"
     assert JointAngles(robot.calib, RES).limits(j) == pytest.approx(URDF_LIMITS_DEG[j], abs=0.5)
+
+
+def test_rest_is_a_goal_the_executor_takes():
+    for j in IK_ARM_JOINTS:
+        lo, hi = URDF_LIMITS_DEG[j]
+        assert lo <= sc.REST[j] <= hi
+
+
+def test_the_gripper_is_probed_where_the_arm_lies(state, monkeypatch):
+    """On a table the move to REST can be refused as too low (Jan 1 2027): the gripper needs none."""
+    pi = NewArm()
+    sc.bootstrap(pi)
+
+    def refused(arm, pose, what):
+        raise sc.PlanError(f"{what}: the arm would pass 0 mm above the floor")
+
+    monkeypatch.setattr(sc, "_move", refused)
+    assert set(sc.probe_joint(pi, GRIPPER)) == {"-", "+"}
+
+
+def test_folding_between_probes_falls_back_to_the_rest_held_above_the_table(monkeypatch):
+    went = []
+
+    class OnATable:
+        def named(self, name):
+            return {"arm_elbow_flex": 78.0}
+
+    def move(arm, pose, what):
+        if pose is sc.REST:
+            raise sc.PlanError("0 mm above the floor")
+        went.append(pose)
+
+    monkeypatch.setattr(sc, "_move", move)
+    monkeypatch.setattr(sc.prm, "ROBOT_REST", {"arm_elbow_flex": 90.0})
+    sc._fold(OnATable(), "back to rest")
+    assert went == [{"arm_elbow_flex": 78.0}]
+    monkeypatch.setattr(sc.prm, "ROBOT_REST", {})
+    with pytest.raises(sc.PlanError):
+        sc._fold(OnATable(), "back to rest")

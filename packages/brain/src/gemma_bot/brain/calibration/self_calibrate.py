@@ -108,7 +108,11 @@ KEEP_WHEN_CALIBRATED = ("arm_shoulder_pan",)
 # far folded as the arm lies when set down (Oct 30, this arm, read in its camera-checked
 # calibration: 94.4; the planner's commanded rest, 81.3, holds it 13 deg less folded).
 # A robot whose arm lies elsewhere has its own (configs/<robot>/robot.toml [rest], measured).
-REST = {**(prm.ROBOT_REST or {**NAMED_POSES["rest"], "arm_elbow_flex": 94.4}), GRIPPER: 0.0}  # the gripper rests closed
+# Within the URDF's limits: the bootstrap makes the arm read this, and the executor refuses a goal
+# past them (Jan 1 2027, a new arm simulated: the desk's measured lift, -101.37, stopped the first move
+# of a calibration from nothing at -100). It's only where the ends are looked for from.
+_LIES = prm.ROBOT_REST or {**NAMED_POSES["rest"], "arm_elbow_flex": 94.4}
+REST = {**{j: min(max(v, URDF_LIMITS_DEG[j][0]), URDF_LIMITS_DEG[j][1]) for j, v in _LIES.items()}, GRIPPER: 0.0}  # the gripper rests closed
 # The gripper closes towards "-": on the SO-101 its motor's ticks fall as it closes (its degrees
 # count up from closed, joint_angles.py, with drive_mode 0).
 
@@ -118,6 +122,11 @@ PAST_URDF_DEG = 20.0  # how far past the URDF's limit a sweep is checked clear: 
 #                       on this arm lie up to 11 deg past it (Oct 29-30), plus REST_TOLERANCE_DEG,
 #                       plus room for the probe to stop short of its held target (15 left the
 #                       wrist flex's end within 3 deg of it: "no end", Oct 30)
+# The shoulder lift's forward end over a table at the arm's own base: no sweep to PAST_URDF_DEG clears it, but the
+# end itself does (the owner's idea, Jan 1 2027), the elbow opened and the wrist up. So the sweep may end no more
+# than this from the back end, probed before it: LeKiwi's two are 211.5 deg apart (its floor is 11 cm lower).
+LIFT_TRAVEL_DEG = 215.0
+LINK_BELOW_M = 0.020  # how far the links hang below arm_points' points there (the CAD: 15-19 mm at 95-110 deg)
 SHORT_DEG = 2 * REST_TOLERANCE_DEG  # an end further inside the URDF's limit than this is suspect
 SWEEP_CLEARANCE_M = 0.05  # convention: floor clearance of a probe's sweep, for a joint sagging
 #                           at a low torque limit and the rest placement's error
@@ -225,6 +234,25 @@ def in_line_wrist_flex() -> float:
 
     lo, hi = URDF_LIMITS_DEG["arm_wrist_flex"]
     return float(max(range(math.ceil(lo), math.floor(hi) + 1), key=bend))
+
+
+def over_the_table(joint: str, direction: int, floor_z: float, back_end: float | None) -> tuple[dict[str, float], float] | None:
+    """For the shoulder lift's forward end where probe_pose finds none (a desk): the pose to probe it from, and the
+    furthest angle the sweep may reach; None for another end, before the back end is known, or where the links
+    would meet the table before that angle. The elbow as open as it goes, the wrist as far up as the way allows."""
+    if joint != "arm_shoulder_lift" or direction < 0 or back_end is None:
+        return None
+    rest = {j: REST[j] for j in IK_ARM_JOINTS}
+    # Cleared at its true angle: the two ends lie evenly about zero (final_calibration), whatever it reads now.
+    end, true_end = back_end + LIFT_TRAVEL_DEG, LIFT_TRAVEL_DEG / 2
+    elbow, up = (math.ceil(URDF_LIMITS_DEG[j][0] / POSE_GRID_DEG) * POSE_GRID_DEG for j in ("arm_elbow_flex", "arm_wrist_flex"))
+    for start in np.arange(0.0, 90.0, START_STEP_DEG):  # convention: from upright to level
+        for wrist in np.arange(up, -45.0, POSE_GRID_DEG):  # convention: no less than half way up
+            pose = {**rest, joint: float(start), "arm_elbow_flex": float(elbow), "arm_wrist_flex": float(wrist)}
+            clear = _sweep_clear(pose, joint, true_end, floor_z)
+            if clear is not None and clear >= LINK_BELOW_M and _reach_clear(rest, pose, floor_z):
+                return pose, end
+    return None
 
 
 def sweep_end(joint: str, direction: int) -> float:
@@ -387,6 +415,17 @@ def _move(arm: Arm, pose: dict[str, float], what: str) -> None:
     arm.robot.joints(goal, speed=MOVE_SPEED)
 
 
+def _fold(arm: Arm, what: str) -> None:
+    """Folded, between probes: to REST; where the arm lies on its own table REST is inside the floor
+    clearance, so held just above it instead (arm.held_rest: the arm lies down once, at the end)."""
+    try:
+        _move(arm, REST, what)
+    except PlanError:
+        if not prm.ROBOT_REST:
+            raise
+        _move(arm, arm.named("rest"), what)
+
+
 def lie_down(arm: Arm, pose: dict[str, float], what: str) -> None:
     """To where the arm lies (`pose`). On a robot whose arm lies on its own floor (the desk arm's
     [rest]) that is inside the floor guard: to the planner's rest held above it (Arm.reset), then
@@ -436,30 +475,37 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
     pose = reached = None
     try:
         for d in (-1, +1):
+            end, over = (sweep_end(joint, d) if joint != GRIPPER else None), None
             try:
                 pose = probe_pose(joint, d, arm.floor_z)
             except PlanError as e:
                 if joint not in ZERO_FROM_ENDS:
                     raise
+                over = over_the_table(joint, d, arm.floor_z, found.get("-"))
                 # Its zero from the other end (final_calibration); a desk's table blocks the shoulder
                 # lift's forward sweep (Nov 15: the SO-101 on a desk, the table at its base).
-                print(f"  {joint} {'+' if d > 0 else '-'} end not probed: {e}")
-                continue
+                if over is None:
+                    print(f"  {joint} {'+' if d > 0 else '-'} end not probed: {e}")
+                    continue
+                pose, end = over
             try:
-                _move(arm, pose, f"to probe {joint}")
+                # The gripper where the arm lies, which needn't be REST to the millimetre: on a table
+                # the move there is refused as too low (Jan 1 2027, a second run on a simulated new arm).
+                if joint != GRIPPER:
+                    _move(arm, pose, f"to probe {joint}")
             except PlanError:
                 # From the other end's pose the direct move can cut low (Nov 15, the desk arm:
                 # from the elbow's lower-end pose to its upper-end one): via rest, which every
                 # probe pose is reached from.
-                _move(arm, REST, "via rest")
+                _fold(arm, "via rest")
                 _move(arm, pose, f"to probe {joint}")
-            reached = pose
+            reached = pose if joint != GRIPPER else None
             start = _at(robot)[joint]
-            travel = GRIPPER_TRAVEL_DEG if joint == GRIPPER else abs(sweep_end(joint, d) - start)
+            travel = GRIPPER_TRAVEL_DEG if joint == GRIPPER else abs(end - start)
             torque = PROBE_TORQUE / 2 if joint == "arm_wrist_roll" else PROBE_TORQUE
             for attempt in range(2):
-                r = robot.run(
-                    {
+                try:
+                    r = robot.run({
                         "cmd": "probe",
                         "joint": joint,
                         "direction": d,
@@ -467,9 +513,13 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
                         "torque": torque,
                         "max_travel": min(travel, 360.0),
                         "units": "deg",
-                    },
-                    timeout=60.0,
-                )
+                    }, timeout=60.0)
+                except RobotError as e:
+                    if over is None or "no end within" not in str(e):
+                        raise
+                    print(f"  {joint} + end not found before the table: {e}")  # its zero from the back end, as before
+                    r = None
+                    break
                 stop = r["result"]["stop_deg"]
                 print(
                     f"{joint} {'+' if d > 0 else '-'}: end at {stop:.1f} deg (torque {torque:.2f}, "
@@ -479,16 +529,19 @@ def probe_joint(robot: Robot, joint: str) -> dict[str, float]:
                     break
                 torque = min(2 * torque, 0.6)
                 print(f"  {SHORT_DEG:.0f}+ deg short of the URDF's limit: again at torque {torque:.2f}")
+            if r is None:
+                continue
             found["+" if d > 0 else "-"] = stop
             state = _load()  # each end as it's found: a failure at the other keeps it
             state.setdefault("ends", {})[joint] = {**state["ends"].get(joint, {}), **found}
             _save(state)
-            _retrace(arm, joint, pose)
+            if joint != GRIPPER:
+                _retrace(arm, joint, pose)
     finally:
         try:
             if reached is not None:
                 _retrace(arm, joint, reached)
-            _move(arm, REST, "back to rest")
+                _fold(arm, "back to rest")
         except (RobotError, PlanError) as e:
             print(f"back to rest failed: {e} -- the arm is holding where it is")
     return found
@@ -568,7 +621,7 @@ def correct(robot: Robot, offsets: dict[str, float]) -> None:
     state = _load()
     state.setdefault("corrections", []).append({"offsets": offsets, "date": datetime.datetime.now().isoformat()})
     _save(state)
-    if prm.ROBOT_REST:
+    if prm.ROBOT_REST and paths.CALIB_DIR == paths.DATA:  # the arm configs/ was measured on
         # Where the arm lies now reads shifted by the offsets: a [rest] left as it was would press
         # the lying arm into its table (Nov 15: the desk arm's elbow and wrist held 2 deg short).
         moved = {j: round(prm.ROBOT_REST[j] + off, 2) for j, off in offsets.items() if j in prm.ROBOT_REST}
