@@ -146,7 +146,14 @@ const SVG = {
 };
 function svg(name) { const d = el("figure"); d.innerHTML = SVG[name]; return d; } // our own drawings only
 
-const text = (id, value) => el("input", { type: "text", id, value, maxLength: 40, autocomplete: "off" });
+/* A box that keeps what was typed in it, between steps and visits (this browser's); emptied, its first value again. */
+function kept(id, first, props) {
+  const box = el("input", { id, autocomplete: "off", ...props });
+  try { box.value = localStorage.getItem(`setup.${id}`) || first; } catch { box.value = first; } // storage may be off
+  box.addEventListener("input", () => { try { localStorage.setItem(`setup.${id}`, box.value.trim()); } catch { /* kept for this step only */ } });
+  return box;
+}
+const text = (id, first) => kept(id, first, { type: "text", maxLength: 40 });
 
 /* A step that moves the arm: the user's word that it's clear, the button, what the arm sees, how it went. */
 function mover(mine, name, label, body) {
@@ -554,7 +561,7 @@ const PAGES = {
 
   place(mine) {
     const what = text("what", "red brick"), into = text("into", "grey paper bowl");
-    const height = el("input", { type: "number", id: "height", min: "5", max: "60", value: "25" });
+    const height = kept("height", "25", { type: "number", min: "5", max: "60" });
     main.append(el("h2", {}, "Pick and place"),
       el("p", {}, "Gemma reads the task, makes a plan, and the arm carries it out."),
       el("ol", {}, el("li", {}, "Put the brick about 20 cm in front of the arm, a little to the left."),
