@@ -88,8 +88,8 @@ def _others_on(port: str) -> list[str]:
 
 def refuse_if_busy(port: str) -> None:
     if executor_running():
-        raise ArmError("The robot's own program is running (port 8000) and is using the arm. Fold the arm, stop that "
-                       "program with Ctrl-C in its window, then try again.")
+        raise ArmError("The robot's own program is running (port 8000) and is using the arm. With the arm folded, press "
+                       "\"Motors off\" in the step \"Start the arm\", or Ctrl-C in that program's own window, then try again.")
     if others := _others_on(port):
         raise ArmError(f"Another program is using the arm's USB port: {', '.join(others)}. Close it, then try again.")
 

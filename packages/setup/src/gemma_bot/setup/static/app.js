@@ -10,6 +10,10 @@ const STEPS = {
   motors: ["Check the motors", "All six, each in its place"],
   camera: ["Find the wrist camera", "Pick its picture"],
   gemma: ["Start Gemma", "And ask it something"],
+  robot: ["Start the arm", "Its motors hold; nothing moves yet"],
+  calibrate: ["Calibrate", "The arm moves by itself, 6 to 9 min"],
+  pick: ["First pick", "One brick, up and down"],
+  place: ["Pick and place", "A brick into a bowl"],
 };
 const ORDER = Object.keys(STEPS);
 let state = null;
@@ -77,6 +81,24 @@ function drawNav() {
   if (focused) ol.querySelector(`[data-step="${focused}"]`)?.focus();
 }
 
+/* STOP, and what the arm is doing: shown whenever its program runs, whatever the step. */
+let robot = null;
+async function lookAtRobot() {
+  try { robot = await call("/api/robot"); } catch { return robot; } // STOP stays as it was
+  const t = robot.task;
+  document.getElementById("stopbar").hidden = !robot.up;
+  document.getElementById("doing").textContent = t.state === "running" ? `The arm is moving${t.stage ? ` (${t.stage})` : ""}. Keep clear. Esc also stops it.` : "The arm isn't moving by itself.";
+  return robot;
+}
+async function stopArm() {
+  const doing = document.getElementById("doing");
+  doing.textContent = "Stopping…";
+  try { await call("/api/robot/stop", {}); await lookAtRobot(); } catch (e) { doing.textContent = `${e.message} If the arm is still moving, switch off its power.`; }
+}
+document.getElementById("stop").addEventListener("click", stopArm);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && robot?.up) stopArm(); });
+setInterval(lookAtRobot, 1000);
+
 /* After a step passes: what happened, and the way on. */
 function passedBox(id) {
   const next = ORDER.slice(ORDER.indexOf(id) + 1).find((s) => !state.passed[s]) || ORDER.find((s) => !state.passed[s]);
@@ -123,6 +145,50 @@ const SVG = {
     <g font-size="12" fill="#5c6575"><text x="288" y="109">USB</text><text x="365" y="158">USB</text><text x="380" y="92" text-anchor="middle">motor cable</text><text x="472" y="109" text-anchor="end">on the gripper</text></g></svg>`,
 };
 function svg(name) { const d = el("figure"); d.innerHTML = SVG[name]; return d; } // our own drawings only
+
+const text = (id, value) => el("input", { type: "text", id, value, maxLength: 40, autocomplete: "off" });
+
+/* A step that moves the arm: the user's word that it's clear, the button, what the arm sees, how it went. */
+function mover(mine, name, label, body) {
+  const clear = el("input", { type: "checkbox" }), err = el("div"), live = el("div"), wrist = el("figure");
+  const go = button(label, async () => {
+    await call(`/api/robot/${name}`, { clear: clear.checked, ...body() });
+    clear.checked = false; // each move asks again
+    await refresh();
+    await lookAtRobot();
+  }, err);
+  const box = el("div", {}, el("label", { className: "check" }, clear, state.sim ? "Ready (nothing real moves)" : "The table is clear and my hands are away; I can reach STOP or the power plug"), el("div", { className: "row" }, go));
+  main.append(box, err, live, wrist);
+  let shown = "";
+  every(1000, mine, async () => {
+    await lookAtRobot();
+    const t = robot?.task || {}, running = t.state === "running";
+    if (!running && !state.passed[name] && t.name === name && t.ok) await refresh();
+    const key = JSON.stringify([t, robot?.up, state.passed[name]]);
+    if (mine === visit && key !== shown) {
+      shown = key;
+      box.hidden = running || !robot?.up;
+      live.replaceChildren();
+      if (!robot?.up) live.append(say("warn", "The arm's program isn't running."), el("button", { className: "btn main", type: "button", onclick: () => show("robot") }, "Go to: Start the arm"));
+      if (running && t.name === name) live.append(say("warn", t.stage || "The arm is working. Keep clear."));
+      if (t.name === name && t.state === "done" && !t.ok) live.append(say("bad", t.text), el("details", {}, el("summary", {}, "Show details"), el("pre", {}, t.log)));
+      if (t.state === "done" && !t.ok && robot?.calibration === "calibrated") {
+        live.append(el("div", { className: "row" }, button("Fold the arm", async () => { await call("/api/robot/fold", { clear: true }); await lookAtRobot(); }, err, "btn")));
+      }
+      if (t.state === "done" && !t.ok && robot?.up && robot.calibration !== "calibrated") {
+        live.append(say("warn", "The arm can't fold by itself until it's calibrated. Hold it, press “Motors off”, lay it folded on the table, then start it again."),
+          el("button", { className: "btn", type: "button", onclick: () => show("robot") }, "Go to: Start the arm"));
+      }
+      const failed = t.name === name && t.state === "done" && !t.ok;
+      if (state.passed[name] && !running && !failed) live.append(passedBox(name)); // not an earlier pass beside this try
+      if (running && !wrist.childElementCount) wrist.append(el("img", { id: "wrist", alt: "What the wrist camera sees now" }), el("figcaption", {}, "What the wrist camera sees"));
+      if (!running) wrist.replaceChildren();
+    }
+    const img = document.getElementById("wrist");
+    if (img) img.src = `/api/robot/wrist.jpg?${Date.now()}`;
+    return true;
+  });
+}
 
 const PAGES = {
   computer(mine) {
@@ -387,20 +453,127 @@ const PAGES = {
     watch();
   },
 
+  robot(mine) {
+    const live = el("div"), err = el("div"), row = el("div", { className: "row" });
+    main.append(el("h2", {}, "Start the arm"),
+      el("p", {}, state.sim ? "This is practice: a simulated new arm. Nothing real moves." : "This starts the program that drives the arm. The motors switch on and hold the arm where it is."),
+      el("ol", {}, el("li", {}, "Fold the arm so it rests on the table, as in the picture."),
+        el("figure", {}, el("img", { src: "/static/folded.jpg", alt: "The folded arm from the side: the upper arm laid back over the base, the forearm folded on top of it, the gripper hanging down in front with its tip at the table, the wrist camera on its mount ahead of it" }),
+          el("figcaption", {}, "Folded, from the side: the upper arm laid back, the forearm on top of it, the closed gripper pointing down to the table in front, the wrist camera on the far side of it from the base")),
+        el("li", {}, "Check that nothing else touches it and no cable is tight.")), row, err, live);
+    const start = button("Start the arm's program", async () => { await call("/api/robot/start", {}); await refresh(); await lookAtRobot(); draw(); }, err);
+    const off = button("Motors off", async () => { await call("/api/robot/off", {}); await refresh(); await lookAtRobot(); draw(); }, err, "btn");
+    const fold = button("Fold the arm", async () => { await call("/api/robot/fold", { clear: true }); }, err, "btn");
+    let shown = "";
+    function draw() {
+      const key = JSON.stringify([robot?.up, robot?.task?.state, robot?.task?.name, robot?.calibration, state.passed.robot]);
+      if (mine !== visit || key === shown) return;
+      shown = key;
+      const t = robot?.task || {};
+      row.replaceChildren(...(robot?.up ? (t.state === "running" ? [] : [off, ...(robot.calibration === "calibrated" ? [fold] : [])]) : [start]));
+      live.replaceChildren();
+      if (robot?.up) {
+        live.append(el("figure", {}, el("img", { id: "wrist", src: `/api/robot/wrist.jpg?${Date.now()}`, alt: "What the wrist camera sees now" }), el("figcaption", {}, "What the wrist camera sees")));
+        live.append(el("p", {}, "“Motors off” lets the arm go limp: hold it first unless it is folded on the table."));
+        if (t.name === "fold" && t.state === "done" && !t.ok) live.append(say("bad", t.text));
+        if (state.passed.robot) live.append(passedBox("robot"));
+      }
+    }
+    every(1000, mine, async () => { await lookAtRobot(); if (robot?.up && !state.passed.robot) await call("/api/robot/start", {}).then(refresh); draw(); const w = document.getElementById("wrist"); if (w) w.src = `/api/robot/wrist.jpg?${Date.now()}`; return true; });
+  },
+
+  calibrate(mine) {
+    const keep = el("div"), power = el("div", { className: "row" }), perr = el("div"), check = el("div"), now = el("figure");
+    const picture = (src, alt, caption) => el("figure", {}, el("img", { src: `/static/${src}`, alt }), el("figcaption", {}, caption));
+    main.append(el("h2", {}, "Calibrate the arm"),
+      el("p", {}, "The arm finds out how far its joints turn and where its camera points. It moves by itself for 6 to 9 minutes."),
+      el("details", {}, el("summary", {}, "The three parts of it"),
+        el("ol", {}, el("li", {}, "Joint ends: each of the six motors turns gently until it meets its stop, both ways. For the shoulder's forward end the arm opens its elbow and stretches out low over the table."),
+          el("li", {}, "Camera: the arm looks at the sheet from about 20 places. That tells where the camera sits, and corrects the shoulder, elbow and wrist. It repeats this up to four times."),
+          el("li", {}, "Table: three gentle touches on the sheet check the height the camera measured."))), keep,
+      el("h3", {}, "1. Put the sheet under the gripper"),
+      el("ol", {}, el("li", {}, "Fold the arm on the table and press “Motors off”, so you can lift it."),
+        el("li", {}, "Lift the gripper a little and slide the sheet under it, printed side up, its long side from left to right."),
+        el("li", {}, "Set the gripper tip down on the sheet's middle line, 4 cm in from the nearest edge of the squares. Tape the sheet flat."),
+        el("li", {}, "Press “Motors on”.")),
+      el("div", { className: "pair" },
+        picture("sheet_side.jpg", "The folded arm from the side, its gripper tip resting on the sheet in the second row of squares", "From the side"),
+        picture("sheet_top.jpg", "From above, the arm see-through: the gripper tip on the sheet's middle line, 4 cm in from the nearest edge of the squares", "From above, the arm drawn see-through")),
+      power, perr,
+      el("h3", {}, "2. Check it through the camera"),
+      el("div", { className: "pair" }, now, picture("sheet_camera.jpg", "The sheet's squares and markers fill the picture, the two jaws reaching in from below", "What it should look like, roughly")),
+      check,
+      el("h3", {}, "3. Clear the table and start"),
+      el("p", {}, "Take everything else out of the arm's reach, 60 cm in front, 50 cm around it and above it. Avoid a lamp's reflection on the sheet."));
+    const off = button("Motors off", async () => { await call("/api/robot/off", {}); await lookAtRobot(); }, perr, "btn");
+    const on = button("Motors on", async () => { await call("/api/robot/start", {}); await refresh(); await lookAtRobot(); }, perr);
+    const put = button("Put the sheet down (simulated)", async () => { await call("/api/robot/sim-sheet", {}); }, perr, "btn");
+    const anyway = el("input", { type: "checkbox" });
+    const skip = el("details", {}, el("summary", {}, "The sheet is right, but the check says it isn't"),
+      el("label", { className: "check" }, anyway, "Start without this check. If the camera can't find the sheet, the calibration stops by itself."));
+    mover(mine, "calibrate", "Start calibrating", () => ({ anyway: anyway.checked }));
+    let shown = "";
+    every(1000, mine, async () => {
+      const up = robot?.up, running = robot?.task?.state === "running";
+      if (up && !running) {
+        if (!now.querySelector("img")) now.replaceChildren(el("img", { alt: "What the wrist camera sees now" }), el("figcaption", {}, "What your camera sees now"));
+        now.querySelector("img").src = `/api/robot/wrist.jpg?${Date.now()}`;
+      } else now.replaceChildren(el("div", { className: "nopic" }, running ? "The live picture is at the bottom while the arm moves" : "Your camera's live picture comes here once the motors are on"));
+      let sheet = { state: "off" };
+      if (up && !running) {
+        try { sheet = await call("/api/robot/sheet"); } catch { sheet.text = "The sheet can't be checked. If gemma-bot was updated since you opened this page, stop its program with Ctrl-C and start it again."; }
+        if (mine !== visit) return true;
+      }
+      const key = JSON.stringify([up, running, sheet.state, sheet.text, robot?.usable, state.passed.calibrate]);
+      if (key === shown) return true;
+      shown = key;
+      power.replaceChildren(...(running ? [] : [up ? off : on, ...(state.sim && up ? [put] : [])]));
+      check.replaceChildren();
+      if (!up) check.append(say("", "Press “Motors on” to see the sheet through the arm's camera."));
+      else if (sheet.state === "ok") { anyway.checked = false; check.append(say("ok", sheet.text)); }
+      else if (!running) check.append(say("warn", sheet.text || "The wrist camera gives no picture."), skip);
+      keep.replaceChildren();
+      if (robot?.usable && !state.passed.calibrate && !running) {
+        const err = el("div");
+        keep.append(say("ok", "This arm is calibrated already. You can keep that, or calibrate again below."),
+          el("div", { className: "row" }, button("Keep this calibration", async () => { state = await call("/api/robot/keep", {}); show("calibrate"); }, err)), err);
+      }
+      return true;
+    });
+  },
+
+  pick(mine) {
+    const what = text("what", "red brick");
+    main.append(el("h2", {}, "First pick"),
+      el("p", {}, "The arm looks for a brick, picks it up, puts it back down and folds. This takes about a minute."),
+      el("ol", {}, el("li", {}, "Take the sheet off the table."),
+        el("li", {}, "Put one LEGO brick (2 × 4) about 20 cm in front of the arm's base, studs up. Nothing else near it.")),
+      el("label", { htmlFor: "what" }, "What is it? Use its true colour"), what);
+    mover(mine, "pick", "Pick it up", () => ({ what: what.value }));
+  },
+
+  place(mine) {
+    const what = text("what", "red brick"), into = text("into", "grey paper bowl");
+    const height = el("input", { type: "number", id: "height", min: "5", max: "60", value: "25" });
+    main.append(el("h2", {}, "Pick and place"),
+      el("p", {}, "Gemma reads the task, makes a plan, and the arm carries it out."),
+      el("ol", {}, el("li", {}, "Put the brick about 20 cm in front of the arm, a little to the left."),
+        el("li", {}, "Put a low bowl or box lid about 17 cm in front and 9 cm to the right.")),
+      el("label", { htmlFor: "what" }, "Pick up"), what, el("label", { htmlFor: "into" }, "Put it in"), into,
+      el("label", { htmlFor: "height" }, "How tall is that? (mm)"), height);
+    mover(mine, "place", "Do it", () => ({ what: what.value, into: into.value, height_mm: height.valueAsNumber }));
+  },
+
   done() {
-    const a = state.answers, quoted = (s) => (/^[\w./:-]+$/.test(s) ? s : `'${String(s).replace(/'/g, "'\\''")}'`);
-    main.append(el("h2", {}, "The computer and the arm are ready"),
-      el("p", {}, "Next come calibration and the first pick. They aren't on this page yet: for now, follow the desk arm guide from step 3. These are its commands with your answers filled in."),
-      el("h3", {}, "Use this arm's own calibration files (once)"),
-      el("pre", {}, "GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.own_files"),
-      el("h3", {}, "Start the robot's program, the arm folded at rest"),
-      el("pre", {}, `uv run so101-desk-server --allow-uncalibrated --port-name ${quoted(a.port)} --wrist-camera ${quoted(a.camera)}`),
-      el("h3", {}, "Calibrate (the arm moves by itself: keep clear)"),
-      el("pre", {}, `GEMMA_BOT_ROBOT=so101_desk uv run python -m gemma_bot.brain.calibration.calibrate_all --board-thickness ${a.board_thickness_mm / 1000}`),
-      el("p", {}, el("a", { href: "https://github.com/jrklab/gemma-bot/blob/main/docs/setup/so101_desk.md#3-start-the-executor", target: "_blank", rel: "noopener" }, "Open the desk arm guide")));
+    const small = state.answers.models === "small" ? " --small" : "";
+    main.append(el("h2", {}, "Your arm works"),
+      el("p", {}, "Keep this page's program running: it holds the arm's program and Gemma. In another terminal, in the gemma-bot folder, give it other tasks:"),
+      el("pre", {}, `GEMMA_BOT_ROBOT=so101_desk uv run plan-brain "put the red brick next to the yellow brick"${small}`),
+      el("p", {}, "When you finish: fold the arm in the step “Start the arm”, press “Motors off”, then Ctrl-C in this program's window."),
+      el("p", {}, el("a", { href: "https://github.com/jrklab/gemma-bot/blob/main/docs/setup/so101_desk.md#part-b-every-session", target: "_blank", rel: "noopener" }, "The desk arm guide: more tasks, and voice")));
   },
 };
 
-refresh().then(() => show(ORDER.find((s) => !state.passed[s]) || "done"))
+lookAtRobot().then(refresh).then(() => show(ORDER.find((s) => !state.passed[s]) || "done"))
   .catch((e) => main.replaceChildren(say("bad", e.message)));
 setInterval(() => { if (state && state.download.state === "running" && current !== "models") refresh().catch(() => {}); }, 3000);

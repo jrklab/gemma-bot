@@ -5,15 +5,20 @@
 It runs programs on this computer, so only this computer's own browser may use it: it listens on
 127.0.0.1, answers only to that name (another site's page can't point its name here), and takes a
 command only with the token in the page it served. What it runs is fixed; the page sends choices,
-each checked against what was offered. Nothing in these steps moves the arm."""
+each checked against what was offered. Steps 1 to 7 don't move the arm. Each move in the later ones needs
+its own click, with the user's word that the table is clear, and STOP ends any of them.
+
+    uv run gemma-bot-setup --sim 1  # practice: a simulated new arm (number 1) instead of a real one"""
 
 from __future__ import annotations
 
 import argparse
+import contextlib
 import logging
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import webbrowser
@@ -21,26 +26,36 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from gemma_bot.brain import paths
-from gemma_bot.setup import arm, cameras, computer, models
-from gemma_bot.setup.store import Store
+from gemma_bot.setup import arm, cameras, computer, models, robot, sheet
+from gemma_bot.setup.store import DEFAULT, Store
 
 STATIC = Path(__file__).parent / "static"
 TARGETS = paths.ROOT / "packages/brain/src/gemma_bot/brain/calibration/targets"  # the printable board
 PORT = 8100
+SIM_BOARD_MM = 1.25  # the simulated sheet's thickness (gemma_bot.sim.model BOARD_THICKNESS_M)
 # The board's squares are 25 mm (targets/make_boards.py): four of them, and how far off a print may
 # be. Scaled "to fit" a page comes out 3-6% small; a ruler reads to about half a millimetre.
 FOUR_SQUARES_MM, PRINT_TOLERANCE_MM = 100.0, 1.0
 THICKNESS_MM = (0.1, 10.0)  # paper alone, to a thick board
-STEPS = ("computer", "models", "board", "connect", "motors", "camera", "gemma")
+STEPS = ("computer", "models", "board", "connect", "motors", "camera", "gemma", "robot", "calibrate", "pick", "place")
+MOVES = ("calibrate", "pick", "place")  # what a calibration, and then a pick, rests on, in order
 
 
 class Choice(BaseModel):
     value: str
+
+
+class Move(BaseModel):
+    clear: bool  # the user's word, for this move: hands and things out of the arm's reach
+    what: str = ""
+    into: str = ""
+    height_mm: float = 0.0
+    anyway: bool = False  # calibrate with the sheet not found where it belongs
 
 
 class Start(BaseModel):
@@ -57,7 +72,7 @@ class Board(BaseModel):
 class App:
     """What the page's requests act on."""
 
-    def __init__(self, store: Store, folder: Path = models.FOLDER):
+    def __init__(self, store: Store, folder: Path = models.FOLDER, setup: robot.Setup = robot.Setup()):  # noqa: B008 - frozen
         self.store = store
         self.folder = folder
         self.token = secrets.token_urlsafe(24)
@@ -67,6 +82,10 @@ class App:
         self.download = models.Download(self._downloaded, folder)
         self.servers = models.Servers(self._gemma_ready)
         self.motors = arm.Motors(self._motors_pass)
+        self.setup = setup
+        self.executor = robot.Executor(setup)
+        store.unpass("robot")  # running or not is seen afresh at each start
+        self.tasks = robot.Tasks(setup, self.executor, self._moved)
 
     @property
     def choice(self) -> str | None:
@@ -82,9 +101,30 @@ class App:
     def _motors_pass(self, rows: list[dict]) -> None:
         self.store.passes("motors", f"Six motors, each in its place, on {min(r['volts'] for r in rows):.1f} V")
 
+    def _moved(self, name: str, words: str) -> None:
+        if name in MOVES:
+            self.store.passes(name, words)
+
+    def robot_state(self) -> dict:
+        st = self.executor.status()
+        return {"up": st is not None, "ours": self.executor.ours, "calibration": (st or {}).get("arm_calibration"),
+                "usable": robot.usable_calibration(self.setup, st), "task": self.tasks.status()}
+
+    def sheet(self) -> dict:
+        """Where the calibration sheet lies, in words (sheet.judge)."""
+        status = self.executor.status()
+        if status is None or self.tasks.running:
+            return {"state": "off"}
+        try:
+            jpeg = robot.wrist_picture(self.executor)
+        except OSError:
+            return {"state": "off"}
+        return sheet.judge(sheet.place(jpeg, sheet.joints(self.setup, status), self.setup.calibration, self.setup.shipped))
+
     def state(self) -> dict:
         return {
             "steps": STEPS,
+            "sim": self.setup.sim,
             "passed": self.store.passed,
             "answers": self.store.answers,
             "download": self.download.status,
@@ -96,6 +136,13 @@ class App:
     def close(self) -> None:
         self.download.stop()
         self.motors.close()
+        if self.tasks.running:
+            self.tasks.stop()
+        if self.executor.ours:
+            if sys.stdin.isatty() and self.setup.sim is None:
+                with contextlib.suppress(EOFError, KeyboardInterrupt):
+                    input("\nThe arm's motors are about to switch off. If it isn't folded on the table, hold it. Then press Enter. ")
+            self.executor.stop()
         self.servers.stop()
 
 
@@ -211,6 +258,7 @@ def make_app(ctx: App, hosts: set[str]) -> FastAPI:
         if hint := arm.access_hint(c.value):
             raise HTTPException(409, hint)
         ctx.motors.close()  # the motor check's hold on the port
+        arm.refuse_if_busy(c.value)
         store.unpass("connect")
         found = arm.identify(c.value)
         if found["danger"]:
@@ -274,6 +322,120 @@ def make_app(ctx: App, hosts: set[str]) -> FastAPI:
         store.passes("camera", f"The wrist camera is {cameras.called(c.value)}")
         return ctx.state()
 
+    # 8. the arm's program
+    @app.get("/api/robot")
+    def robot_state():
+        return ctx.robot_state()
+
+    @app.get("/api/robot/wrist.jpg")
+    def wrist():
+        try:
+            return Response(robot.wrist_picture(ctx.executor), media_type="image/jpeg")
+        except OSError:
+            raise HTTPException(503, "no picture") from None
+
+    @app.post("/api/robot/start")
+    def robot_start():
+        if ctx.setup.sim is None and not (store.answers.get("port") and store.answers.get("camera")):
+            raise HTTPException(409, "Choose the arm's USB port and its camera first (steps 4 and 6).")
+        if ctx.setup.sim is None and "motors" not in store.passed:
+            raise HTTPException(409, "Check the motors first (step 5): a motor in the wrong place would move the wrong way.")
+        ctx.motors.close()
+        ctx.executor.start(store.answers.get("port"), store.answers.get("camera"))
+        store.passes("robot", "The arm's program is running")
+        return ctx.robot_state()
+
+    @app.post("/api/robot/off")
+    def robot_off():
+        if ctx.tasks.running:
+            raise HTTPException(409, "The arm is moving. Press STOP first.")
+        if ctx.executor.status() is not None and not ctx.executor.ours:
+            raise HTTPException(409, "The arm's program wasn't started by this page. Stop it with Ctrl-C in its own window.")
+        ctx.executor.stop()
+        store.unpass("robot")
+        return ctx.robot_state()
+
+    @app.post("/api/robot/stop")
+    def stop():
+        ctx.tasks.stop()
+        return ctx.robot_state()
+
+    # 9 to 11. the moves
+    def go(name: str, m: Move, command) -> dict:
+        if not m.clear:
+            raise HTTPException(409, "First clear the table around the arm and keep your hands away, then tick the box.")
+        if ctx.tasks.running:
+            raise arm.ArmError("The arm is busy. Wait until it's done, or press STOP.")
+        ctx.tasks.start(name, *command())
+        return ctx.robot_state()
+
+    def ready_to_pick() -> None:
+        if not ctx.robot_state()["usable"]:
+            raise HTTPException(409, "Calibrate the arm first.")
+        if not ctx.choice or not ctx.servers.up(ctx.choice) or models.in_the_way(ctx.choice):
+            raise HTTPException(409, "Gemma isn't running. Start it in step 7.")
+
+    @app.post("/api/robot/keep")
+    def keep():
+        if not ctx.robot_state()["usable"]:
+            raise HTTPException(409, "This arm isn't calibrated yet.")
+        store.passes("calibrate", "Calibrated before; kept as it is")
+        return ctx.state()
+
+    @app.get("/api/robot/sheet")
+    def sheet_state():
+        return ctx.sheet()
+
+    @app.post("/api/robot/sim-sheet")
+    def sim_sheet():
+        """Practice: what the user does by hand."""
+        if ctx.setup.sim is None:
+            raise HTTPException(409, "Only the simulated arm's sheet can be placed from here.")
+        if ctx.tasks.running:
+            raise HTTPException(409, "The arm is moving. Press STOP first.")
+        robot.sim_scene(ctx.executor, board_away=False)
+        return ctx.sheet()
+
+    @app.post("/api/robot/calibrate")
+    def calibrate(m: Move):
+        if "board" not in store.passed:
+            raise HTTPException(409, "Print and measure the sheet first (step 3).")
+
+        def command():
+            store.unpass(*MOVES)
+            return robot.calibrate(ctx.setup, store.answers["board_thickness_mm"])
+        if ctx.executor.status() is None:
+            raise HTTPException(409, "Start the arm's program first (step 8).")
+        if m.clear and not m.anyway and not ctx.tasks.running:
+            seen = ctx.sheet()
+            if seen["state"] != "ok":
+                raise HTTPException(409, seen.get("text") or "The wrist camera gives no picture, so the sheet can't be checked.")
+        return go("calibrate", m, command)
+
+    @app.post("/api/robot/pick")
+    def pick(m: Move):
+        ready_to_pick()
+
+        def command():
+            if ctx.setup.sim is not None:
+                robot.sim_scene(ctx.executor, board_away=True)
+            return robot.pick(m.what, ctx.choice == "small")
+        return go("pick", m, command)
+
+    @app.post("/api/robot/place")
+    def place(m: Move):
+        ready_to_pick()
+
+        def command():
+            if ctx.setup.sim is not None:
+                robot.sim_scene(ctx.executor, board_away=True)
+            return robot.place(m.what, m.into, m.height_mm, ctx.choice == "small")
+        return go("place", m, command)
+
+    @app.post("/api/robot/fold")
+    def fold(m: Move):
+        return go("fold", m, robot.fold)
+
     # 7. Gemma, running
     @app.get("/api/gemma/others")
     def gemma_others():
@@ -301,6 +463,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=PORT)
     ap.add_argument("--no-browser", action="store_true", help="don't open the page, print its address only")
+    ap.add_argument("--sim", type=int, default=None, metavar="N", help="practise on a simulated new arm, number N; nothing real moves")
     args = ap.parse_args()
     logging.basicConfig(level=logging.WARNING)
     url = f"http://127.0.0.1:{args.port}"
@@ -309,7 +472,13 @@ def main() -> None:
         if probe.connect_ex(("127.0.0.1", args.port)) == 0:
             raise SystemExit(f"Port {args.port} is in use: the setup page is probably open already, at {url}. To start it afresh, "
                              "press Ctrl-C in its window first, or give this one another port with --port.")
-    ctx = App(Store())
+    if args.sim is None:
+        ctx = App(Store())
+    else:  # its own progress; the steps about the real arm's cables are passed for it
+        ctx = App(Store(DEFAULT.with_name(f"setup-sim{args.sim}.json")), setup=robot.Setup(args.sim))
+        ctx.store.answer(board_thickness_mm=SIM_BOARD_MM)
+        for step in ("board", "connect", "motors", "camera"):
+            ctx.store.passes(step, "Simulated")
     app = make_app(ctx, {f"127.0.0.1:{args.port}", f"localhost:{args.port}"})
     print(f"\n  gemma-bot setup: {url}\n  Leave this window open while you use the page. Ctrl-C stops it (and Gemma, if the page started it).\n")
     if not args.no_browser:

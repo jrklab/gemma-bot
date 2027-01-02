@@ -47,7 +47,8 @@ pre-commit run --all-files                # ruff, typos, gitleaks, file checks (
   server and the web page) takes an `Embodiment` record; `auto_control.py` validates and runs
   commands; `robot_bridge.py` is the 30 Hz loop; `static/` is the web page.
 - `packages/setup`: `gemma_bot.setup`, the setup page for a first SO-101 (`gemma-bot-setup`, :8100 on
-  127.0.0.1 only; `install.sh` leads to it). Its steps never move the arm.
+  127.0.0.1 only; `install.sh` leads to it). Steps 1-7 never move the arm; the later ones
+  (`robot.py`: the executor, then one task at a time) do, each on its own click. `--sim N`: a simulated new arm.
 - `embodiments/lekiwi`: `gemma_bot.lekiwi`, LeKiwi's robot class (`robot.py`) and executor
   (`lekiwi-server`, on the Pi), the leader arm and keyboard client.
 - `embodiments/so101_desk`: `gemma_bot.so101_desk`, the desk arm: the shared executor on

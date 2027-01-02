@@ -15,9 +15,10 @@ as in [step 6](#6-pick-and-place-from-a-typed-task).
 simulation. This page doesn't need LeKiwi's ([lekiwi.md](lekiwi.md)); the two robots are set up
 independently.
 
-**Or click through the start of it:** the setup page (`uv run gemma-bot-setup`, or the one-line install in
-[computer.md](computer.md)) covers printing the board, connecting the arm, and checking its motors and
-camera. At its end it shows the commands for steps 3 and 4 with your port and camera filled in.
+**Or click through it:** the setup page (`uv run gemma-bot-setup`, or the one-line install in
+[computer.md](computer.md)) covers printing the board, connecting the arm, checking its motors and
+camera, the calibration, a first pick, and a pick and place. Tried on one real arm so far
+(Jan 2 2027: the calibration, a pick, and a brick put into a bowl), and on simulated ones.
 
 **The page has two parts:**
 - **[Part A, one-time setup](#part-a-one-time-setup):** the parts, wiring and calibration (steps 1-4).

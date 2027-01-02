@@ -18,8 +18,10 @@ or [lekiwi.md](lekiwi.md). The two are independent; you need only one.
 > /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/jrklab/gemma-bot/main/install.sh)"
 > ```
 > In a checkout, `./install.sh` does the same, and `uv run gemma-bot-setup` opens the page again. It
-> checks the computer, downloads Gemma, and checks the arm's motors and camera; nothing on it moves the
-> arm. Calibration and the first pick are still in [so101_desk.md](so101_desk.md).
+> checks the computer, downloads Gemma, and checks the arm's motors and camera (none of which moves the
+> arm), then calibrates the arm, picks a brick and puts one in a bowl. Each of those moves waits for its own
+> click, and STOP (or Esc) ends it. To practise first, on a simulated new arm:
+> `uv run gemma-bot-setup --sim 1`.
 
 ## 1. What you need
 

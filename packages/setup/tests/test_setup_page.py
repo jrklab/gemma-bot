@@ -390,6 +390,7 @@ def test_only_offered_ports_and_cameras_are_taken(page, monkeypatch):
     ctx, c = page
     monkeypatch.setattr(arm, "ports", lambda: [{"device": "/dev/cu.x", "about": "", "allowed": True}])
     monkeypatch.setattr(arm, "access_hint", lambda p: None)
+    monkeypatch.setattr(arm, "refuse_if_busy", lambda port: None)  # not this computer's own arm, which may be running
     monkeypatch.setattr(arm, "identify", lambda p: arm.supply([80] * 6, [12.0] * 6))
     r = c.post("/api/ports/choose", json={"value": "/dev/cu.x"})
     assert r.status_code == 409 and "Unplug" in r.json()["detail"] and "connect" not in ctx.store.passed
