@@ -1,0 +1,22 @@
+# The calibration scene (calibrate_all.py): the printed board taped down 20 cm in front of the arm, and
+# the first pick's brick and bowl parked out of reach until the board is away.
+# so101-sim-server --scene configs/so101_sim/scenes/calibration.toml --new-arm 1 --allow-uncalibrated
+
+[[object]]
+kind = "board"
+name = "calibration board"
+x = 0.20
+y = 0.0
+
+[[object]]
+kind = "brick"
+name = "red brick"
+colour = "red"
+x = 0.45
+y = 0.20
+
+[[object]]
+kind = "bowl"
+name = "grey paper bowl"
+x = 0.45
+y = -0.20

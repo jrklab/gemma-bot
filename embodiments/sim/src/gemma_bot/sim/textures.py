@@ -34,6 +34,28 @@ def marker_png(marker_id: int) -> Path:
     return out
 
 
+# The wrist calibration board as printed: the brain's boards.py SPECS["wrist"] (test_sim_new_arm
+# holds them equal), its white margin by convention.
+BOARD_SQUARES, BOARD_SQUARE_M, BOARD_MARKER_M, BOARD_MARGIN_M = (10, 7), 0.025, 0.018, 0.012
+BOARD_PX_PER_M = 4000  # convention: sharp at the wrist camera's closest look
+
+
+def board_png() -> Path:
+    """The board's printed side with its white margin, as an image."""
+    import cv2
+
+    out = CACHE / f"wrist_board_{BOARD_PX_PER_M}.png"
+    if not out.exists():
+        (sx, sy), d = BOARD_SQUARES, cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_5X5_100)
+        board = cv2.aruco.CharucoBoard((sx, sy), BOARD_SQUARE_M, BOARD_MARKER_M, d, np.arange(sx * sy // 2))
+        size = (int(round(sx * BOARD_SQUARE_M * BOARD_PX_PER_M)), int(round(sy * BOARD_SQUARE_M * BOARD_PX_PER_M)))
+        m = int(round(BOARD_MARGIN_M * BOARD_PX_PER_M))
+        img = cv2.copyMakeBorder(board.generateImage(size, marginSize=0, borderBits=1), m, m, m, m, cv2.BORDER_CONSTANT, value=255)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out), cv2.cvtColor(img, cv2.COLOR_GRAY2BGR))
+    return out
+
+
 def _seam(n: int = 720) -> np.ndarray:
     """Points along a tennis ball's seam (unit vectors): the classic two-lobed curve."""
     t = np.linspace(0, 2 * np.pi, n, endpoint=False)

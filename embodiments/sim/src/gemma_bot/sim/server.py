@@ -20,12 +20,15 @@ LEKIWI_PORT = 8004  # (8003: the desk sim's trials)
 
 
 def _make_robot(args: argparse.Namespace) -> SO101Sim:
-    return SO101Sim(SO101SimConfig(id=args.robot_id, scene=args.scene or None))
+    id_ = args.robot_id if args.new_arm is None else f"{args.robot_id}_new{args.new_arm}"  # its own motor calibration file
+    return SO101Sim(SO101SimConfig(id=id_, scene=args.scene or None, new_arm=args.new_arm))
 
 
 def _add_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--scene", default=SO101SimConfig.scene,
                         help="the scene's objects (a toml, configs/so101_sim/scenes/); '' for none")
+    parser.add_argument("--new-arm", type=int, default=None, metavar="N",
+                        help="somebody else's arm, number N, not calibrated (robot.NewArm); add --allow-uncalibrated")
 
 
 # --- sim-only routes: set a scene up and judge a run by the truth. The skills never use them. ---

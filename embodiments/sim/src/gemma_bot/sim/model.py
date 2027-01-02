@@ -583,6 +583,39 @@ def block_xml(name: str, size, rgba: str, mass: float = 0.3) -> str:
     </body>"""
 
 
+def board_xml(name: str, thickness: float) -> str:
+    """The printed calibration board taped to the table (a mocap body: nothing pushes it), its
+    origin under its middle, its long side across the arm, upright as seen from the arm."""
+    a, c = _board_half()
+    return f"""    <body name="{name}" pos="0.2 0 0" mocap="true">
+      <geom type="mesh" mesh="calibration_board" material="calibration_board" contype="0" conaffinity="0"/>
+      <geom type="box" size="{a} {c} {thickness / 2}" pos="0 0 {thickness / 2}" group="3" rgba="1 1 1 0"/>
+    </body>"""
+
+
+def _board_half() -> tuple[float, float]:
+    """Half its size along x (away from the arm) and y (left)."""
+    from gemma_bot.sim import textures as t
+
+    (sx, sy), sq = t.BOARD_SQUARES, t.BOARD_SQUARE_M
+    return sy * sq / 2 + t.BOARD_MARGIN_M, sx * sq / 2 + t.BOARD_MARGIN_M
+
+
+def _board_assets(thickness: float) -> str:
+    """The board's mesh: its print on the top, the image's top edge furthest from the arm."""
+    from gemma_bot.sim import textures
+
+    a, c = _board_half()
+    top = [(a, c), (a, -c), (-a, -c), (-a, c)]  # far left, far right, near right, near left
+    vertex = " ".join(f"{x:.5f} {y:.5f} {z:.5f}" for z in (thickness, 0.0) for x, y in top)
+    uv = "0 0 1 0 1 1 0 1"
+    face = "0 2 1 0 3 2  4 5 6 4 6 7  0 1 5 0 5 4  1 2 6 1 6 5  2 3 7 2 7 6  3 0 4 3 4 7"
+    return (f'    <texture name="calibration_board" type="2d" file="{textures.board_png()}"/>\n'
+            '    <material name="calibration_board" texture="calibration_board" specular="0" shininess="0"/>\n'
+            f'    <mesh name="calibration_board" vertex="{vertex}" texcoord="{uv} {uv}" face="{face}" inertia="shell"/>')
+
+
+BOARD_THICKNESS_M = 0.00125  # the owner's: paper on card, by a ruler
 MARKER_M, MARKER_MARGIN_M = 0.060, 0.010  # markers.py MARKER_SIZE_M, MARGIN_M
 
 
@@ -598,6 +631,7 @@ def object_assets(objects) -> str:
     for mid in sorted(ids):
         out.append(f'    <texture name="aruco_{mid}" type="2d" file="{textures.marker_png(mid)}"/>')
         out.append(f'    <material name="aruco_{mid}" texture="aruco_{mid}" specular="0" shininess="0"/>')
+    out += [_board_assets(o.get("thickness", BOARD_THICKNESS_M)) for o in objects if o["kind"] == "board"]
     return "\n".join(out)
 
 
@@ -615,7 +649,7 @@ def rest_z(obj: dict) -> float:
 
 
 def object_xml(obj: dict) -> str:
-    """One scene object ({kind: brick | bowl | ball | box | block | rod | solid, name, ...}),
+    """One scene object ({kind: brick | bowl | ball | box | block | rod | solid | board, name, ...}),
     placed later (SimWorld.place; roll_deg: turned about its own long axis, a brick on its side)."""
     kind, name = obj["kind"], body_name(obj["name"])
     if kind == "brick":
@@ -639,6 +673,8 @@ def object_xml(obj: dict) -> str:
                        None if cap is None else (cap["share"], COLOURS.get(cap["colour"], cap["colour"])))
     if kind == "solid":
         return solid_xml(name, obj["size"], COLOURS.get(obj["colour"], obj["colour"]), obj["mass"])
+    if kind == "board":
+        return board_xml(name, obj.get("thickness", BOARD_THICKNESS_M))
     raise ValueError(f"no such scene object kind: {kind}")
 
 

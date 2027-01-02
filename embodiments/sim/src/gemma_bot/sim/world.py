@@ -243,6 +243,12 @@ class SimWorld:
     def place(self, name: str, x: float, y: float, yaw_deg: float = 0.0) -> None:
         """A scene object set down at (x, y) on the table (arm base frame), turned yaw_deg, still."""
         with self.lock:
+            mocap = self.m.body(model.body_name(name)).mocapid[0]
+            if mocap >= 0:  # the calibration board, taped down: no joint
+                self.d.mocap_pos[mocap] = [x, y, 0.0]
+                self.d.mocap_quat[mocap] = [np.cos(np.radians(yaw_deg) / 2), 0.0, 0.0, np.sin(np.radians(yaw_deg) / 2)]
+                mujoco.mj_forward(self.m, self.d)
+                return
             j = self.m.joint(model.body_name(name))
             adr, dof = self.m.jnt_qposadr[j.id], self.m.jnt_dofadr[j.id]
             obj = next(o for o in self.objects if o["name"] == name)

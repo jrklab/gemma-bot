@@ -59,7 +59,7 @@ def _signed(raw: int, bit: int) -> int:
     return -(raw & ((1 << bit) - 1)) if raw >> bit & 1 else raw
 
 
-def _sign_magnitude(v: int, bit: int) -> int:
+def sign_magnitude(v: int, bit: int) -> int:
     return (1 << bit) | -v if v < 0 else v
 
 
@@ -72,11 +72,14 @@ def radians(tick: float) -> float:
 
 
 class SimBus(FeetechBus):
-    def __init__(self, world: SimWorld, motors: dict[str, Motor], calibration=None, joints: dict[str, str] | None = None):
-        """joints: each motor's joint in the world (default: the motor's name less "arm_")."""
+    def __init__(self, world: SimWorld, motors: dict[str, Motor], calibration=None, joints: dict[str, str] | None = None,
+                 horns: dict[str, int] | None = None):
+        """horns: how many ticks past 2047 each motor's encoder reads at its joint's zero (the
+        default, none: an arm whose horns sit on the URDF's zeros). joints: each motor's joint in the world (default: the motor's name less "arm_")."""
         super().__init__(port="sim", motors=motors, calibration=calibration)
         self.world = world
         self._joint = joints or {m: m.removeprefix("arm_") for m in motors}
+        self._horns = horns or {}
         self._regs = {m.id: {ADDR[k]: v for k, v in DEFAULTS.items()} for m in motors.values()}
         self._name = {m.id: name for name, m in motors.items()}
         for name, m in motors.items():
@@ -108,6 +111,10 @@ class SimBus(FeetechBus):
     def _homing(self, id_: int) -> int:
         return _signed(self._regs[id_].get(ADDR["Homing_Offset"], 0), HOMING_SIGN_BIT)
 
+    def _present(self, name: str, id_: int, angle: float) -> int:
+        """Actual_Position less Homing_Offset, within the turn."""
+        return (ticks(angle) + self._horns.get(name, 0) - self._homing(id_)) % RESOLUTION
+
     def _wheel_speed(self, name: str) -> int:
         """A wheel's spin (raw steps/s) from the base's true motion."""
         rim = WHEEL_MATRIX @ self.world.base_velocity()  # m/s at the true wheel's rim
@@ -123,19 +130,19 @@ class SimBus(FeetechBus):
         name = self._name[id_]
         if name in WHEELS:
             if addr == ADDR["Present_Velocity"]:
-                return _sign_magnitude(self._wheel_speed(name), POSITION_SIGN_BIT)
+                return sign_magnitude(self._wheel_speed(name), POSITION_SIGN_BIT)
             if addr == ADDR["Present_Position"]:
                 return 0
             return self._regs[id_].get(addr, 0)
         j = self._joint[name]
         if addr == ADDR["Present_Position"]:
-            return max(0, ticks(self.world.angle(j)) - self._homing(id_))
+            return self._present(name, id_, self.world.angle(j))
         if addr == ADDR["Goal_Position"]:
-            return max(0, ticks(self.world.goal(j)) - self._homing(id_))
+            return self._present(name, id_, self.world.goal(j))
         if addr == ADDR["Present_Velocity"]:
-            return _sign_magnitude(int(round(self.world.velocity(j) * RESOLUTION / (2 * math.pi))), POSITION_SIGN_BIT)
+            return sign_magnitude(int(round(self.world.velocity(j) * RESOLUTION / (2 * math.pi))), POSITION_SIGN_BIT)
         if addr == ADDR["Present_Load"]:
-            return _sign_magnitude(int(round(1000 * max(-1.0, min(1.0, self.world.load(j))))), LOAD_SIGN_BIT)
+            return sign_magnitude(int(round(1000 * max(-1.0, min(1.0, self.world.load(j))))), LOAD_SIGN_BIT)
         if addr == ADDR["Moving"]:
             return int(abs(self.world.velocity(j)) > 0.01)  # convention: ~0.6 deg/s
         return self._regs[id_].get(addr, 0)
@@ -153,7 +160,8 @@ class SimBus(FeetechBus):
         if addr == ADDR["Goal_Position"]:
             lo, hi = regs[ADDR["Min_Position_Limit"]], regs[ADDR["Max_Position_Limit"]]
             present = min(max(_signed(value, POSITION_SIGN_BIT), lo), hi)  # the servo holds a goal within its limits
-            self.world.set_goal(j, radians(present + self._homing(id_)))
+            turn = present + self._homing(id_) - self._horns.get(name, 0) - ZERO_TICK  # the joint's, in ticks from its zero
+            self.world.set_goal(j, radians(ZERO_TICK + (turn + RESOLUTION // 2) % RESOLUTION - RESOLUTION // 2))
             return
         regs[addr] = value
         if addr == ADDR["Torque_Enable"]:

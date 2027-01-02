@@ -10,18 +10,23 @@ arm lies (configs/so101_desk/robot.toml [rest]), the torque off as after power-u
 
 from __future__ import annotations
 
+import json
 import logging
 import math
+import tempfile
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import cv2
+import numpy as np
+
 from gemma_bot.executor.camera import CameraConfig
 from gemma_bot.feetech import MotorCalibration
 from gemma_bot.lekiwi.robot import LeKiwi, LeKiwiConfig
-from gemma_bot.sim.bus import ADDR, RESOLUTION, ZERO_TICK, SimBus
+from gemma_bot.sim.bus import ADDR, HOMING_SIGN_BIT, RESOLUTION, ZERO_TICK, SimBus, sign_magnitude
 from gemma_bot.sim.camera import Sensor, SimCamera, SimCameraConfig
-from gemma_bot.sim.world import SimWorld
+from gemma_bot.sim.world import JOINTS, SimWorld
 from gemma_bot.so101_desk.robot import SO101Desk, SO101DeskConfig
 
 logger = logging.getLogger(__name__)
@@ -38,6 +43,9 @@ class SO101SimConfig(SO101DeskConfig):
     id: str = "so101_sim"
     cameras: dict[str, CameraConfig] = field(default_factory=dict)  # made by SO101Sim (its world)
     scene: str | None = str(REPO / "configs" / "so101_sim" / "scenes" / "brick_bowl.toml")  # the objects
+    # Somebody else's arm, a number: as first plugged in, nothing of it known (NewArm). None: the
+    # desk arm, ideally calibrated.
+    new_arm: int | None = None
     # The servos' gains as on the desk (SO101DeskConfig): the same configure() writes them.
 
 
@@ -46,6 +54,34 @@ def rest_pose() -> dict[str, float]:
     the gripper closed."""
     rest = tomllib.loads(REST.read_text())["rest"]
     return {k.removeprefix("arm_"): math.radians(v) for k, v in rest.items()} | {"gripper": 0.0}
+
+
+# How another SO-101 may differ from the desk's (NewArm), by convention: what its setup must take.
+HORN_TICKS = 1500  # a motor's encoder at its joint's zero: anywhere (within the homing register's +/-2047)
+REST_DEG = 4.0  # where it's laid down, per joint: within self_calibrate.REST_TOLERANCE_DEG (5)
+MOUNT_DEG, MOUNT_M = 3.0, 0.003  # the camera on its mount, about and along each axis
+FOCAL_SHARE = 0.01  # another camera of the same make
+
+
+class NewArm:
+    """Another build of the arm, by its number (the same number, the same arm): its motors' horns,
+    where it's laid down, its camera's mount and lens."""
+
+    def __init__(self, number: int):
+        rng = np.random.default_rng(number)
+        self.horns = {f"arm_{j}": int(rng.integers(-HORN_TICKS, HORN_TICKS + 1)) for j in JOINTS}
+        self.rest = {k: v + (0.0 if k == "gripper" else math.radians(rng.uniform(-REST_DEG, REST_DEG))) for k, v in rest_pose().items()}
+        calib = json.loads(CAMERA_CALIB.read_text())
+        cam = calib["cameras"]["value"]["wrist"]
+        turn = cv2.Rodrigues(np.radians(rng.uniform(-MOUNT_DEG, MOUNT_DEG, 3)))[0]
+        pose = np.array(cam["T_tcp_cam"])
+        pose[:3, :3] = pose[:3, :3] @ turn
+        pose[:3, 3] += rng.uniform(-MOUNT_M, MOUNT_M, 3)
+        k = np.array(cam["K"])
+        k[[0, 1], [0, 1]] *= 1 + rng.uniform(-FOCAL_SHARE, FOCAL_SHARE)
+        cam["T_tcp_cam"], cam["K"] = pose.tolist(), k.tolist()
+        self.camera_calib = Path(tempfile.mkdtemp(prefix="gemma-bot-new-arm-")) / "calib.json"
+        self.camera_calib.write_text(json.dumps(calib))
 
 
 def ideal_calibration(world: SimWorld, motors) -> dict[str, MotorCalibration]:
@@ -70,18 +106,18 @@ class Simulated:
     calibration (written once), its bus answered by the world (SimBus), a camera for each of the
     world's (SimCamera), the world's clock running while connected."""
 
-    def _simulate(self, world: SimWorld) -> None:
+    def _simulate(self, world: SimWorld, new: NewArm | None = None) -> None:
         self.world = world
-        if not self.calibration:
+        if new is None and not self.calibration:
             self.calibration = ideal_calibration(self.world, self.bus.motors)
             self.save_calibration()
             logger.info("%s: an ideal calibration written to %s", self.name, self.calibration_fpath)
-        self.bus = SimBus(self.world, self.bus.motors, calibration=self.calibration)
+        self.bus = SimBus(self.world, self.bus.motors, calibration=self.calibration, horns=new and new.horns)
         # The motors as calibrated (their registers hold it), so connect() asks nothing.
         for name, cal in self.calibration.items():
             regs = self.bus._regs[self.bus.motors[name].id]
             regs[ADDR["Min_Position_Limit"]], regs[ADDR["Max_Position_Limit"]] = cal.range_min, cal.range_max
-            regs[ADDR["Homing_Offset"]] = cal.homing_offset
+            regs[ADDR["Homing_Offset"]] = sign_magnitude(cal.homing_offset, HOMING_SIGN_BIT)
         SimCamera.world = self.world  # a camera remade after a stall (robot_bridge) finds it too
         names = [self.world.m.camera(i).name for i in range(self.world.m.ncam)]
         self.cameras = {n: SimCamera(SimCameraConfig(name=n), self.world) for n in names}
@@ -111,7 +147,9 @@ class SO101Sim(Simulated, SO101Desk):
 
     def __init__(self, config: SO101SimConfig, world: SimWorld | None = None):
         super().__init__(config)  # the desk's: a Feetech bus on no port, replaced below
-        self._simulate(world or SimWorld(CAMERA_CALIB, start=rest_pose(), objects=scene_objects(config.scene)))
+        new = None if config.new_arm is None else NewArm(config.new_arm)
+        calib, start = (new.camera_calib, new.rest) if new else (CAMERA_CALIB, rest_pose())
+        self._simulate(world or SimWorld(calib, start=start, objects=scene_objects(config.scene)), new)
 
 
 # --- LeKiwi ---
